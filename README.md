@@ -5,7 +5,7 @@ Fábrica local de assets para juegos en Godot 4: **modelos 3D** y **pixel art**,
 ```
 3D:        texto ─Z-Image─► concepto ─TRELLIS.2─► malla ─Blender─► GLB limpio ─► Godot
 Personaje: GLB limpio ─Make-It-Animatable─► rig Mixamo ─Blender─► + tus animaciones ─► Godot
-Pixel:     texto ─Z-Image / FLUX / SDXL / Retro Diffusion─► Forja ─► pixel art real
+Pixel:     texto ─Z-Image / SDXL / FLUX─► Forja ─► pixel art real
            personaje animado ─Blender─► 8 direcciones ─Forja─► spritesheet ─Aseprite─► Godot
 ```
 
@@ -109,4 +109,3 @@ out/                resultados (no se sube a git)
 - Hunyuan3D: **no** se usa; su licencia excluye la Unión Europea.
 - FLUX.2 klein 9B y FLUX.2 dev: no comerciales, no los uses.
 - LoRAs: revisa la licencia de cada una antes de vender un juego.
-- Retro Diffusion: lo que generes es tuyo; el modelo solo si lo compras.

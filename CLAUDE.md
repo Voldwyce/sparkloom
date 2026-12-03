@@ -1,7 +1,7 @@
 # Forja
 
 Pipeline local de assets para los juegos del usuario (Godot 4): modelos 3D y pixel art.
-ComfyUI genera (Z-Image/FLUX/SDXL/Retro Diffusion, TRELLIS.2, Make-It-Animatable); Blender limpia, retopologiza, hornea y anima; Aseprite empaqueta y retoca; Forja lo orquesta.
+ComfyUI genera (Z-Image/SDXL/FLUX, TRELLIS.2, Make-It-Animatable); Blender limpia, retopologiza, hornea y anima; Aseprite empaqueta y retoca; Forja lo orquesta.
 Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas; él aprueba.
 
 - CLI: `python -m forja <comando>` (en Windows, `.venv\Scripts\python -m forja`). Todo devuelve JSON con rutas.

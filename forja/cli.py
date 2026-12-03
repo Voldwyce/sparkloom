@@ -459,7 +459,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=8)
     s.add_argument("--name")
     s.add_argument("--extra")
-    s.add_argument("--engines", help="p. ej. zimage,flux,sdxl,rd (por defecto: todos los exportados)")
+    s.add_argument("--engines", help="p. ej. zimage,sdxl,flux (por defecto: todos los exportados)")
     px_opts(s)
     s.set_defaults(fn=cmd_pixel)
 

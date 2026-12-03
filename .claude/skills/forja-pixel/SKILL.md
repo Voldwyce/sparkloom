@@ -1,6 +1,6 @@
 ---
 name: forja-pixel
-description: Crea pixel art real para juegos en local (sprites, iconos, tiles y animaciones) con varios motores (Z-Image, FLUX, SDXL, Retro Diffusion) o renderizando modelos 3D, lo limpia a cuadrícula y paleta reales y lo retoca en Aseprite. Úsala cuando el usuario pida sprites, pixel art, iconos, tiles o animaciones 2D.
+description: Crea pixel art real para juegos en local (sprites, iconos, tiles y animaciones) con varios motores gratis (Z-Image, SDXL, FLUX) o renderizando modelos 3D, lo limpia a cuadrícula y paleta reales y lo retoca en Aseprite. Úsala cuando el usuario pida sprites, pixel art, iconos, tiles o animaciones 2D.
 ---
 
 # Forja Pixel: pixel art de verdad, con lo mínimo de trabajo para el usuario
@@ -23,9 +23,9 @@ Pregunta una sola vez, si no lo sabes, el **tamaño** (16, 32, 48, 64 px) y la *
 ```
 python -m forja pixel "hooded rogue with a dagger" --view side --style 16bit --size 32 --palette sweetie16 --n 4
 ```
-- Usa todos los motores exportados (`pixel_zimage`, `pixel_flux`, `pixel_sdxl`, `pixel_rd`). Cada archivo lleva el motor en el nombre (`zimage_00`, `flux_01`...).
+- Usa todos los motores exportados (`pixel_zimage`, `pixel_zimage_alt`, `pixel_sdxl`, `pixel_flux`). Cada archivo lleva el motor en el nombre (`zimage_00`, `sdxl_01`...).
 - Abre `px/_contact.png` con Read y elige tú la mejor según: silueta legible a tamaño real, proporciones, sin píxeles raros y fiel a lo pedido. Enseña al usuario la elegida y, como mucho, una alternativa.
-- Lleva la cuenta de qué motor gana más a menudo y díselo al usuario de vez en cuando: así sabrá si le compensa Retro Diffusion o algún motor sobra (`--engines` para limitar).
+- Lleva la cuenta de qué motor gana más a menudo y díselo al usuario de vez en cuando: así sabrá si algún motor sobra (`--engines` para limitar).
 - Si la cuadrícula falla (`cell_detected` en el JSON), repite con `pixelize --cell N` o cambia `--size`.
 
 ## B. 3D -> sprites (animaciones coherentes)
@@ -55,4 +55,4 @@ python -m forja pixel "hooded rogue with a dagger" --view side --style 16bit --s
 - Respuestas cortas en español, siempre con la imagen de revisión.
 - No subas `--colors` por encima de 32.
 - Nunca entregues una imagen sin pasar por Forja.
-- No uses copias del modelo de Retro Diffusion de terceros; solo el que el usuario compre.
+- Solo motores gratis con uso comercial permitido; nada de Retro Diffusion ni copias de modelos de pago.

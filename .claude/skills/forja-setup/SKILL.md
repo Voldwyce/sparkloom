@@ -12,8 +12,9 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
 1. **Python y dependencias**: `.\scripts\setup.ps1` (crea `.venv`, instala, crea `forja.toml` y pasa los tests).
 2. **ComfyUI** (Desktop o portable), **actualizado**. Desde *Templates* y *Manager* instala:
    - "Pixal3D & TRELLIS.2: Image to Model" (poner *Switch to Trellis2* = true).
-   - Z-Image Turbo (plantilla oficial) y su LoRA `tarn59/pixel_art_style_lora_z_image_turbo`.
-   - Opcionales: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`; SDXL + `nerijs/pixel-art-xl`.
+   - Z-Image Turbo (plantilla oficial) y sus LoRAs `tarn59/pixel_art_style_lora_z_image_turbo` y `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo`.
+   - SDXL 1.0 base + `nerijs/pixel-art-xl` (recomendado: píxeles más auténticos).
+   - Opcional: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`.
    - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*).
 3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
 4. **Blender** 4.2+ (ruta en `forja.toml`) + addon **Quad Remesher** (licencia Pro).

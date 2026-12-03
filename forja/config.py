@@ -22,7 +22,7 @@ DEFAULTS = {
         "pixel_zimage": "workflows/pixel_zimage_api.json",
         "pixel_flux": "workflows/pixel_flux_api.json",
         "pixel_sdxl": "workflows/pixel_sdxl_api.json",
-        "pixel_rd": "workflows/pixel_rd_api.json",
+        "pixel_zimage_alt": "workflows/pixel_zimage_alt_api.json",
     },
 }
 

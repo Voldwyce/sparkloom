@@ -27,8 +27,8 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `trellis2_api.json` | imagen -> malla 3D | sí |
 | `pixel_zimage_api.json` | pixel art con Z-Image Turbo | al menos un `pixel_*` |
 | `pixel_flux_api.json` | pixel art con FLUX.2 klein 4B | no |
-| `pixel_sdxl_api.json` | pixel art con SDXL + Pixel Art XL | no |
-| `pixel_rd_api.json` | pixel art con el modelo de Retro Diffusion | solo si lo compras |
+| `pixel_sdxl_api.json` | pixel art con SDXL + Pixel Art XL | recomendado |
+| `pixel_zimage_alt_api.json` | pixel art con Z-Image Turbo y otro LoRA (elusarca) | no |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
 
 Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
@@ -47,16 +47,14 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 - Z-Image Turbo + LoRA `tarn59/pixel_art_style_lora_z_image_turbo` (archivo `pixel_art_style_z_image_turbo.safetensors` en `models/loras/`). ComfyUI tiene una plantilla oficial que ya lo usa: parte de ella.
 - Título `FORJA_PROMPT`.
 
-### `pixel_flux_api.json`
+### `pixel_flux_api.json` (opcional)
 - FLUX.2 klein 4B + LoRA `Limbicnation/pixel-art-lora` (su repo trae `comfyui_workflow.json`). Suele dar fondo transparente.
 
-### `pixel_sdxl_api.json`
-- SDXL 1.0 base + LoRA `nerijs/pixel-art-xl`. El clásico de la comunidad; útil como tercera opinión.
+### `pixel_sdxl_api.json` (recomendado)
+- SDXL 1.0 base + LoRA `nerijs/pixel-art-xl`. El clásico de la comunidad: en comparativas, SDXL da píxeles más auténticos que FLUX, que tiende a suavizar.
 
-### `pixel_rd_api.json` (solo si compras Retro Diffusion)
-- En Aseprite: *Help > Retro Diffusion Tools > Download Models*. Copia el checkpoint a `ComfyUI/models/checkpoints/`.
-- Workflow básico de SD 1.5: *Load Checkpoint* (ese modelo) > *CLIP Text Encode* (`FORJA_PROMPT`) > *KSampler* > *VAE Decode* > *Save Image*. 512x512.
-- Su licencia: lo que generes es tuyo (uso comercial permitido); el modelo no se puede redistribuir. No uses copias del modelo subidas por terceros.
+### `pixel_zimage_alt_api.json`
+- Igual que `pixel_zimage`, pero con el LoRA `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo` (sin palabra clave: basta con "pixel art" en el prompt, que Forja ya pone). Según su autor, Z-Image ya sabe hacer pixel art y este LoRA añade detalle.
 
 ### `rig_mia_api.json` (rig automático)
 - Instala por *ComfyUI Manager* el pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*): convierte una malla humanoide en un FBX con esqueleto **compatible con Mixamo**. Make-It-Animatable es Apache 2.0.
