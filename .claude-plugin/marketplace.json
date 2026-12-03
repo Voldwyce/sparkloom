@@ -1,0 +1,12 @@
+{
+  "name": "forja",
+  "owner": { "name": "Voldwyce" },
+  "metadata": { "description": "Forja: assets y herramientas de juego en local para Claude Code" },
+  "plugins": [
+    {
+      "name": "forja",
+      "source": "./",
+      "description": "Skills de Forja (3D, pixel art, sonido, jugar y grabar, publicar, puente con Claude-Code-Game-Studios) para usarlas desde cualquier proyecto de juego."
+    }
+  ]
+}

@@ -19,14 +19,28 @@ PREVIEWS = ("preview/_contact.png", "px/_contact.png", "{n}_sheet_x4.png", "{n}_
             "cartas/baraja_preview.png", "concept/_contact.png", "{n}_icon_x8.png")
 
 
+MEDIA_GROUPS = ("sonido", "voces", "_trailers")   # carpetas con audio o vídeo: tarjeta con reproductor
+MEDIA = {".ogg": "audio/ogg", ".wav": "audio/wav", ".mp4": "video/mp4"}
+SERVE = {".png": "image/png", ".jpg": "image/jpeg", **MEDIA}
+
+
 def assets(out_dir: Path) -> list[dict]:
     items = []
-    for d in sorted(p for p in out_dir.iterdir() if p.is_dir() and not p.name.startswith("_")):
+    for d in sorted(p for p in out_dir.iterdir() if p.is_dir() and not p.name.startswith("_")
+                    and p.name not in MEDIA_GROUPS):
         img = next((d / pat.format(n=d.name) for pat in PREVIEWS if (d / pat.format(n=d.name)).is_file()), None)
         if img is None:
             continue
         items.append({"name": d.name, "image": str(img), "mtime": img.stat().st_mtime,
-                      "final": best_final(d)})
+                      "final": best_final(d), "media": []})
+    for g in MEDIA_GROUPS:
+        for d in sorted(p for p in (out_dir / g).glob("*") if p.is_dir()) if (out_dir / g).is_dir() else []:
+            media = sorted(str(f) for f in d.iterdir() if f.suffix.lower() in MEDIA and f.parent == d)
+            if not media:
+                continue
+            img = next((f for f in (d / "_ondas.png", *sorted(d.glob("*_fotogramas.jpg"))) if f.is_file()), None)
+            items.append({"name": f"{g.strip('_')}/{d.name}", "image": str(img) if img else None,
+                          "mtime": max(Path(m).stat().st_mtime for m in media), "final": media[0], "media": media})
     return sorted(items, key=lambda x: -x["mtime"])
 
 
@@ -69,9 +83,10 @@ h1{font-size:18px;margin:0}small{color:#999}
 .ok{background:#2f7d4f;color:#fff}.no{background:#8a3a3a;color:#fff}
 textarea{width:calc(100% - 20px);margin:0 10px;border-radius:8px;border:1px solid #444;background:#111;color:#eee;padding:8px;font-size:15px}
 .name{padding:10px 12px 0;font-weight:600}.st{padding:0 12px;color:#aaa;font-size:14px}
+.media{padding:6px 10px}.media span{font-size:13px;color:#aaa}.media audio,.media video{width:100%}
 .aprobado{outline:3px solid #2f7d4f}.rehacer{outline:3px solid #8a3a3a}
 </style>
-<header><h1>Forja · __PROFILE__</h1><small>__COUNT__ assets · toca una imagen para verla grande</small></header>
+<header><h1>Forja · __PROFILE__</h1><small>__COUNT__ assets · toca una imagen para verla grande · los sonidos se escuchan aquí</small></header>
 __CARDS__
 <script>
 async function mark(name, estado){
@@ -85,7 +100,7 @@ async function mark(name, estado){
 
 CARD = """<div class="card __CLS__" id="card___N__">
 <div class=name>__N__</div><div class=st id="s___N__">__ST__</div>
-<a href="/img?t=__TOKEN__&p=__IMG__" target=_blank><img loading=lazy src="/img?t=__TOKEN__&p=__IMG__"></a>
+__VIEW__
 <textarea id="c___N__" rows=2 placeholder="Comentario (qué cambiar)">__COM__</textarea>
 <div class=row><button class=ok onclick="mark('__N__','aprobado')">Aprobar</button>
 <button class=no onclick="mark('__N__','rehacer')">Rehacer</button></div></div>"""
@@ -121,9 +136,16 @@ def make_handler(out_dir: Path, token: str, profile: str):
                 cards = []
                 for a in assets(out_dir):
                     r = rev.get(a["name"], {})
-                    rel = Path(a["image"]).resolve().relative_to(root).as_posix()
-                    cards.append(CARD.replace("__N__", html.escape(a["name"]))
-                                 .replace("__IMG__", urllib.parse.quote(rel))
+                    url = lambda f: f"/img?t={token}&p=" + urllib.parse.quote(  # noqa: E731
+                        Path(f).resolve().relative_to(root).as_posix())
+                    view = ""
+                    if a["image"]:
+                        view = f'<a href="{url(a["image"])}" target=_blank><img loading=lazy src="{url(a["image"])}"></a>'
+                    for m in a["media"]:
+                        tag = "video" if m.endswith(".mp4") else "audio"
+                        view += (f'<div class=media><span>{html.escape(Path(m).name)}</span>'
+                                 f'<{tag} controls preload=none src="{url(m)}"></{tag}></div>')
+                    cards.append(CARD.replace("__VIEW__", view).replace("__N__", html.escape(a["name"]))
                                  .replace("__CLS__", r.get("estado", ""))
                                  .replace("__ST__", html.escape(r.get("estado", "sin revisar")))
                                  .replace("__COM__", html.escape(r.get("comentario", "")))
@@ -133,10 +155,10 @@ def make_handler(out_dir: Path, token: str, profile: str):
                 self._ok(page.encode())
             elif u.path == "/img":
                 p = (root / q.get("p", [""])[0]).resolve()
-                if root not in p.parents or not p.is_file() or p.suffix.lower() != ".png":
+                if root not in p.parents or not p.is_file() or p.suffix.lower() not in SERVE:
                     self._ok(b"no", "text/plain", 404)
                     return
-                self._ok(p.read_bytes(), "image/png")
+                self._ok(p.read_bytes(), SERVE[p.suffix.lower()])
             else:
                 self._ok(b"no", "text/plain", 404)
 

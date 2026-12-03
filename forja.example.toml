@@ -1,7 +1,7 @@
 # Copia este archivo como forja.toml y ajusta las rutas (forja.toml no se sube a git).
 
 out_dir = "out"            # donde se guarda todo lo generado
-profile = ""               # perfil por defecto (profiles/*.toml), p. ej. "terror-psx"
+profile = ""               # perfil por defecto (profiles/*.toml), p. ej. "mi-juego"
 
 [comfy]
 url = "http://127.0.0.1:8188"
@@ -21,8 +21,13 @@ exe = "C:/Program Files (x86)/Steam/steamapps/common/Aseprite/Aseprite.exe"
 library = ""
 
 [godot]
+exe = "C:/Godot/Godot_v4.5-stable_win64.exe"   # para playtest y grabar (forja playtest / record)
 project = ""               # mejor en cada perfil (profiles/<juego>.toml)
 assets_subdir = "assets/forja"
+
+[project]
+engine = "godot"           # godot | unity | unreal | web | otro
+naming = "kebab"           # kebab | snake (CCGS) | pascal
 
 [training]                 # LoRA de estilo por juego (forja train-style)
 ai_toolkit = ""            # carpeta de ai-toolkit (github.com/ostris/ai-toolkit)
@@ -46,3 +51,7 @@ pixel_zimage = "workflows/pixel_zimage_api.json"
 pixel_flux = "workflows/pixel_flux_api.json"
 pixel_sdxl = "workflows/pixel_sdxl_api.json"
 pixel_zimage_alt = "workflows/pixel_zimage_alt_api.json"
+audio_sfx = "workflows/audio_sfx_api.json"            # efectos (Stable Audio)
+audio_ambience = "workflows/audio_ambience_api.json"  # ambientes (opcional: si no, usa audio_sfx)
+audio_music = "workflows/audio_music_api.json"        # música (ACE-Step 1.5)
+audio_voice = "workflows/audio_voice_api.json"        # voces (Qwen3-TTS / Chatterbox / Kokoro)

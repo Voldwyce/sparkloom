@@ -16,51 +16,55 @@ Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQue
 | Sprite suelto, retrato, objeto | `pixel "desc" --view side` |
 | Iconos de inventario | `icons "rusty key" "potion" ... --size 24` |
 | Suelo / terreno que encaje solo | `tileset "grass" --on "dirt" --tile 16` |
-| Baraja completa | `cards --generate` (perfil `cartas-baraja`) |
+| Baraja completa | `cards --generate`  |
 | Personaje animado coherente | `sprites3d <modelo animado>` |
-| Edificios / vehículos en isométrico | `sprites3d <glb> --iso --dirs 4` |
+| Edificios / vehículos en isométrico | `sprites3d <glb> --camera iso --dirs 4` |
+| Plataformas / vista lateral | `sprites3d <glb> --camera lateral` (derecha e izquierda) |
+| Top-down (shooter, coches, naves) | `sprites3d <glb> --camera cenital` |
 | Luces 2D (estilo 2D-HD) | `sprites3d ... --normals` |
 | Imágenes que ya tiene | `pixelize ruta/*.png` |
 
 ## Texto -> pixel (varios motores)
 
-`python -m forja --profile <juego> pixel "hooded rogue with a dagger" --view side --n 4`
+`forja --profile <juego> pixel "hooded rogue with a dagger" --view side --n 4`
 - Genera con todos los motores exportados (`zimage`, `zimage_alt`, `sdxl`, `flux`) y ordena por puntuación (`ranking`). Mira `px/_contact.png` con Read y elige por silueta legible, proporciones y fidelidad. La puntuación ayuda, pero tú decides.
 - Lleva la cuenta de qué motor gana más y díselo al usuario de vez en cuando.
 - Si el perfil tiene LoRA de estilo, se aplica solo (nodo `FORJA_LORA`): no hace falta tocar nada.
 
 ## Iconos
 
-`python -m forja --profile <juego> icons "rusty key" "two AA batteries" "first aid kit" --size 24`
+`forja --profile <juego> icons "rusty key" "two AA batteries" "first aid kit" --size 24`
 Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
 
 ## Tilesets (autotile 47 piezas)
 
-`python -m forja --profile <juego> tileset "dirty cracked white floor tiles" --on "dark wet concrete" --tile 16`
+`forja --profile <juego> tileset "dirty cracked white floor tiles" --on "dark wet concrete" --tile 16`
 - Crea el PNG, un `TileSet` `.tres` de Godot con el terreno configurado (pintas con la herramienta Terrains y elige la pieza sola) y `_preview.png` con un mapa de prueba. **Mira el preview**: que no se vean costuras y que los bordes se lean. Si la textura no te gusta, `--image-a`/`--image-b` con otra imagen.
 
 ## Cartas
 
-`python -m forja --profile cartas-baraja cards --generate` (baraja española: 40 cartas + reverso; `--with-8-9` para 48; `--deck poker`).
+`forja --profile mi-juego cards --generate` (baraja española: 40 cartas + reverso; `--with-8-9` para 48; `--deck poker`).
 - Genera lo que falte: 4 iconos de palo + sota, caballo y rey de cada palo. Las cartas numéricas se componen solas con los iconos, como en una baraja real.
 - Revisa `cartas/baraja_preview.png`. Para rehacer una figura, borra `art/<palo>_<figura>.png` y repite, o mete una tuya en `art/`.
 
 ## 3D -> sprites (personajes, edificios, vehículos)
 
-`python -m forja --profile <juego> sprites3d out/<n>/<n>_animated.glb --dirs 8`
-- `--iso` vista isométrica (edificios, vehículos; colonia). `--elev 0` lateral, `90` cenital.
+`forja --profile <juego> sprites3d out/<n>/<n>_animated.glb --dirs 8`
+- `--camera` según el juego (si el perfil no lo fija en `[sprites] camera`):
+  `tresquartos` (RPG/acción, por defecto) · `lateral` (plataformas, 2 direcciones) · `frontal` (retratos, combate por turnos) · `cenital` (top-down) · `iso` (pixel art 2:1) · `isoreal` (isométrica matemática) · `estrategia` (RTS) · `giro` (24 vistas para escaparates o selección de personaje).
+- `--dirs` cambia las direcciones de la cámara; `--elev` fija el ángulo a mano.
 - `--normals` crea también `<n>_sheet_n.png` + `<n>_sheet_material.tres`: asígnalo como material del AnimatedSprite2D y reacciona a las luces 2D.
 - Revisa `<n>_sheet_x4.png` (y `_n_x4`): que no tiemble y todas las direcciones tengan el mismo tamaño.
 
 ## Retoque final en Aseprite (lo haces tú)
 
-1. `python -m forja aseprite out/<n>/frames` → `.aseprite` con una etiqueta por animación.
+1. `forja aseprite out/<n>/frames` → `.aseprite` con una etiqueta por animación.
 2. Retoca con el MCP `aseprite`: ojos, manos, brillos, píxeles que bailan entre frames. Revisa exportando ampliado.
-3. `python -m forja aseprite out/<n>/frames.aseprite --sheet` → vuelve a spritesheet + `.tres`.
+3. `forja aseprite out/<n>/frames.aseprite --sheet` → vuelve a spritesheet + `.tres`.
 
 ## A Godot
 
-`python -m forja godot <archivo>` (`--kind icons|tilesets|cards` si no es un sprite). Copia el PNG con sus `.tres`, normales y material, con rutas `res://` corregidas. Recuérdale una vez: *Default Texture Filter = Nearest*.
+`forja godot <archivo>` (`--kind icons|tilesets|cards` si no es un sprite). Copia el PNG con sus `.tres`, normales y material, con rutas `res://` corregidas. Recuérdale una vez: *Default Texture Filter = Nearest*.
 
 ## Reglas
 

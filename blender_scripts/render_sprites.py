@@ -94,7 +94,7 @@ def run(a):
     center = (mn + mx) / 2
     size = max(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z)
 
-    elev = math.radians(a.get("elev", 30))
+    elev = math.radians(min(89.9, float(a.get("elev", 30))))  # 90 exacto deja la cámara sin "arriba"
     cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = size * 1.15
@@ -123,8 +123,11 @@ def run(a):
     yaw = float(a.get("yaw", 0))
 
     n = int(a.get("dirs", 8))
-    names = DIRS8 if n == 8 else (["s", "e", "n", "w"] if n == 4 else ["s"])
+    names = DIRS8 if n == 8 else (["s", "e", "n", "w"] if n == 4 else (["e", "w"] if n == 2 else ["s"]))
     angles = {d: i * 45 for i, d in enumerate(DIRS8)}
+    if a.get("views"):  # vistas a medida, p. ej. giro completo: {"g000": 0, "g010": 10, ...}
+        angles = {k: float(v) for k, v in a["views"].items()}
+        names = list(angles)
     step = max(1, int(a.get("step", 2)))
     max_frames = int(a.get("max_frames", 16))
     out = a["out_dir"]

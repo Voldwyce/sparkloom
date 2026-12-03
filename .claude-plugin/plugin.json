@@ -1,0 +1,8 @@
+{
+  "name": "forja",
+  "version": "2.0.0",
+  "description": "Taller local para crear juegos con Claude Code: modelos 3D, pixel art, sonido, música, voces, playtest automático, tráilers y chequeo de publicación. Se integra con Claude-Code-Game-Studios.",
+  "author": { "name": "Voldwyce" },
+  "keywords": ["gamedev", "godot", "assets", "3d", "pixel-art", "audio", "comfyui", "blender", "ccgs"],
+  "skills": "./.claude/skills/"
+}

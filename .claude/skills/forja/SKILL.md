@@ -1,6 +1,6 @@
 ---
 name: forja
-description: Punto de entrada de Forja. Úsala cuando el usuario pida cualquier asset para un juego (modelo 3D, personaje, sprite, icono, tileset, cartas, lista de assets) o un perfil de juego nuevo: entiende la petición, pregunta solo lo que falta con opciones y lanza la skill correcta.
+description: Punto de entrada de Forja, el taller local para crear juegos. Úsala cuando el usuario pida cualquier asset (modelo 3D, personaje, sprite, icono, tileset, cartas, sonido, música, voces), probar o grabar el juego, un tráiler, preparar la publicación o conectar un proyecto: entiende la petición, pregunta solo lo que falta con opciones y lanza la skill correcta.
 ---
 
 # Forja: entender la petición antes de generar
@@ -9,13 +9,14 @@ Generar cuesta minutos de GPU; una pregunta bien hecha cuesta segundos. Pero el 
 
 ## 1. Qué juego (perfil)
 
-- Lista los perfiles: `python -m forja doctor` (campo `perfiles_disponibles`) o mira `profiles/`.
+- Dentro de un proyecto enlazado (`forja link`) el perfil se elige solo: no preguntes.
+- Si no, lista los perfiles: `forja doctor` (campo `perfiles_disponibles`) o mira `profiles/`.
 - Si la petición o la conversación deja claro el juego, usa ese perfil sin preguntar.
-- Si no, pregunta con **AskUserQuestion**: una opción por perfil existente + "Ninguno (genérico)". Si quiere uno nuevo, ve al paso 5.
+- Si no, pregunta con **AskUserQuestion**: una opción por perfil existente + "Ninguno (genérico)". Si quiere uno nuevo, ve al paso 5. Si es un proyecto de Claude-Code-Game-Studios, usa `forja-ccgs`.
 
 ## 1b. ¿Ya existe?
 
-Antes de generar un asset concreto, búscalo: `python -m forja find <palabras en inglés y en español>`. Si hay algo parecido (sobre todo `aprobado`), enséñale la miniatura y ofrece con AskUserQuestion: "Reutilizar" / "Reutilizar adaptado a este juego" / "Generar uno nuevo". Reutilizar: `reuse <id> --godot` (adaptado: `--reprocess`, que lo vuelve a procesar con los presets del perfil). Si no hay nada parecido, sigue sin decir nada.
+Antes de generar un asset concreto, búscalo: `forja find <palabras en inglés y en español>`. Si hay algo parecido (sobre todo `aprobado`), enséñale la miniatura y ofrece con AskUserQuestion: "Reutilizar" / "Reutilizar adaptado a este juego" / "Generar uno nuevo". Reutilizar: `reuse <id> --godot` (adaptado: `--reprocess`, que lo vuelve a procesar con los presets del perfil). Si no hay nada parecido, sigue sin decir nada.
 
 ## 2. Qué es (ruta)
 
@@ -35,6 +36,10 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | "Quiero verlo en Godot" | `demo` (escena con todo lo instalado) |
 | Una mancha o zona fea en la textura | `forja-3d` → `fix-texture` |
 | "Que todo tenga el mismo estilo" | LoRA de estilo (ver abajo) |
+| Efectos, ambientes, música, voces, diálogos | `forja-sonido` |
+| Probar el juego, ver si arranca, grabar, tráiler, vídeo corto | `forja-jugar` |
+| Publicar, créditos, declaración de IA, secretos | `forja-publicar` |
+| Proyecto de Claude-Code-Game-Studios, fichas de `/asset-spec` | `forja-ccgs` |
 
 ## 3. Lo que falta, en UNA pregunta con opciones
 
@@ -43,7 +48,9 @@ Usa **AskUserQuestion** (hasta 4 preguntas en una sola llamada, con 2-4 opciones
 - **Tipo** (3D), si no está claro: objeto / arma / vehículo / edificio / personaje / criatura.
 - **Tamaño real** (3D): ofrece valores típicos del tipo ("~0,9 m (silla)", "~2 m (puerta)", "~1,75 m (persona)").
 - **Tamaño del sprite** (2D) si no hay perfil: 16 / 32 / 48 / 64 px.
-- **Extras** cuando apliquen: "¿Riggeado y con animaciones?", "¿Vistas lateral y trasera? (mejor espalda, +2 min)", "¿Directo a Godot?".
+- **Cámara de sprites** (2D desde 3D) si el perfil no la fija: tres cuartos · lateral · cenital · isométrica.
+- **Extras** cuando apliquen: "¿Riggeado y con animaciones?", "¿Vistas lateral y trasera? (mejor espalda, +2 min)", "¿Directo al proyecto?".
+- **Sonido**: solo si no está claro, "¿en bucle?" o "¿cuántas variaciones?"; la voz de un personaje nuevo, con descripción o audio de referencia.
 
 No preguntes: estilo ni paleta (los fija el perfil), número de variantes, presets, triángulos ni nada técnico. Elige tú con los valores por defecto de cada skill.
 
@@ -51,7 +58,7 @@ Si el usuario está ausente (lote, tarea programada), no preguntes: decide con l
 
 ## 4. Plan en una línea y adelante
 
-Ejemplo: *"Hago un hacha de bombero (arma, perfil terror-psx), elijo el mejor de 4 conceptos y la dejo en Godot."* Y ejecuta sin esperar confirmación.
+Ejemplo: *"Hago una lámpara de aceite (objeto, perfil del juego), elijo el mejor de 4 conceptos y la dejo en el proyecto."* Y ejecuta sin esperar confirmación.
 
 Al terminar, enseña la imagen de revisión y ofrece con **AskUserQuestion**: "Me vale" / "Otra variante" / "Cambiar algo (dime qué)". Si pide cambios vagos ("más siniestro"), tradúcelos tú a prompt.
 
@@ -59,23 +66,27 @@ Al terminar, enseña la imagen de revisión y ofrece con **AskUserQuestion**: "M
 
 Pregunta con **AskUserQuestion** (una llamada):
 1. Estética: PS1/PSX · realista · estilizado · pixel art 2D
-2. Vista 2D (si hay sprites): lateral · 3/4 RPG · isométrica · cenital
+2. Vista 2D (si hay sprites): lateral · 3/4 RPG · isométrica · cenital (va a `[sprites] camera`)
 3. Tamaño de sprite: 16 · 32 · 48 · 64 px
 4. Paleta: libre · sweetie16 · pico8 · una de lospec (dime cuál)
 
-Luego pide en texto la carpeta del proyecto de Godot y una frase sobre el ambiente del juego. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
+Luego pide en texto la carpeta del proyecto y una frase sobre el ambiente del juego. Si la carpeta ya existe, `forja link <carpeta>` crea el perfil (motor, carpeta de assets, nombres) y tú completas el estilo. Motores: Godot recibe recursos listos (.tscn, .tres, materiales); Unity, Unreal u otros reciben los archivos (GLB, PNG, OGG) en su carpeta. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
 
 ## 6. Revisión desde el móvil
 
-`python -m forja --profile <juego> review` arranca una galería en la red de casa e imprime la URL (con código) para abrir en el móvil. Déjala corriendo en segundo plano y dale la URL al usuario. Él aprueba o pide rehacer con comentario. Después:
-- `python -m forja --profile <juego> review --pending` → lista de aprobados y de "rehacer" con sus comentarios.
+`forja --profile <juego> review` arranca una galería en la red de casa e imprime la URL (con código) para abrir en el móvil. Déjala corriendo en segundo plano y dale la URL al usuario. Él aprueba o pide rehacer con comentario. Después:
+- `forja --profile <juego> review --pending` → lista de aprobados y de "rehacer" con sus comentarios.
 - Rehacer: traduce cada comentario a cambios (`refine` del concepto, otro `--pick`, otra variante, más/menos `--tris`) y vuelve a generar.
 - Aprobados: instálalos en Godot si no lo estaban (`godot <final>`).
 
 ## 7. Estilo propio del juego (LoRA)
 
 Cuando un perfil tenga **15 o más assets aprobados**, propónselo al usuario (una vez): "¿Entreno un LoRA con el estilo de lo aprobado? Tarda 1-2 h en la GPU".
-1. `python -m forja --profile <juego> train-style` → prepara dataset y config (revisa el aviso si faltan imágenes).
+1. `forja --profile <juego> train-style` → prepara dataset y config (revisa el aviso si faltan imágenes).
 2. `... train-style --run` (en segundo plano; avisa de que la GPU estará ocupada).
 3. Pon en el perfil `[style] lora`, `lora_trigger` y comprueba que los workflows tienen el nodo `FORJA_LORA`.
 4. Genera 3 assets de prueba con y sin LoRA (`lora_strength` 0 y 0.8) y enséñaselos lado a lado.
+
+## 8. Aprender por el camino
+
+Antes de algo que ya falló alguna vez, `forja notes find "<tema>"`. Cuando descubras un fallo y su arreglo, o un ajuste que funciona, guárdalo con `forja notes add` (skill `forja-publicar`).

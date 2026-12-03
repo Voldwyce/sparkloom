@@ -9,6 +9,8 @@ Forja localiza los nodos a modificar por su TÍTULO (renómbralos en ComfyUI):
   FORJA_MESH     nodo que carga una malla 3D (rigging)
   FORJA_LORA     LoraLoader del estilo del juego (perfil > style.lora)
   FORJA_IMAGE_2  segunda imagen de referencia (edición)
+  Audio: FORJA_DURATION (segundos), FORJA_LYRICS (letra / [instrumental]),
+         FORJA_AUDIO (audio de referencia para clonar voz), FORJA_VOICE_DESC (descripción de la voz)
 """
 from __future__ import annotations
 
@@ -24,7 +26,13 @@ import uuid
 from pathlib import Path
 
 SEED_KEYS = ("seed", "noise_seed")
-TEXT_KEYS = ("text", "prompt", "positive", "value", "string", "text_g")
+TEXT_KEYS = ("text", "prompt", "positive", "value", "string", "text_g", "tags")
+FIELD_KEYS = {
+    "FORJA_DURATION": ("seconds", "duration", "audio_length", "length", "audio_duration", "value"),
+    "FORJA_LYRICS": ("lyrics", "value", "string", "text"),
+    "FORJA_VOICE_DESC": ("instruct", "instruction", "voice_description", "description", "text", "value", "string"),
+    "FORJA_AUDIO": ("audio", "audio_file", "file", "reference_audio", "audio_prompt"),
+}
 MESH_KEYS = ("model_file", "mesh_path", "file_path", "mesh_file", "glb_path", "path", "file",
              "filename", "mesh", "model")
 
@@ -71,7 +79,7 @@ def _set_first(inputs: dict, keys, value) -> bool:
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
           width=None, height=None, batch=None, mesh=None, images: dict | None = None,
-          lora: tuple[str, float] | None = None) -> dict:
+          lora: tuple[str, float] | None = None, fields: dict | None = None) -> dict:
     """images: {"FORJA_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas."""
     wf = json.loads(json.dumps(wf))  # copia profunda
     if prompt is not None:
@@ -92,10 +100,25 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         wf[ids[0]]["inputs"]["image"] = image
     for marker, name in (images or {}).items():
         ids = [nid for nid, n in wf.items() if _title(n) == marker]
+        if not ids and marker == "FORJA_LYRICS":  # ACE-Step: la letra va en el mismo nodo que el prompt
+            ids = [nid for nid in find(wf, "FORJA_PROMPT") if "lyrics" in wf[nid]["inputs"]]
+            if not ids:
+                continue
         if not ids:
             raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
         for nid in ids:
             wf[nid]["inputs"]["image"] = name
+    for marker, value in (fields or {}).items():
+        ids = [nid for nid, n in wf.items() if _title(n) == marker]
+        if not ids and marker == "FORJA_LYRICS":  # ACE-Step: la letra va en el mismo nodo que el prompt
+            ids = [nid for nid in find(wf, "FORJA_PROMPT") if "lyrics" in wf[nid]["inputs"]]
+            if not ids:
+                continue
+        if not ids:
+            raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
+        for nid in ids:
+            if not _set_first(wf[nid]["inputs"], FIELD_KEYS.get(marker, ("value",)), value):
+                raise ComfyError(f"El nodo {nid} ({marker}) no tiene un campo reconocible")
     for nid in find(wf, "FORJA_LORA"):
         ins = wf[nid]["inputs"]
         if lora:

@@ -19,9 +19,13 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `FORJA_MASK` | Load Image de la máscara | `inpaint` |
 | `FORJA_SEED` | nodo de semilla | opcional |
 | `FORJA_SIZE` | Empty Latent Image (width/height) | opcional |
+| `FORJA_DURATION` | nodo con los segundos (latente de audio vacío) | sonido |
+| `FORJA_LYRICS` | nodo con la letra | música, si la letra va en un nodo aparte |
+| `FORJA_VOICE_DESC` | texto que describe la voz | voces (diseño) |
+| `FORJA_AUDIO` | Load Audio con la voz de referencia | voces (clonado) |
 
 3. *Workflow > Export (API)* y guárdalo aquí con el nombre de la tabla.
-4. `python -m forja doctor`.
+4. `forja doctor`.
 
 ## Qué workflows
 
@@ -90,3 +94,28 @@ Cuando entrenes uno con `forja train-style`, añade un *Load LoRA* titulado `FOR
 - Plantilla de inpainting de ComfyUI con un modelo que lo soporte (FLUX.2 klein 4B o SDXL inpaint).
 - *Load Image* de la textura (`FORJA_IMAGE`), *Load Image (as Mask)* canal rojo (`FORJA_MASK`), prompt (`FORJA_PROMPT`) > *Save Image*.
 - Sin este workflow, `fix-texture` rellena la zona difundiendo los colores del borde: vale para manchas y costuras pequeñas.
+
+## Sonido
+
+Todos opcionales: crea los que vayas a usar. Forja recorta, normaliza, hace bucles y convierte a OGG por su cuenta (con ffmpeg), así que el workflow solo tiene que generar.
+
+| Archivo | Modelo recomendado | Licencia |
+|---|---|---|
+| `audio_sfx_api.json` | Stable Audio 3 Small SFX | Stability Community (gratis < 1 M$/año, registro) |
+| `audio_ambience_api.json` | el mismo de efectos con más segundos (si no existe, Forja usa `audio_sfx`) | igual |
+| `audio_music_api.json` | ACE-Step 1.5 (plantilla oficial de ComfyUI) | MIT |
+| `audio_voice_api.json` | Qwen3-TTS (diseño por texto) o Chatterbox (clonado) o Kokoro (rápido) | Apache / MIT / Apache |
+
+### `audio_music_api.json`
+Plantilla oficial de ACE-Step 1.5. `FORJA_PROMPT` en el nodo de texto (los *tags*: género, instrumentos, ánimo, bpm); si la letra está en ese mismo nodo, Forja la rellena sola (`[instrumental]` por defecto). `FORJA_DURATION` en el latente de audio vacío. `FORJA_SEED` en el sampler.
+
+### `audio_sfx_api.json`
+Workflow de Stable Audio con el checkpoint de efectos. `FORJA_PROMPT`, `FORJA_NEG` (si hay), `FORJA_DURATION` (segundos) y `FORJA_SEED`. Cada variación usa otra semilla.
+
+### `audio_voice_api.json`
+Un nodo de TTS de la comunidad (ComfyUI Manager: busca Qwen3-TTS, Chatterbox o Kokoro). `FORJA_PROMPT` en el texto a decir. Para fijar una voz por personaje:
+- **Diseño** (Qwen3-TTS VoiceDesign): `FORJA_VOICE_DESC` en el campo de instrucciones de la voz.
+- **Clonado** (Chatterbox, Qwen3-TTS Base): `FORJA_AUDIO` en el Load Audio de referencia.
+Si el workflow tiene ambos, `forja cast --desc` diseña la voz una vez y luego todas las líneas se clonan de esa muestra, así suena igual siempre.
+
+**No uses** MusicGen, AudioGen ni XTTS: sus pesos no permiten uso comercial.

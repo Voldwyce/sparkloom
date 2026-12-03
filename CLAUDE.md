@@ -1,18 +1,19 @@
 # Forja
 
-Pipeline local de assets para los juegos del usuario (Godot 4): modelos 3D y pixel art.
-ComfyUI genera (Z-Image/SDXL/FLUX, TRELLIS.2, Make-It-Animatable); Blender limpia, retopologiza, hornea y anima; Aseprite empaqueta y retoca; Forja lo orquesta.
+Taller local para crear juegos: modelos 3D, pixel art, sonido, música y voces, playtest, grabación, tráilers y chequeo de publicación. Herramienta general: no la ates a ningún juego concreto.
+ComfyUI genera (Z-Image/SDXL/FLUX, TRELLIS.2, Make-It-Animatable, ACE-Step, Stable Audio, TTS); Blender limpia, retopologiza, hornea y anima; ffmpeg procesa audio y vídeo; Godot juega y graba; Forja lo orquesta.
 Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas; él aprueba.
 
-- CLI: `python -m forja <comando>` (en Windows, `.venv\Scripts\python -m forja`). Todo devuelve JSON con rutas.
-- Skills: empieza por `forja` (entiende la petición y pregunta con opciones); luego `forja-3d`, `forja-pixel`, `forja-lote`, `forja-setup` (en `.claude/skills/`). Úsalas.
-- Perfiles de juego en `profiles/` (`--profile`, personales: no se suben a git; plantilla `_ejemplo.toml`): estilo, presets por tipo, paleta y proyecto de Godot. Úsalos siempre que el asset sea para un juego concreto.
-- Resultados: `out/<nombre>/`, con historial en `forja_log.jsonl`.
-- Revisa SIEMPRE visualmente (Read sobre los `_contact.png`) antes de dar algo por bueno.
-- Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D** ni FLUX.2 klein 9B/dev.
-- Revisión del usuario: `forja review` (móvil) y `review --pending`. Estilo propio: `train-style` (LoRA).
-- Antes de generar, busca en el catálogo (`find`) por si ya existe en otro juego (`reuse`).
+- CLI: `forja <comando>` (o `python -m forja` desde esta carpeta). Todo devuelve JSON con rutas.
+- Skills: empieza por `forja` (entiende la petición y pregunta con opciones); luego `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote`, `forja-ccgs`, `forja-setup` (en `.claude/skills/`; también como plugin vía `.claude-plugin/`).
+- Perfiles en `profiles/` (`--profile`, personales: no se suben a git; plantilla `_ejemplo.toml`; `forja link <carpeta>` crea uno). Dentro de un proyecto enlazado se elige solo.
+- Motor: Godot recibe recursos listos; `[project] engine` unity/unreal/otro recibe solo archivos. Nombres: `[project] naming` kebab | snake (CCGS) | pascal.
+- Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `forja_log.jsonl`.
+- Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y deja la última palabra al usuario en `review`.
+- Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.
+- Revisión del usuario: `forja review` (móvil, con reproductor) y `review --pending`. Estilo propio: `train-style` (LoRA).
+- Antes de generar, busca en el catálogo (`find`) por si ya existe (`reuse`). Antes de algo que ya falló, `notes find`; si aprendes algo útil, `notes add`.
 - Primera puesta en marcha o algo raro: `selftest` (y `demo` para verlo en Godot).
 - MCP del proyecto (`.mcp.json`): `blender` (Quad Remesher en vivo) y `aseprite` (retoques).
-- Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`). Tests: `python -m pytest -q`.
-- Habla con el usuario en español y con respuestas cortas.
+- Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`); `godot_files/` es GDScript para Godot 4. Tests: `python -m pytest -q`.
+- Responde en el idioma del usuario y con respuestas cortas.

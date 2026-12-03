@@ -1,6 +1,6 @@
 ---
 name: forja-lote
-description: Prepara y lanza lotes de Forja para generar muchos assets (3D, sprites, iconos, tilesets, cartas) sin supervisión, por ejemplo de noche, y revisa el informe después. Úsala cuando el usuario pida varios assets de golpe, una lista para su juego o "déjalo generando".
+description: Prepara y lanza lotes de Forja para generar muchos assets (3D, sprites, iconos, tilesets, cartas, efectos, ambientes, música) sin supervisión, por ejemplo de noche, y revisa el informe después. Úsala cuando el usuario pida varios assets de golpe, una lista para su juego o "déjalo generando".
 ---
 
 # Forja en lote
@@ -8,7 +8,8 @@ description: Prepara y lanza lotes de Forja para generar muchos assets (3D, spri
 ## 1. Preparar la lista
 
 Escribe `lotes/<juego>-<fecha>.toml` a partir de `lotes/ejemplo.toml`:
-- Una entrada por asset: `[[model]]`, `[[sprite]]`, `[[icon]]`, `[[tileset]]` o `[[cards]]`.
+- Una entrada por asset: `[[model]]`, `[[sprite]]`, `[[icon]]`, `[[tileset]]`, `[[cards]]`, `[[sfx]]`, `[[ambience]]` o `[[music]]` (`desc`, `seconds`, `n`; música: `loop`, `lyrics`).
+- En un proyecto CCGS no lo escribas a mano: `forja ccgs batch` lo saca de las fichas (skill `forja-ccgs`).
 - `desc` en inglés, concreta. `kind` y `height` en los modelos (ver tabla de la skill `forja-3d`).
 - `views = true` en personajes y criaturas importantes. `part_names` en vehículos.
 - `[defaults] godot = true` si el usuario quiere que todo acabe directamente en el proyecto.
@@ -17,16 +18,16 @@ Escribe `lotes/<juego>-<fecha>.toml` a partir de `lotes/ejemplo.toml`:
 ## 2. Lanzar
 
 ```
-python -m forja --profile <juego> batch lotes/<archivo>.toml
+forja --profile <juego> batch lotes/<archivo>.toml
 ```
 - Cada asset elige solo el mejor concepto/variante por puntuación.
 - Un fallo no para el lote: queda anotado y sigue.
 - Lo ya hecho se salta (`--force` para rehacer, `--only nombre` para uno).
-- Calcula unos 2 a 5 minutos por modelo 3D y 1 minuto por sprite en una RTX 5080. Avisa al usuario si el lote es largo.
+- Calcula unos 2 a 5 minutos por modelo 3D y 1 minuto por sprite en una GPU de 16 GB (sonido: menos de 1 minuto por efecto, 1-3 por tema). Avisa al usuario si el lote es largo.
 
 ## 3. Revisar
 
-Lo más cómodo para el usuario: arranca `python -m forja --profile <juego> review` y dale la URL para revisar desde el móvil; luego trabaja con `review --pending`. Si prefieres revisar tú primero:
+Lo más cómodo para el usuario: arranca `forja --profile <juego> review` y dale la URL para revisar desde el móvil; luego trabaja con `review --pending`. Si prefieres revisar tú primero:
 
 
 1. Abre `out/<perfil>/_lotes/<fecha>/report.png` con Read (miniatura de cada resultado) y `report.json`.

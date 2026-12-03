@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Lanzador de Forja para Linux/macOS: funciona desde cualquier carpeta (p. ej. un proyecto de juego).
+# Enlázalo en tu PATH:  ln -s "$(pwd)/bin/forja" ~/.local/bin/forja
+HERE="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+FORJA_HOME="${FORJA_HOME:-$HERE}"
+PY="$FORJA_HOME/.venv/bin/python"
+[ -x "$PY" ] || PY="python3"
+PYTHONPATH="$FORJA_HOME${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m forja "$@"

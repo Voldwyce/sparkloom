@@ -1,0 +1,38 @@
+---
+name: forja-sonido
+description: Crea en local el sonido de un juego (efectos con variaciones, ambientes en bucle, música y voces de personajes con reparto fijo) y lo deja listo en el motor. Úsala cuando el usuario pida sonidos, efectos, música, ambiente, voces o diálogos.
+---
+
+# Forja Sonido
+
+Todo local con `forja` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`) y la forma de onda (`_ondas.png`, ábrela con Read), y la última palabra es del usuario en `forja review` (tiene reproductor).
+
+## Qué usar
+
+| Petición | Comando |
+|---|---|
+| Golpe, paso, puerta, disparo, explosión... | `sfx "<descripción en inglés>" --n 4 --godot` (4 variaciones + AudioStreamRandomizer: no suena repetido) |
+| Clic, hover, confirmar, error de menú | `sfx "..." --ui --seconds 0.6` |
+| Lluvia, viento, zumbido, bosque, cueva | `ambience "..." --seconds 30 --godot` (bucle sin corte) |
+| Música de nivel o menú | `music "<género, instrumentos, ánimo, bpm>" --loop --seconds 90 --godot` |
+| Tema con letra | `music "..." --lyrics letra.txt` |
+| Voces | reparto + `voice` (abajo) |
+
+Escribe los prompts en inglés y concretos: material, acción, distancia y espacio ("heavy wooden door slam in a small tiled bathroom, close"). Para música: género, tempo, instrumentos y emoción, sin nombres de artistas.
+
+## Voces (reparto fijo)
+
+1. Una voz por personaje, una vez: `cast "Nombre" --desc "anciana ronca, habla despacio"` (la diseña con el modelo de voz y guarda una muestra) o `cast "Nombre" --ref audio.wav` (clona; **solo con permiso de quien habla**). `cast --list` enseña el reparto.
+2. Diálogos: `voice "Nombre" "texto"` o, para muchos, un `dialogos.toml` con `[[linea]]` (`personaje`, `texto`, `id`) y `voice --script dialogos.toml --godot`. Deja `dialogos.json` (id → archivo y texto) para que el juego lo cargue.
+3. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
+
+## Revisar
+
+- `avisos` vacío y `rms_db` cerca del objetivo (efectos -18, música -20, ambientes -24 dB) = bien medido.
+- Bucles: `costura_bucle` < 3 no se nota el salto. Si es mayor, repite con otra semilla o más `--seconds`.
+- Música: comprueba `bpm_aprox` contra lo pedido.
+- Al terminar, arranca `forja review` y dale la URL al usuario para escucharlo. Los "rehacer", con su comentario traducido a prompt.
+
+## Licencias (díselo si va a vender el juego)
+
+ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; Stable Audio (efectos) gratis por debajo de 1 M$ al año y con registro. **Nunca** MusicGen, AudioGen ni XTTS (no comerciales). `publish-check` lo resume.

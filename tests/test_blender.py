@@ -65,6 +65,23 @@ def test_render_sprites(tmp_path):
     assert set(res["animations"]) == {"idle_s", "idle_e", "idle_n", "idle_w"}
 
 
+def test_render_cameras(tmp_path):
+    from forja import presets
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    side = presets.camera("lateral")
+    res = run_script("render_sprites.py", {"input": str(src), "out_dir": str(tmp_path / "l"), "dirs": side["dirs"],
+                                            "elev": side["elev"], "size": 32}, tmp_path)
+    assert set(res["animations"]) == {"idle_e", "idle_w"}
+    res = run_script("render_sprites.py", {"input": str(src), "out_dir": str(tmp_path / "t"), "dirs": 1,
+                                            "elev": 90, "size": 32}, tmp_path)   # cenital sin romper la cámara
+    assert (tmp_path / "t" / "idle_s" / "000.png").is_file()
+    views = {f"g{i * 90:03d}": i * 90 for i in range(4)}
+    res = run_script("render_sprites.py", {"input": str(src), "out_dir": str(tmp_path / "g"), "views": views,
+                                            "elev": 20, "size": 32}, tmp_path)
+    assert set(res["animations"]) == {"idle_g000", "idle_g090", "idle_g180", "idle_g270"}
+
+
 def _arm(prefix, scale, name):
     bpy.ops.object.armature_add(enter_editmode=True)
     arm = bpy.context.object

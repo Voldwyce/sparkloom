@@ -14,15 +14,22 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, blender, cards, catalog, comfy, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
 # ----------------------------------------------------------------- helpers
+SEP = "-"        # "_" con [project] naming = "snake" (Godot/CCGS), "" con "pascal" (Unity/Unreal)
+NAMING = "kebab"
+USED_WF: set[str] = set()   # workflows usados en esta ejecución (para créditos y procedencia)
+
+
 def slugify(text: str, maxlen: int = 40) -> str:
     t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-    t = re.sub(r"[^a-zA-Z0-9]+", "-", t.lower()).strip("-")
-    return t[:maxlen].strip("-") or "asset"
+    if NAMING == "pascal":
+        return "".join(w[:1].upper() + w[1:] for w in re.split(r"[^a-zA-Z0-9]+", t) if w)[:maxlen] or "Asset"
+    t = re.sub(r"[^a-zA-Z0-9]+", SEP, t.lower()).strip(SEP)
+    return t[:maxlen].strip(SEP) or "asset"
 
 
 def workdir(cfg, name: str) -> Path:
@@ -87,6 +94,7 @@ def with_trigger(cfg, prompt: str) -> str:
 
 def run_wf(cfg, c, name: str, dest: Path, exts, prefix: str, **patch) -> list[Path]:
     wf = comfy.load_workflow(cfg.workflow(name))
+    USED_WF.add(name)
     patch.setdefault("lora", lora_for(cfg))
     if "prompt" in patch:
         patch["prompt"] = with_trigger(cfg, patch["prompt"])
@@ -248,10 +256,21 @@ def install(cfg, files: list[Path], kind_dir: str, name: str) -> list[str]:
     proj = cfg.get("godot", "project")
     if not proj:
         raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
-    psx = bool(cfg.get("godot", "psx"))
-    nodes = [n for f in files if f.suffix.lower() in (".glb", ".gltf") for n in parts_for(f)] if psx else None
-    return godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files,
-                         psx_nodes=nodes or None)
+    engine = (cfg.get("project", "engine") or "godot").lower()
+    if engine != "godot":
+        dest = Path(proj) / cfg.get("godot", "assets_subdir").strip("/") / kind_dir / name
+        out = godot.install_plain(dest, files)
+    else:
+        psx = bool(cfg.get("godot", "psx"))
+        nodes = [n for f in files if f.suffix.lower() in (".glb", ".gltf") for n in parts_for(f)] if psx else None
+        out = godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files,
+                            psx_nodes=nodes or None)
+    root = cfg.get("ccgs", "root")
+    if root:  # CCGS pide una línea de procedencia por archivo de assets/
+        models = [m["modelo"] for m in publish.models_in([cfg.workflow(w) for w in sorted(USED_WF)])]
+        ccgs.add_provenance(Path(root), [Path(f) for f in out if not str(f).endswith(".import")],
+                            "Forja (ComfyUI + Blender, local)", models)
+    return out
 
 
 def pick_variant(cfg, name: str, results: list[dict], concept: Path) -> dict:
@@ -432,6 +451,12 @@ def cmd_doctor(cfg, a):
     gp = cfg.get("godot", "project")
     rep["godot"] = ("OK" if gp and (Path(gp) / "project.godot").is_file()
                     else "sin configurar (opcional)" if not gp else f"NO: no hay project.godot en {gp}")
+    rep["ffmpeg"] = (f"OK ({shutil.which('ffmpeg')})" if shutil.which("ffmpeg")
+                     else "opcional: hace falta para sonido y tráilers (winget install Gyan.FFmpeg)")
+    gexe = cfg.get("godot", "exe") or "godot"
+    rep["godot_exe"] = (f"OK ({shutil.which(gexe) or gexe})" if shutil.which(gexe) or Path(gexe).is_file()
+                        else "opcional: pon la ruta de Godot en [godot] exe para playtest y grabar")
+    rep["sonido"] = {w: cfg.has_workflow(w) for w in ("audio_sfx", "audio_ambience", "audio_music", "audio_voice")}
     rep["listo"] = ok
     say(rep)
     return 0 if ok else 1
@@ -536,16 +561,22 @@ def cmd_sprites3d(cfg, a):
     raw = d / "render"
     if raw.exists():
         shutil.rmtree(raw)
-    iso = a.iso or bool(cfg.get("sprites", "iso"))
+    cam_name = a.camera or ("iso" if (a.iso or cfg.get("sprites", "iso")) else cfg.get("sprites", "camera"))
+    cam = presets.camera(cam_name)
     normals = a.normals or bool(cfg.get("sprites", "normals"))
-    elev = a.elev if a.elev is not None else (30 if iso else cfg.get("sprites", "elev") or 30)
+    elev = a.elev if a.elev is not None else (cfg.get("sprites", "elev") if not cam_name and cfg.get("sprites", "elev")
+                                              is not None else cam["elev"])
+    dirs = a.dirs or cam["dirs"]
+    views = None
+    if dirs not in (1, 2, 4, 8):  # giro: N vistas repartidas en 360°
+        views = {f"g{round(i * 360 / dirs):03d}": i * 360 / dirs for i in range(dirs)}
     size = int(opt(cfg, a, "size", "pixel", 48))
     cell = max(1, a.render // size)
     rnd = blender.run(cfg.get("blender", "exe"), "render_sprites.py",
-                      {"input": str(Path(a.model).resolve()), "out_dir": str(raw), "dirs": a.dirs,
-                       "size": size * cell, "elev": elev, "step": a.step, "yaw": 45 if iso else 0,
-                       "max_frames": a.max_frames, "actions": a.actions or [], "flat": not a.lit,
-                       "normals": normals})
+                      {"input": str(Path(a.model).resolve()), "out_dir": str(raw), "dirs": dirs, "views": views,
+                       "size": size * cell, "elev": elev, "step": a.step, "yaw": cam["yaw"],
+                       "max_frames": a.max_frames if not views else 1, "actions": a.actions or [],
+                       "flat": not a.lit, "normals": normals})
     frames = sorted(f for f in raw.rglob("*.png") if not f.parent.name.endswith("__n"))
     small = {f: pixel.binarize_alpha(pixel.downscale_cells(Image.open(f), cell)) for f in frames}
     palette_spec = opt(cfg, a, "palette", "pixel", "")
@@ -582,7 +613,7 @@ def cmd_sprites3d(cfg, a):
                      normals_dir=normals_dir if normals else None)
     preview = d / f"{name}_sheet_x4.png"
     pixel.upscale(Image.open(sh["png"]), 4).save(preview)
-    res = {"name": name, "iso": iso, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
+    res = {"name": name, "camara": cam_name or "tresquartos", "elev": elev, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
            "sheet": sh, "preview_x4": str(preview)}
     if normals and sh.get("normals_png"):
         pn = d / f"{name}_sheet_n_x4.png"
@@ -666,7 +697,7 @@ def cmd_kit(cfg, a):
             raise SystemExit(f"Pieza desconocida: {piece}. Opciones: {', '.join(presets.KIT_PIECES)}")
         pdesc, dims_fn = presets.KIT_PIECES[piece]
         dims = [round(x, 3) for x in dims_fn(a.grid, a.height, a.thickness)]
-        pname = f"{name}-{piece}"
+        pname = f"{name}{SEP}{piece}"
         try:
             r = make_model(cfg, desc=f"{pdesc}, {a.desc}", name=pname, kind="module", style=style,
                            n=a.n, auto=True, variants=a.variants, height=dims[2],
@@ -754,7 +785,7 @@ def cmd_train_style(cfg, a):
             res["siguiente"] = (f'En el perfil: [style] lora = "{name}.safetensors", lora_trigger = "{trigger}". '
                                 "Y en tus workflows, un LoraLoader titulado FORJA_LORA.")
     else:
-        res["siguiente"] = "Revisa el YAML y lanza con --run (2.000 pasos ≈ 1-2 h en una RTX 5080)"
+        res["siguiente"] = "Revisa el YAML y lanza con --run (2.000 pasos ≈ 1-2 h en una GPU de 16 GB)"
     say(res)
 
 
@@ -895,6 +926,9 @@ SELFTEST_HINTS = [
     ("No encuentro Aseprite", "Pon la ruta de Aseprite.exe en [aseprite] exe (opcional)."),
     ("project.godot", "Revisa [godot] project: debe ser la carpeta que contiene project.godot."),
     ("ComfyUI respondió 400", "Algún nodo del workflow tiene un error: ábrelo en ComfyUI y dale a Run para ver cuál."),
+    ("Falta ffmpeg", "Instala ffmpeg (winget install Gyan.FFmpeg) y abre una terminal nueva."),
+    ("No encuentro Godot", "Pon la ruta del ejecutable de Godot en [godot] exe."),
+    ("FORJA_DURATION", "Pon el título FORJA_DURATION al nodo con los segundos del audio y vuelve a exportar."),
 ]
 
 
@@ -944,7 +978,7 @@ def cmd_selftest(cfg, a):
             with contextlib.redirect_stdout(io.StringIO()):
                 return fn()
         step("sprites_3d", lambda: quiet(lambda: cmd_sprites3d(cfg, argparse.Namespace(
-            model=ctx["procesado"]["output"], name="caja-sprites", dirs=4, size=32, render=256, elev=30, iso=False,
+            model=ctx["procesado"]["output"], name="caja-sprites", dirs=4, size=32, render=256, elev=30, iso=False, camera=None,
             normals=True, step=2, max_frames=4, actions=None, colors=12, palette=None, outline=None, fps=8,
             lit=False))), ("procesado",))
         step("retoque_textura", lambda: fix_texture(cfg, Path(ctx["procesado"]["output"]), "34",
@@ -958,6 +992,24 @@ def cmd_selftest(cfg, a):
     step("aseprite", lambda: aseprite.pack(cfg.get("aseprite", "exe"), out / "caja-sprites" / "frames",
                                            out / "caja-sprites" / "frames.aseprite"), ("sprites_3d",), optional=True)
     step("revision_movil", lambda: review.pending(out))
+    # Sonido y juego: opcionales (cada uno solo si está configurado)
+    step("ffmpeg", audio.ffmpeg, optional=True)
+    for wf, kind, prompt, secs in (("audio_sfx", "sfx", "wooden box dropped on the floor", 1.0),
+                                   ("audio_music", "music", "short calm piano loop", 10.0)):
+        if cfg.has_workflow(wf):
+            step(f"sonido_{kind}", lambda wf=wf, kind=kind, prompt=prompt, secs=secs: gen_audio(
+                cfg, kind, wf, prompt, f"prueba{SEP}{kind}", 1, secs, loop=kind == "music", sub="sonido"),
+                ("comfyui", "ffmpeg"), optional=True)
+    gexe = cfg.get("godot", "exe") or "godot"
+    if cfg.get("godot", "project") and (shutil.which(gexe) or Path(gexe).is_file()):
+        def smoke():
+            r = playtest.run(gexe, Path(cfg.get("godot", "project")), playtest.load_scenario(None, None, 3),
+                             out / "_playtest", timeout=120)
+            if not r["ok"]:
+                raise RuntimeError(f"el juego no pasó la prueba de humo: {(r['errores_motor'] or r['fallos'])[:3]}"
+                                   f" (log: {r['log']})")
+            return r
+        step("playtest", smoke, optional=True)
     if cfg.get("godot", "project"):
         def to_godot():
             done = []
@@ -975,6 +1027,185 @@ def cmd_selftest(cfg, a):
     (out / "selftest.json").write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     say(report)
     return 0 if not fails else 1
+
+
+# ------------------------------------------------------------------ sonido
+AUDIO_EXTS = (".flac", ".wav", ".ogg", ".mp3", ".opus")
+
+
+def gen_audio(cfg, kind: str, workflow: str, prompt: str, name: str, n: int, seconds: float | None,
+              loop: bool = False, lyrics: str | None = None, extra_fields: dict | None = None,
+              out_names: list[str] | None = None, sub: str | None = None) -> dict:
+    """Genera n audios con un workflow de ComfyUI y los deja listos (limpios, volumen, bucle)."""
+    if not cfg.has_workflow(workflow):
+        raise SystemExit(f"Falta workflows/{workflow}_api.json (mira workflows/README.md, sección Sonido)")
+    d = workdir(cfg, name) if not sub else (cfg.out_dir / sub / name)
+    d.mkdir(parents=True, exist_ok=True)
+    raw = d / "raw"
+    raw.mkdir(exist_ok=True)
+    wf = comfy.load_workflow(cfg.workflow(workflow))
+    have = comfy.markers(wf)
+    fields = dict(extra_fields or {})
+    if seconds and "FORJA_DURATION" in have:
+        fields["FORJA_DURATION"] = float(seconds)
+    if kind == "music":
+        fields["FORJA_LYRICS"] = lyrics or "[instrumental]"
+    c = comfy_client(cfg)
+    files, results = [], []
+    for i in range(n):
+        got = run_wf(cfg, c, workflow, raw, AUDIO_EXTS, "gen", prompt=prompt, fields=fields)
+        files.append(got[0])
+    for i, f in enumerate(files):
+        stem = out_names[i] if out_names else (name if n == 1 else f"{name}{SEP}{i + 1:02d}")
+        dest = d / f"{stem}.ogg"
+        info = audio.process(f, dest, kind, loop=loop, max_s=seconds * 1.5 if seconds else None)
+        audio.waveform_png(audio.read(dest), d / f"{stem}_wave.png",
+                           title=f"{stem} · {info['segundos']} s · {info['rms_db']} dB")
+        results.append({"archivo": str(dest), **info})
+    waves = [Path(r["archivo"]).with_name(Path(r["archivo"]).stem + "_wave.png") for r in results]
+    contact = pixel.contact_sheet(waves, d / "_ondas.png", cols=2, cell=320, checker=False)
+    res = {"name": name, "kind": kind, "desc": prompt, "workflow": workflow, "audios": results,
+           "ondas": str(contact),
+           "nota": "Claude no puede oírlo: la decisión final, en `review` (tiene reproductor) o escuchándolo."}
+    log(d, f"audio_{kind}", res)
+    return res
+
+
+def install_audio(cfg, res: dict, kind_dir: str, randomizer: bool = False, loop: bool = False) -> list[str]:
+    files = [Path(r["archivo"]) for r in res["audios"]]
+    copied = install(cfg, files, kind_dir, res["name"])
+    if (cfg.get("project", "engine") or "godot").lower() != "godot":
+        return copied
+    proj = Path(cfg.get("godot", "project"))
+    dest = proj / cfg.get("godot", "assets_subdir").strip("/") / kind_dir / res["name"]
+    base = godot.res_path(proj, dest)
+    if randomizer and len(files) > 1:
+        t = dest / f"{res['name']}.tres"
+        t.write_text(godot.audio_randomizer([f"{base}/{f.name}" for f in files]), encoding="utf-8")
+        copied.append(str(t))
+        if cfg.get("ccgs", "root"):
+            ccgs.add_provenance(Path(cfg.get("ccgs", "root")), [t], "Forja (recurso de Godot generado por código)", [])
+    if loop:
+        for f in files:
+            imp = dest / f"{f.name}.import"
+            imp.write_text(godot.loop_import(f"{base}/{f.name}"), encoding="utf-8")
+            copied.append(str(imp))
+    return copied
+
+
+def cmd_sfx(cfg, a):
+    name = a.name or slugify(a.desc)
+    prompt = ", ".join(x for x in (a.desc, cfg.get("style", "audio") or "", "isolated sound effect, clean, no music")
+                       if x)
+    res = gen_audio(cfg, "ui" if a.ui else "sfx", "audio_sfx", prompt, name, a.n, a.seconds, sub="sonido")
+    if a.godot:
+        res["godot"] = install_audio(cfg, res, "audio/sfx", randomizer=True)
+    say(res)
+
+
+def cmd_ambience(cfg, a):
+    name = a.name or slugify(a.desc)
+    wf = "audio_ambience" if cfg.has_workflow("audio_ambience") else "audio_sfx"
+    prompt = f"{a.desc}, continuous ambient background soundscape, no music, steady"
+    res = gen_audio(cfg, "ambience", wf, prompt, name, a.n, a.seconds, loop=True, sub="sonido")
+    if a.godot:
+        res["godot"] = install_audio(cfg, res, "audio/ambientes", loop=True)
+    say(res)
+
+
+def cmd_music(cfg, a):
+    name = a.name or slugify(a.desc)
+    lyrics = Path(a.lyrics).read_text(encoding="utf-8") if a.lyrics and Path(a.lyrics).is_file() else a.lyrics
+    prompt = ", ".join(x for x in (a.desc, cfg.get("style", "music") or "", "game soundtrack") if x)
+    res = gen_audio(cfg, "music", "audio_music", prompt, name, a.n, a.seconds, loop=a.loop, lyrics=lyrics,
+                    sub="sonido")
+    if a.godot:
+        res["godot"] = install_audio(cfg, res, "audio/musica", loop=a.loop)
+    say(res)
+
+
+def cast_dir(cfg) -> Path:
+    d = cfg.out_dir / "_reparto"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def cmd_cast(cfg, a):
+    """Reparto: una voz fija por personaje (descrita con texto o clonada de un audio tuyo)."""
+    d = cast_dir(cfg)
+    if a.list or not a.character:
+        say({"reparto": [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))]})
+        return
+    who = slugify(a.character)
+    rec = {"personaje": a.character, "id": who, "desc": a.desc or "", "idioma": a.lang, "ref": None}
+    if a.ref:
+        ref = d / f"{who}_ref.wav"
+        audio.write(ref, audio.normalize(audio.trim_silence(audio.read(Path(a.ref))), -19))
+        rec["ref"] = str(ref)
+    elif a.desc:
+        wf = comfy.load_workflow(cfg.workflow("audio_voice"))
+        if "FORJA_VOICE_DESC" not in comfy.markers(wf):
+            raise SystemExit("El workflow de voz no admite descripción (FORJA_VOICE_DESC): pasa --ref con un audio")
+        sample = a.sample or ("Hola. Esta es mi voz. ¿Me oyes bien? Vamos, no tenemos toda la noche."
+                              if a.lang == "es" else "Hello. This is my voice. Can you hear me? Come on.")
+        r = gen_audio(cfg, "voice", "audio_voice", sample, f"{who}{SEP}muestra", 1, None,
+                      extra_fields={"FORJA_VOICE_DESC": a.desc}, sub="_reparto")
+        ref = d / f"{who}_ref.wav"
+        audio.write(ref, audio.read(Path(r["audios"][0]["archivo"])))
+        rec["ref"] = str(ref)
+        rec["muestra"] = r["audios"][0]["archivo"]
+    (d / f"{who}.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False), encoding="utf-8")
+    say(rec)
+
+
+def speak(cfg, who: str, text: str, line_id: str) -> dict:
+    rec_f = cast_dir(cfg) / f"{slugify(who)}.json"
+    if not rec_f.is_file():
+        raise SystemExit(f"'{who}' no está en el reparto: `forja cast \"{who}\" --desc ...` o --ref audio.wav")
+    rec = json.loads(rec_f.read_text(encoding="utf-8"))
+    wf = comfy.load_workflow(cfg.workflow("audio_voice"))
+    have = comfy.markers(wf)
+    fields = {}
+    if rec.get("ref") and "FORJA_AUDIO" in have:
+        c = comfy_client(cfg)
+        fields["FORJA_AUDIO"] = c.upload_image(Path(rec["ref"]), subfolder="audio")
+    elif rec.get("desc") and "FORJA_VOICE_DESC" in have:
+        fields["FORJA_VOICE_DESC"] = rec["desc"]
+    else:
+        raise SystemExit("El workflow de voz necesita FORJA_AUDIO (clonar) o FORJA_VOICE_DESC (describir)")
+    return gen_audio(cfg, "voice", "audio_voice", text, rec["id"], 1, None, extra_fields=fields,
+                     out_names=[line_id], sub="voces")
+
+
+def cmd_voice(cfg, a):
+    lines = []
+    if a.script:
+        spec = tomllib.loads(Path(a.script).read_text(encoding="utf-8"))
+        lines = [(x["personaje"], x["texto"], x.get("id") or f"{slugify(x['personaje'])}{SEP}{i + 1:03d}")
+                 for i, x in enumerate(spec.get("linea", []))]
+    elif a.character and a.text:
+        lines = [(a.character, a.text, a.id or slugify(a.text)[:30])]
+    else:
+        raise SystemExit("Usa: voice <personaje> \"texto\"  o  voice --script dialogos.toml")
+    manifest_f = cfg.out_dir / "voces" / "dialogos.json"
+    manifest = json.loads(manifest_f.read_text(encoding="utf-8")) if manifest_f.is_file() else {}
+    out, errors = [], {}
+    for who, text, lid in lines:
+        try:
+            r = speak(cfg, who, text, lid)
+            info = r["audios"][0]
+            manifest[lid] = {"personaje": who, "texto": text, "archivo": Path(info["archivo"]).name,
+                             "carpeta": slugify(who), "segundos": info["segundos"]}
+            out.append({"id": lid, **info})
+            if a.godot:
+                install(cfg, [Path(info["archivo"])], "audio/voces", slugify(who))
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            errors[lid] = str(e)[:300]
+    manifest_f.parent.mkdir(parents=True, exist_ok=True)
+    manifest_f.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    if a.godot and cfg.get("godot", "project"):
+        install(cfg, [manifest_f], "audio/voces", "_dialogos")
+    say({"lineas": out, "errores": errors, "manifiesto": str(manifest_f)})
 
 
 def cmd_aseprite(cfg, a):
@@ -1026,9 +1257,13 @@ def cmd_batch(cfg, a):
         if a.only and name not in a.only:
             return
         t0 = time.time()
+        USED_WF.clear()
         try:
             out = fn(name, {**dflt, **entry})
             report.append({"tipo": kind_label, "name": name, "ok": True, "seg": round(time.time() - t0), **out})
+            if entry.get("asset_id") and cfg.get("ccgs", "root") and not out.get("saltado"):
+                # generado y en el juego, pendiente de que lo apruebes: CCGS lo verá "In Progress"
+                ccgs.set_status(Path(cfg.get("ccgs", "root")), entry["asset_id"], "In Progress")
             if out.get("thumb"):
                 thumbs.append(Path(out["thumb"]))
         except (Exception, SystemExit) as e:  # noqa: BLE001 - un fallo no para el lote
@@ -1084,6 +1319,33 @@ def cmd_batch(cfg, a):
         deck_name = e.get("name") or f"baraja-{e.get('deck') or cfg.get('cards', 'deck') or 'spanish'}"
         return {"thumb": str(cfg.out_dir / deck_name / "cartas" / "baraja_preview.png")}
 
+    def do_audio(kind):
+        def run(name, e):
+            ogg = cfg.out_dir / "sonido" / name / (f"{name}.ogg" if int(e.get("n", 1)) == 1 else f"{name}{SEP}01.ogg")
+            if done_before(f"sonido/{name}", ogg.name):
+                return {"saltado": "ya existía", "thumb": str(ogg.parent / "_ondas.png")}
+            desc = e["desc"]
+            if kind == "sfx":
+                res = gen_audio(cfg, "sfx", "audio_sfx", f"{desc}, isolated sound effect, clean, no music", name,
+                                int(e.get("n", 4)), float(e.get("seconds", 2)), sub="sonido")
+                if e.get("godot"):
+                    install_audio(cfg, res, "audio/sfx", randomizer=True)
+            elif kind == "ambience":
+                wf = "audio_ambience" if cfg.has_workflow("audio_ambience") else "audio_sfx"
+                res = gen_audio(cfg, "ambience", wf, f"{desc}, continuous ambient background soundscape, no music",
+                                name, int(e.get("n", 1)), float(e.get("seconds", 30)), loop=True, sub="sonido")
+                if e.get("godot"):
+                    install_audio(cfg, res, "audio/ambientes", loop=True)
+            else:
+                loop = bool(e.get("loop"))
+                res = gen_audio(cfg, "music", "audio_music", f"{desc}, game soundtrack", name, int(e.get("n", 1)),
+                                float(e.get("seconds", 90)), loop=loop, lyrics=e.get("lyrics"), sub="sonido")
+                if e.get("godot"):
+                    install_audio(cfg, res, "audio/musica", loop=loop)
+            return {"final": res["audios"][0]["archivo"], "thumb": res["ondas"],
+                    "avisos": sorted({w for r in res["audios"] for w in r["avisos"]})}
+        return run
+
     for e in spec.get("model", []):
         item("modelo", e, do_model)
     for e in spec.get("sprite", []):
@@ -1094,6 +1356,12 @@ def cmd_batch(cfg, a):
         item("tileset", e, do_tileset)
     for e in spec.get("cards", []):
         item("cartas", e, do_cards)
+    for e in spec.get("sfx", []):
+        item("efecto", {**e, "n": e.get("n", 4)}, do_audio("sfx"))
+    for e in spec.get("ambience", []):
+        item("ambiente", {**e, "n": e.get("n", 1)}, do_audio("ambience"))
+    for e in spec.get("music", []):
+        item("musica", {**e, "n": e.get("n", 1)}, do_audio("music"))
 
     thumbs = [t for t in thumbs if t.is_file()]
     sheet_path = pixel.contact_sheet(thumbs, rep_dir / "report.png", cols=5, cell=256) if thumbs else None
@@ -1101,6 +1369,130 @@ def cmd_batch(cfg, a):
     say({"lote": a.file, "ok": ok, "fallos": len(report) - ok, "informe": str(rep_dir / "report.json"),
          "hoja": str(sheet_path) if sheet_path else None,
          "errores": [{r["name"]: r["error"]} for r in report if not r["ok"]]})
+
+
+# ------------------------------------------------------------------ playtest, vídeo y publicación
+def game_project(cfg, a) -> Path:
+    proj = getattr(a, "project", None) or cfg.get("godot", "project")
+    if not proj or not (Path(proj) / "project.godot").is_file():
+        raise SystemExit("Necesito un proyecto de Godot: --project <carpeta> o [godot] project en el perfil")
+    return Path(proj)
+
+
+def cmd_playtest(cfg, a):
+    proj = game_project(cfg, a)
+    scen = playtest.load_scenario(Path(a.scenario) if a.scenario else None, a.scene, a.seconds)
+    out = cfg.out_dir / "_playtest" / time.strftime("%Y%m%d-%H%M%S")
+    movie = out / "partida.avi" if a.record else None
+    res = playtest.run(cfg.get("godot", "exe") or "godot", proj, scen, out, movie=movie, timeout=a.timeout,
+                       fps=a.fps, resolution=a.resolution)
+    shots = [Path(p) for p in res["capturas"] if Path(p).is_file()]
+    if shots:
+        res["hoja"] = str(pixel.contact_sheet(shots, out / "_capturas.png", cols=3, cell=420, checker=False))
+    if movie and movie.is_file():
+        try:
+            res["video"] = str(trailer.to_mp4(movie, out / "partida.mp4"))
+            res["fotogramas"] = str(trailer.contact(Path(res["video"]), out / "partida_fotogramas.jpg"))
+            movie.unlink()
+        except audio.AudioError as e:
+            res["video"] = str(movie)
+            res["aviso_video"] = str(e)
+    log(out, "playtest", res)
+    say(res)
+    return 0 if res["ok"] else 1
+
+
+def cmd_record(cfg, a):
+    a.record = True
+    return cmd_playtest(cfg, a)
+
+
+def cmd_trailer(cfg, a):
+    clips = [Path(c) for c in a.clips] if a.clips else sorted((cfg.out_dir / "_playtest").rglob("partida.mp4"))
+    music = Path(a.music) if a.music else None
+    name = a.name or "trailer"
+    out = cfg.out_dir / "_trailers" / name
+    res = [trailer.build(clips, music, out, name, fmt, a.seconds, a.title or "", a.subtitle or "", a.end or "",
+                         Path(a.logo) if a.logo else None) for fmt in a.format]
+    log(out, "trailer", {"videos": res})
+    say({"videos": res, "nota": "Revisa la hoja de fotogramas; para verlo entero, ábrelo o usa `review`."})
+
+
+def cmd_notes(cfg, a):
+    if a.action == "add":
+        if not a.text:
+            raise SystemExit('Uso: notes add "título" --text "qué pasó y cómo se arregla" [--tags a,b]')
+        p = notes.add(a.query, a.text, [t.strip() for t in (a.tags or "").split(",") if t.strip()], a.compartir)
+        say({"guardada": str(p)})
+    elif a.action == "find":
+        say({"notas": notes.search(a.query or "")})
+    else:
+        say({"notas": [{"titulo": n["titulo"], "etiquetas": n["etiquetas"], "archivo": n["archivo"]}
+                       for n in notes.all_notes()]})
+
+
+def cmd_publish_check(cfg, a):
+    root = Path(a.project or cfg.get("godot", "project") or ".")
+    wfs = [cfg.workflow(k) for k in cfg.data.get("workflows", {})]
+    res = publish.check(root, [cfg.out_dir], wfs, game=a.game or root.name, naming=cfg.get("project", "naming"),
+                        assets_dir=cfg.get("godot", "assets_subdir") or "assets")
+    out = cfg.out_dir / "_publicar"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "CREDITOS.md").write_text(res.pop("creditos_md"), encoding="utf-8")
+    (out / "steam_ia.txt").write_text(res.pop("steam_ia"), encoding="utf-8")
+    res["archivos"] = {"creditos": str(out / "CREDITOS.md"), "steam_ia": str(out / "steam_ia.txt")}
+    say(res)
+    return 0 if res["resumen"].startswith("LISTO") else 1
+
+
+def cmd_link(cfg, a):
+    root = Path(a.project).resolve()
+    if not root.is_dir():
+        raise SystemExit(f"No existe {root}")
+    name = a.name or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")
+    pal_file = None
+    cols = ccgs.palette_from_art_bible(root)
+    if len(cols) >= 2:
+        pal_file = Path(__file__).resolve().parent.parent / "palettes" / f"{name}.hex"
+        pal_file.write_text("\n".join(cols) + "\n", encoding="utf-8")
+    prof = Path(__file__).resolve().parent.parent / "profiles" / f"{name}.toml"
+    if prof.exists() and not a.force:
+        raise SystemExit(f"Ya existe {prof} (usa --force para rehacerlo)")
+    prof.write_text(ccgs.profile_toml(root, name, pal_file), encoding="utf-8")
+    eng = ccgs.engine(root)
+    res = {"perfil": name, "archivo": str(prof), "motor": eng, "ccgs": ccgs.is_ccgs(root),
+           "paleta": str(pal_file) if pal_file else None,
+           "art_bible": str(root / "design/art/art-bible.md") if (root / "design/art/art-bible.md").is_file()
+           else None,
+           "siguiente": f"usa --profile {name}; Claude rellena [style] leyendo el art bible"}
+    if eng == "godot" and (root / "project.godot").is_file():
+        playtest.install(root)
+        res["playtest"] = "autoload ForjaPlaytest instalado (no hace nada si no se lanza con --forja-playtest)"
+    say(res)
+
+
+def ccgs_root(cfg, a) -> Path:
+    r = getattr(a, "project", None) or cfg.get("ccgs", "root")
+    if not r:
+        raise SystemExit("Sin proyecto CCGS: usa `forja link <carpeta>` y --profile, o --project")
+    return Path(r)
+
+
+def cmd_ccgs(cfg, a):
+    root = ccgs_root(cfg, a)
+    if a.action == "specs":
+        specs = ccgs.parse_specs(root)
+        say({"fichas": [{k: v for k, v in s.items() if k not in ("prompt", "descripcion")} for s in specs]})
+    elif a.action == "batch":
+        conv = ccgs.to_batch(ccgs.parse_specs(root), only_needed=not a.all)
+        f = Path(a.out or (Path(__file__).resolve().parent.parent / "lotes" / f"ccgs-{root.name.lower()}.toml"))
+        f.write_text(ccgs.batch_toml(conv["lote"]), encoding="utf-8")
+        say({"lote": str(f), "assets": {k: len(v) for k, v in conv["lote"].items()}, "a_mano": conv["manual"],
+             "siguiente": f"forja --profile <perfil> batch {f}"})
+    elif a.action == "status":
+        if not (a.asset and a.value):
+            raise SystemExit("Uso: ccgs status ASSET-001 Done")
+        say({"tocados": ccgs.set_status(root, a.asset, a.value)})
 
 
 # ------------------------------------------------------------------ parser
@@ -1252,11 +1644,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("sprites3d", help="modelo 3D (animado) -> spritesheet + SpriteFrames (+ normales, iso)")
     s.add_argument("model")
     s.add_argument("--name")
-    s.add_argument("--dirs", type=int, default=8, choices=[1, 4, 8])
+    s.add_argument("--camera", choices=list(presets.CAMERAS),
+                   help="; ".join(f"{k}: {v['help']}" for k, v in presets.CAMERAS.items()))
+    s.add_argument("--dirs", type=int, help="direcciones (1, 2, 4, 8 o N vistas de giro); por defecto, las de la cámara")
     s.add_argument("--size", type=int, help="píxeles del frame final (perfil)")
     s.add_argument("--render", type=int, default=384, help="resolución de render antes de reducir")
-    s.add_argument("--elev", type=float)
-    s.add_argument("--iso", action="store_true", help="vista isométrica (edificios, vehículos)")
+    s.add_argument("--elev", type=float, help="ángulo de cámara a mano (pisa el de --camera)")
+    s.add_argument("--iso", action="store_true", help="atajo de --camera iso")
     s.add_argument("--normals", action="store_true", help="también normal maps para luces 2D")
     s.add_argument("--step", type=int, default=2)
     s.add_argument("--max-frames", type=int, default=16)
@@ -1388,6 +1782,105 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quick", action="store_true", help="sin la parte 3D (más rápido)")
     s.set_defaults(fn=cmd_selftest)
 
+    s = sp.add_parser("sfx", help="efectos de sonido (con variaciones) -> OGG + AudioStreamRandomizer")
+    s.add_argument("desc", help='en inglés, concreto: "heavy wooden door creaking open slowly"')
+    s.add_argument("--n", type=int, default=4, help="variaciones")
+    s.add_argument("--seconds", type=float, default=2.0)
+    s.add_argument("--ui", action="store_true", help="sonido de interfaz (más corto y suave)")
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_sfx)
+
+    s = sp.add_parser("ambience", help="ambiente en bucle sin corte (lluvia, zumbido, bosque...)")
+    s.add_argument("desc")
+    s.add_argument("--seconds", type=float, default=30)
+    s.add_argument("--n", type=int, default=2)
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_ambience)
+
+    s = sp.add_parser("music", help="música (ACE-Step): temas o bucles")
+    s.add_argument("desc", help='géneros/instrumentos/ánimo, p. ej. "slow dark synth ambient, 70 bpm"')
+    s.add_argument("--seconds", type=float, default=90)
+    s.add_argument("--loop", action="store_true", help="bucle sin corte para fondo de nivel")
+    s.add_argument("--lyrics", help="texto o archivo con la letra (por defecto instrumental)")
+    s.add_argument("--n", type=int, default=2)
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_music)
+
+    s = sp.add_parser("cast", help="reparto de voces: una voz fija por personaje")
+    s.add_argument("character", nargs="?")
+    s.add_argument("--desc", help='cómo suena, p. ej. "anciana ronca, habla despacio, acento andaluz"')
+    s.add_argument("--ref", help="audio tuyo para clonar (5-15 s, con permiso de quien habla)")
+    s.add_argument("--lang", default="es")
+    s.add_argument("--sample", help="frase de muestra para fijar la voz")
+    s.add_argument("--list", action="store_true")
+    s.set_defaults(fn=cmd_cast)
+
+    s = sp.add_parser("voice", help="líneas de diálogo con la voz de cada personaje")
+    s.add_argument("character", nargs="?")
+    s.add_argument("text", nargs="?")
+    s.add_argument("--id")
+    s.add_argument("--script", help="dialogos.toml con [[linea]] personaje / texto / id")
+    s.add_argument("--godot", action="store_true")
+    s.set_defaults(fn=cmd_voice)
+
+    for cmd, fn, hlp in (("playtest", cmd_playtest, "juega solo con un escenario de pasos y recoge capturas y errores"),
+                         ("record", cmd_record, "graba una partida (Movie Maker de Godot) -> MP4 para tráilers")):
+        s = sp.add_parser(cmd, help=hlp)
+        s.add_argument("scenario", nargs="?", help="escenario .toml/.json (ver godot_files/playtest/ejemplo.toml); "
+                                                   "sin él: arranca, espera y captura cada segundo")
+        s.add_argument("--scene", help="escena con la que empezar (res://...)")
+        s.add_argument("--seconds", type=float, default=6, help="duración de la prueba de humo sin escenario")
+        s.add_argument("--project", help="carpeta del proyecto de Godot (por defecto, la del perfil)")
+        s.add_argument("--timeout", type=float, default=300)
+        s.add_argument("--fps", type=int, default=30)
+        s.add_argument("--resolution", default="1280x720")
+        s.add_argument("--record", action="store_true", help="grabar vídeo además")
+        s.set_defaults(fn=fn)
+
+    s = sp.add_parser("trailer", help="tráiler/vídeo corto: cortes al ritmo, momentos con acción y rótulos")
+    s.add_argument("clips", nargs="*", help="vídeos (por defecto, las grabaciones de `record`)")
+    s.add_argument("--music", help="pista de música (p. ej. una de `forja music`)")
+    s.add_argument("--format", nargs="+", default=["16x9"], choices=list(trailer.FORMATS),
+                   help="16x9 (Steam/YouTube), 9x16 (TikTok/Reels/Shorts), 1x1")
+    s.add_argument("--seconds", type=float, default=45)
+    s.add_argument("--title")
+    s.add_argument("--subtitle")
+    s.add_argument("--end", help='rótulo final, p. ej. "Añádelo a tu lista de deseos"')
+    s.add_argument("--logo")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_trailer)
+
+    s = sp.add_parser("notes", help="notas de campo: lo aprendido (fallos y trucos) para no repetirlo")
+    s.add_argument("action", choices=["add", "find", "list"])
+    s.add_argument("query", nargs="?", help="título (add) o búsqueda (find)")
+    s.add_argument("--text")
+    s.add_argument("--tags")
+    s.add_argument("--compartir", action="store_true", help="guardarla en notas/base (va a git)")
+    s.set_defaults(fn=cmd_notes)
+
+    s = sp.add_parser("publish-check", help="antes de publicar: secretos, archivos, nombres, créditos y declaración de IA")
+    s.add_argument("--project")
+    s.add_argument("--game", help="nombre del juego para los créditos")
+    s.set_defaults(fn=cmd_publish_check)
+
+    s = sp.add_parser("link", help="conecta un proyecto (CCGS o cualquier carpeta de juego) y crea su perfil")
+    s.add_argument("project")
+    s.add_argument("--name", help="nombre del perfil (por defecto, el de la carpeta)")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_link)
+
+    s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios: ver, pasar a lote y marcar estado")
+    s.add_argument("action", choices=["specs", "batch", "status"])
+    s.add_argument("asset", nargs="?", help="ASSET-NNN (status)")
+    s.add_argument("value", nargs="?", help="Needed | In Progress | Done | Approved (status)")
+    s.add_argument("--project")
+    s.add_argument("--all", action="store_true", help="incluir fichas que no están en Needed")
+    s.add_argument("--out", help="archivo del lote")
+    s.set_defaults(fn=cmd_ccgs)
+
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")
     s.add_argument("--only", nargs="*", help="solo estos nombres")
@@ -1399,6 +1892,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None):
     a = build_parser().parse_args(argv)
     cfg = load(a.config, a.profile)
+    global SEP, NAMING
+    NAMING = cfg.get("project", "naming") or "kebab"
+    SEP = {"snake": "_", "pascal": ""}.get(NAMING, "-")
     try:
         rc = a.fn(cfg, a)
         return rc if isinstance(rc, int) else 0

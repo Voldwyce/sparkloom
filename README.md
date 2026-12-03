@@ -1,6 +1,6 @@
 # Forja
 
-Fábrica local de assets para juegos en Godot 4: **modelos 3D** (objetos, armas, vehículos, edificios, personajes, criaturas) y **pixel art** (sprites, iconos, tilesets, cartas), sin créditos ni nube, pensada para usarla con Claude Code.
+Taller local para crear juegos con Claude Code: **modelos 3D**, **pixel art**, **sonido, música y voces**, **playtest automático**, **grabación y tráilers** y **chequeo antes de publicar**. Sin créditos ni nube. Pensado para Godot 4 (recursos listos para usar); con Unity, Unreal u otros entrega los archivos. Se usa solo o como plugin dentro de cualquier proyecto, y se integra con [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios).
 
 ```
 3D:     texto ─Z-Image─► concepto (+ vistas) ─TRELLIS.2─► malla ─Blender─► GLB + colisiones + .tscn ─► Godot
@@ -11,6 +11,9 @@ Pixel:  texto ─Z-Image / SDXL / FLUX─► Forja ─► pixel art real (cuadr�
 Niveles: kits modulares a rejilla ─► MeshLibrary para GridMap · materiales PBR repetibles · shader PSX
 Lotes:  lista .toml ─► todo de noche ─► revisión desde el móvil por la mañana
 Estilo: assets aprobados ─► LoRA propio del juego (ai-toolkit, local) ─► todo sale con tu estilo
+Sonido: efectos con variaciones · ambientes en bucle · música (ACE-Step) · voces con reparto fijo ─► OGG + recursos del motor
+Jugar:  escenario de pasos ─► Godot juega solo ─► capturas + errores · grabación ─► tráiler al ritmo (16:9 y 9:16)
+Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md + borrador de declaración de IA de Steam
 ```
 
 ## Qué resuelve
@@ -42,67 +45,115 @@ Estilo: assets aprobados ─► LoRA propio del juego (ai-toolkit, local) ─►
 | Ver los assets en el motor | `demo`: escena de Godot con todo lo instalado y cámara libre |
 | Regenerar lo que ya tenías | Catálogo entre juegos: `find` y `reuse` |
 | Una mancha en la textura | `fix-texture`: marcas la zona y se rehace solo esa parte |
+| Sprites para tu tipo de juego | Cámaras: tres cuartos, lateral, frontal, cenital, iso 2:1, iso real, estrategia, giro |
+| Efectos que suenan repetidos | Variaciones + AudioStreamRandomizer (tono y volumen al azar) |
+| Bucles con "clic" al repetir | Fundido del final con el principio, medido |
+| Voces distintas en cada línea | Reparto: una voz fija por personaje (diseñada o clonada) |
+| Probar a mano cada cambio | `playtest`: el juego se juega solo y devuelve capturas y errores |
+| Montar un tráiler | `record` + `trailer`: cortes en los golpes de la música, lo más movido de cada clip |
+| Publicar con algo olvidado | `publish-check`: claves, archivos, nombres, licencias, créditos |
+| Repetir los mismos errores | Notas de campo que Claude consulta antes de cada tarea |
 
 ## Instalación (Windows)
 
-1. Compra e instala lo de [COMPRAS.md](COMPRAS.md) (~172 €).
-2. `.\scripts\setup.ps1`
+1. Compra e instala lo de [COMPRAS.md](COMPRAS.md) (~172 €; el sonido no cuesta nada).
+2. `.\scripts\setup.ps1` (también deja el comando `forja` disponible en cualquier carpeta). Para sonido y vídeo, ffmpeg: `winget install Gyan.FFmpeg`.
 3. Exporta los workflows de ComfyUI: [workflows/README.md](workflows/README.md).
-4. Ajusta `forja.toml` y los perfiles de `profiles/` (ruta de cada proyecto de Godot).
-5. `.venv\Scripts\python -m forja doctor`
-6. `.venv\Scripts\python -m forja --profile <juego> selftest` → prueba de punta a punta; arregla lo que marque y abre `assets/forja/_demo/forja_demo.tscn` en Godot (F6).
+4. Ajusta `forja.toml` (rutas de Blender y Godot) y crea un perfil por juego (`forja link <carpeta del juego>` o `profiles/_ejemplo.toml`).
+5. `forja doctor`
+6. `forja --profile <juego> selftest` → prueba de punta a punta; arregla lo que marque y abre `assets/forja/_demo/forja_demo.tscn` en Godot (F6).
+
+En Linux o macOS: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` y enlaza `bin/forja` en tu PATH.
 
 O abre Claude Code en la carpeta y dile *"configura forja"*.
 
 ## Uso con Claude Code
 
-Abre Claude Code aquí y pide:
-- *"Para el juego de terror: un hacha de bombero, una furgoneta vieja y una caseta abandonada"*
-- *"Un vecino con chubasquero, riggeado y con animaciones"*
-- *"Iconos de 24 px de llave, pilas y botiquín"*
-- *"Un tileset de baldosas sucias sobre hormigón"*
-- *"La baraja española completa para el roguelike de cartas"*
+Abre Claude Code aquí (o en tu proyecto con el plugin) y pide:
+- *"Una espada oxidada, un cofre y una carreta para el juego"*
+- *"Un guardia con armadura, riggeado y con animaciones"*
+- *"Iconos de 24 px de llave, poción y mapa"*
+- *"Un tileset de hierba sobre tierra"*
+- *"Sonidos de pasos sobre madera y una música tranquila de pueblo en bucle"*
+- *"Que la tabernera tenga voz grave y diga estas tres frases"*
+- *"Prueba que el juego arranca y que se puede saltar"* · *"Hazme un tráiler de 30 s para TikTok"*
+- *"¿Está listo para subir a itch.io?"*
 - *"Déjame generando esta lista esta noche"*
 
-La skill `forja` entiende la petición, te pregunta con opciones solo lo que falta (juego, tipo, tamaño, extras) y pasa a `forja-3d`, `forja-pixel` o `forja-lote`, que generan variantes, las revisan mirando las imágenes, iteran y te enseñan el resultado.
+La skill `forja` entiende la petición, te pregunta con opciones solo lo que falta (juego, tipo, tamaño, extras) y pasa a la skill que toca: `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote` o `forja-ccgs`.
+
+## Como plugin en cualquier proyecto (y con Claude-Code-Game-Studios)
+
+Forja es también un plugin de Claude Code. En tu proyecto de juego:
+
+```
+/plugin marketplace add <carpeta donde clonaste Forja>
+/plugin install forja@forja
+```
+
+Luego, en la raíz del proyecto, pide *"conecta Forja a este proyecto"* (o `forja link .`): crea el perfil con el motor, la carpeta de assets y la convención de nombres, saca la paleta del art bible y, en Godot, instala el autoload de playtest (inofensivo: solo actúa al lanzarse con `--forja-playtest`). Dentro de esa carpeta, `forja` usa ese perfil solo.
+
+Con **Claude-Code-Game-Studios**: CCGS diseña (art bible, `/asset-spec`, manifiesto) y Forja produce. `forja ccgs batch` convierte las fichas en `Needed` en un lote; al generarse, cada ficha pasa a `In Progress` en la ficha y en el manifiesto, y cada archivo queda en `assets/provenance.yaml` con `origin: ai` y los modelos usados. Los nombres siguen la convención de CCGS (minúsculas y guion bajo; PascalCase en Unity/Unreal).
 
 ## Uso a mano
 
 ```bash
+# (si `forja` no está en el PATH: forja desde esta carpeta)
 # 3D
-python -m forja --profile terror-psx make3d "rusty fire axe" --kind weapon --auto --godot
-python -m forja --profile terror-psx make3d "old delivery van" --kind vehicle --height 2.2 --auto \
-    --part-names carroceria rueda_1 rueda_2 rueda_3 rueda_4
-python -m forja --profile terror-psx make3d "man in a raincoat" --kind character --auto --views --rig --godot
+forja --profile mi-juego make3d "rusty iron sword" --kind weapon --auto --godot
+forja --profile mi-juego make3d "old wooden cart" --kind vehicle --height 1.6 --auto \
+    --part-names caja rueda_1 rueda_2
+forja --profile mi-juego make3d "town guard in leather armor" --kind character --auto --views --rig --godot
 
 # Pixel art
-python -m forja --profile terror-psx pixel "pale ghost girl" --view side
-python -m forja --profile terror-psx icons "rusty key" "AA batteries" "first aid kit"
-python -m forja --profile terror-psx tileset "cracked floor tiles" --on "wet concrete" --tile 16
-python -m forja --profile cartas-baraja cards --generate
-python -m forja --profile colonia-scifi sprites3d out/colonia-scifi/hangar/hangar.glb --iso --dirs 4
-python -m forja --profile roguelike-2dhd sprites3d out/roguelike-2dhd/heroe/heroe_animated.glb --normals
+forja --profile mi-juego pixel "small green slime" --view side
+forja --profile mi-juego icons "rusty key" "health potion" "old map"
+forja --profile mi-juego tileset "lush grass" --on "dry dirt" --tile 16
+forja --profile mi-juego cards --generate                  # baraja española o --deck poker
+forja --profile mi-juego sprites3d out/mi-juego/torre/torre.glb --camera iso --dirs 4
+forja --profile mi-juego sprites3d out/mi-juego/heroe/heroe_animated.glb --camera lateral --normals
+forja --profile mi-juego sprites3d out/mi-juego/nave/nave.glb --camera cenital
 
 # Niveles y materiales
-python -m forja --profile terror-psx kit "abandoned wooden house" --grid 2 --height 3 --godot
-python -m forja --profile terror-psx material "dirty cracked bathroom tiles" --godot
+forja --profile mi-juego kit "medieval stone house" --grid 2 --height 3 --godot
+forja --profile mi-juego material "mossy cobblestone" --godot
 
 # Iterar y referencias
-python -m forja refine out/terror-psx/vecino/concept/concept_01.png "same man but with a hood"
-python -m forja --profile terror-psx make3d "nurse" --kind character --ref foto.png --auto
+forja refine out/mi-juego/guardia/concept/concept_01.png "same guard but with a hood"
+forja --profile mi-juego make3d "innkeeper" --kind character --ref foto.png --auto
 
 # Catálogo, retoques y comprobación
-python -m forja find chair silla
-python -m forja --profile colonia-scifi reuse terror-psx/silla-madera --reprocess --godot
-python -m forja fix-texture out/terror-psx/hacha/hacha.glb --view 34 --box 0.4 0.3 0.6 0.5
-python -m forja --profile terror-psx demo
-python -m forja --profile terror-psx selftest
+forja find chair silla
+forja --profile mi-juego reuse otro-juego/silla-madera --reprocess --godot
+forja fix-texture out/mi-juego/espada/espada.glb --view 34 --box 0.4 0.3 0.6 0.5
+forja --profile mi-juego demo
+forja --profile mi-juego selftest
 
 # Lotes, revisión y estilo
-python -m forja --profile terror-psx batch lotes/ejemplo.toml
-python -m forja --profile terror-psx review              # abre la URL en el móvil
-python -m forja --profile terror-psx review --pending
-python -m forja --profile terror-psx train-style --run   # cuando tengas 15+ aprobados
+forja --profile mi-juego batch lotes/ejemplo.toml
+forja --profile mi-juego review              # abre la URL en el móvil
+forja --profile mi-juego review --pending
+forja --profile mi-juego train-style --run   # cuando tengas 15+ aprobados
+
+# Sonido
+forja sfx "footsteps on old wooden floor, close" --n 4 --godot
+forja sfx "soft menu click" --ui --seconds 0.5 --godot
+forja ambience "light rain on a tin roof" --seconds 30 --godot
+forja music "calm medieval village, lute and flute, 80 bpm" --loop --seconds 90 --godot
+forja cast "Tabernera" --desc "mujer de 50 años, voz grave y cálida, habla rápido"
+forja voice --script dialogos.toml --godot
+
+# Jugar, grabar, tráiler
+forja playtest --seconds 8                                  # prueba de humo
+forja playtest godot_files/playtest/ejemplo.toml            # recorrido con pasos y capturas
+forja record escenario.toml
+forja trailer --music out/mi-juego/sonido/tema/tema.ogg --title "Mi juego" --format 16x9 9x16
+
+# Publicar, notas y proyectos
+forja publish-check --game "Mi juego"
+forja notes find "bucle música"
+forja link ../mi-juego                                      # perfil desde la carpeta del juego
+forja ccgs batch                                            # fichas de CCGS -> lote
 ```
 
 ## Shader PSX en Godot
@@ -113,7 +164,7 @@ Con `[godot] psx = true` en el perfil, cada modelo que instales lleva un materia
 
 Cuando un juego tenga 15 o más assets aprobados en `review`, `train-style` prepara el dataset (imágenes + descripción) y la configuración de **ai-toolkit** partiendo del ejemplo que trae tu instalación para Z-Image (no se inventa parámetros), y con `--run` lo entrena en tu GPU (1-2 h). Luego pones el LoRA en el perfil y todo lo que generes para ese juego sale con su estilo.
 
-`python -m forja <comando> --help` para todas las opciones.
+`forja <comando> --help` para todas las opciones.
 
 ## Tipos de asset (`--kind`) y presets
 
@@ -145,6 +196,10 @@ Cada personaje nuevo recibe todas esas animaciones automáticamente.
 - Modelos: `assets/forja/models/<n>/<n>.glb` + `<n>.tscn`. Colisiones creadas al importar (`-convcolonly`, `-colonly`).
 - Sprites: PNG + `SpriteFrames` `.tres`; con normales, `_sheet_material.tres` para el AnimatedSprite2D.
 - Tilesets: PNG + `TileSet` `.tres` con el terreno configurado.
+- Sonido: OGG en `audio/sfx|ambientes|musica|voces`; efectos con variaciones en un `AudioStreamRandomizer` `.tres` (úsalo como stream de un AudioStreamPlayer); bucles con la importación en bucle ya puesta; diálogos con `dialogos.json` (id → archivo y texto).
+- Playtest: `addons/forja_playtest/` + autoload `ForjaPlaytest` (no hace nada en partidas normales).
+
+Otros motores (`[project] engine = "unity"` o `"unreal"`): se copian los archivos (GLB, PNG, OGG, JSON) a la carpeta de assets del perfil, sin recursos de Godot. Playtest y grabación son solo para Godot.
 - Pixel art: *Project Settings > Rendering > Textures > Default Texture Filter = Nearest*.
 
 ## Estructura
@@ -153,12 +208,14 @@ Cada personaje nuevo recibe todas esas animaciones automáticamente.
 forja/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
 blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
 aseprite_scripts/   Lua para Aseprite en modo batch
-godot_files/        shaders PSX y script de MeshLibrary que Forja copia a tu proyecto
+godot_files/        shaders PSX, MeshLibrary y playtest que Forja copia a tu proyecto
 profiles/           un perfil por juego (personales; _ejemplo.toml de plantilla)
 lotes/              listas de assets para generar en lote (las tuyas no se suben a git)
 workflows/          tus workflows de ComfyUI exportados en formato API
 palettes/           paletas .hex (añade las de lospec.com)
-.claude/skills/     skills de Claude Code
+.claude/skills/     skills de Claude Code (también se instalan como plugin: .claude-plugin/)
+bin/                comando `forja` para usarlo desde cualquier carpeta
+notas/              notas de campo (base/ en git; las tuyas, no)
 .mcp.json           servidores MCP de Blender y Aseprite
 tests/              python -m pytest -q
 out/                resultados (no se sube a git)
@@ -169,3 +226,5 @@ out/                resultados (no se sube a git)
 - TRELLIS.2: MIT. Z-Image Turbo y FLUX.2 klein 4B: Apache 2.0. Make-It-Animatable: Apache 2.0.
 - UniRig y las LoRAs: revisa la licencia de cada uno antes de vender un juego.
 - Hunyuan3D: **no** se usa (su licencia excluye la UE). FLUX.2 klein 9B y FLUX.2 dev: no comerciales.
+- Sonido: ACE-Step 1.5 MIT; Kokoro y Qwen3-TTS Apache 2.0; Chatterbox MIT; Stable Audio con licencia comunitaria (gratis por debajo de 1 M$ al año, con registro). MusicGen, AudioGen y XTTS: **no** (no comerciales). Clona voces solo con permiso.
+- `forja publish-check` hace el resumen de lo que has usado en cada juego.

@@ -5,12 +5,12 @@ description: Crea modelos 3D listos para Godot en local (objetos, armas, vehícu
 
 # Forja 3D: de una descripción a un asset listo en Godot
 
-Todo en local con `python -m forja` (Windows: `.venv\Scripts\python -m forja`). Cada comando devuelve JSON con rutas: léelo, no adivines rutas. Objetivo: que el usuario solo apruebe.
+Todo en local con el comando `forja` (si no está en el PATH: `python -m forja` desde la carpeta de Forja). Cada comando devuelve JSON con rutas: léelo, no adivines rutas. Objetivo: que el usuario solo apruebe.
 
 ## 0. Antes de empezar
 
-- Primera vez en la sesión: `python -m forja doctor`. Si algo sale "NO", usa `forja-setup`.
-- **Perfil del juego**: pásalo siempre (`--profile terror-psx`, `colonia-scifi`, `cartas-baraja`, `roguelike-2dhd`; o uno nuevo en `profiles/`). Fija el estilo, los presets por tipo, la paleta y el proyecto de Godot, y así todos los assets del juego salen coherentes.
+- Primera vez en la sesión: `forja doctor`. Si algo sale "NO", usa `forja-setup`.
+- **Perfil del juego**: pásalo siempre (`--profile <juego>`; o uno nuevo en `profiles/`, o `forja link <carpeta>`; dentro de un proyecto enlazado se elige solo). Fija el estilo, los presets por tipo, la paleta y el proyecto de Godot, y así todos los assets del juego salen coherentes.
 - Decide el **tipo** (`--kind`) y la **altura real en metros** (`--height`). Si no puedes deducirlos, pregunta con AskUserQuestion como indica la skill `forja` (una sola vez, con opciones).
 
 | kind | Ejemplos | Qué hace distinto |
@@ -28,8 +28,8 @@ Alturas orientativas: silla 0.9, puerta 2.1, persona 1.75, coche 1.5, furgoneta 
 ## 1. Todo de una vez (lo normal)
 
 ```
-python -m forja --profile terror-psx make3d "rusty fire axe with red handle" --kind weapon --auto --godot
-python -m forja --profile terror-psx make3d "middle-aged man in a dirty raincoat" --kind character --height 1.75 --auto --views --rig --godot
+forja --profile mi-juego make3d "rusty fire axe with red handle" --kind weapon --auto --godot
+forja --profile mi-juego make3d "middle-aged man in a dirty raincoat" --kind character --height 1.75 --auto --views --rig --godot
 ```
 - `--auto` elige solo el mejor concepto por puntuación (objeto entero, centrado, fondo limpio). Aun así abre `concept/_contact.png` y comprueba que el elegido es fiel a lo pedido; si no, repite con `--pick N`.
 - `--variants 2` (por defecto en lotes) genera dos mallas y se queda la que más se parece al concepto (silueta + color; mira `chosen.similarity`).
@@ -55,40 +55,40 @@ Máximo 3 iteraciones; después enseña al usuario el `_contact.png` y un resume
 
 ## 3. Ajustar un concepto sin empezar de cero
 
-`python -m forja refine out/<n>/concept/concept_02.png "same character but with a hood and a longer coat"`
+`forja refine out/<n>/concept/concept_02.png "same character but with a hood and a longer coat"`
 Genera 3 versiones editadas; mira `concept/_refine.png` y sigue con `make3d --pick N`. Traduce tú lo que diga el usuario ("más siniestro", "más viejo") a una instrucción concreta en inglés.
 
 ## 4. Kits modulares para niveles
 
-`python -m forja --profile <juego> kit "abandoned wooden house, peeling wallpaper" --grid 2 --height 3 --godot`
+`forja --profile <juego> kit "abandoned wooden house, peeling wallpaper" --grid 2 --height 3 --godot`
 - Piezas por defecto: suelo, pared, pared_puerta, pared_ventana, pilar (`--pieces` añade escalera, techo).
 - Cada pieza sale a **medida exacta de rejilla** y con los bordes ajustados para que encajen sin rendijas. Revisa `_kit_<n>.png` y que `dims_m` coincida.
 - En Godot: abre `kits/<n>/forja_meshlibrary.gd` y *File > Run* → MeshLibrary para GridMap. Díselo al usuario.
 
 ## 5. Materiales para escenarios
 
-`python -m forja --profile <juego> material "dirty cracked bathroom tiles" --godot`
+`forja --profile <juego> material "dirty cracked bathroom tiles" --godot`
 Saca albedo, normal y rugosidad repetibles + `StandardMaterial3D` (triplanar). Revisa `<n>_preview.png` (2x2): sin costuras visibles. Con perfil PSX sale pequeño y con filtrado nearest.
 
 ## Retocar una zona de la textura
 
 Mira las vistas (`preview/<n>_front.png`, `_34`, `_side`, `_back`) y, si ves una mancha, costura o zona estirada, marca tú la caja en coordenadas 0-1 de esa imagen (izquierda, arriba, derecha, abajo):
 ```
-python -m forja fix-texture out/<n>/<n>.glb --view 34 --box 0.40 0.30 0.62 0.48 --hint "rusty red metal"
+forja fix-texture out/<n>/<n>.glb --view 34 --box 0.40 0.30 0.62 0.48 --hint "rusty red metal"
 ```
 Con `inpaint_api.json` usa IA; sin él, rellena desde el borde (vale para zonas pequeñas). Guarda una copia `<n>.orig.glb` y vuelve a renderizar las vistas: compruébalo con Read. Si el usuario marca la zona en un comentario de `review` ("mancha en la puerta"), tradúcelo tú a vista + caja.
 
 ## 6. Pasos sueltos (cuando haga falta)
 
 ```
-python -m forja concept "desc" --kind prop --n 4
-python -m forja views out/<n>/concept/concept_02.png --kind character
-python -m forja model3d out/<n>/concept/concept_02.png --n 2 [--side ... --back ...]
-python -m forja process out/<n>/raw/raw_00.glb --kind vehicle --height 1.5 --part-names carroceria rueda_1 rueda_2 rueda_3 rueda_4
-python -m forja rig out/<n>/<n>.glb --kind creature
-python -m forja animate out/<n>/rig/<n>_rig_00.fbx
-python -m forja character out/<n>/raw/raw_00.glb --height 1.75
-python -m forja godot out/<n>/<n>.glb
+forja concept "desc" --kind prop --n 4
+forja views out/<n>/concept/concept_02.png --kind character
+forja model3d out/<n>/concept/concept_02.png --n 2 [--side ... --back ...]
+forja process out/<n>/raw/raw_00.glb --kind vehicle --height 1.5 --part-names carroceria rueda_1 rueda_2 rueda_3 rueda_4
+forja rig out/<n>/<n>.glb --kind creature
+forja animate out/<n>/rig/<n>_rig_00.fbx
+forja character out/<n>/raw/raw_00.glb --height 1.75
+forja godot out/<n>/<n>.glb
 ```
 
 ## 7. Personajes y criaturas
@@ -107,7 +107,7 @@ forja_qr_finish("<n>", r"<repo>/out/<n>/<n>.glb", tex=2048)
 
 ## 8. En Godot
 
-`--godot` (o `python -m forja godot <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
+`--godot` (o `forja godot <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
 
 ## Reglas
 

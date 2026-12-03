@@ -23,6 +23,20 @@ $blender = Get-ChildItem "C:\Program Files\Blender Foundation" -Recurse -Filter 
     Sort-Object FullName -Descending | Select-Object -First 1
 if ($blender) { Write-Host "Blender encontrado: $($blender.FullName)" -ForegroundColor Green }
 
+# Comando `forja` disponible en cualquier carpeta (también desde un proyecto de juego)
+$home_forja = (Get-Location).Path
+[Environment]::SetEnvironmentVariable("FORJA_HOME", $home_forja, "User")
+$bin = Join-Path $home_forja "bin"
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if (-not ($userPath -split ";" | Where-Object { $_ -eq $bin })) {
+    [Environment]::SetEnvironmentVariable("Path", "$userPath;$bin", "User")
+    Write-Host "Añadido $bin al PATH: abre una terminal nueva para usar 'forja'." -ForegroundColor Yellow
+}
+
+if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+    Write-Host "Opcional: instala ffmpeg para sonido y tráilers (winget install Gyan.FFmpeg)." -ForegroundColor Yellow
+}
+
 & .\.venv\Scripts\python.exe -m pytest -q
 Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
-Write-Host "  .\.venv\Scripts\python.exe -m forja doctor"
+Write-Host "  forja doctor"

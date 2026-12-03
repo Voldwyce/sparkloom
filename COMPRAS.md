@@ -27,12 +27,15 @@ Las licencias *Indie* de Quad Remesher son más baratas pero **no permiten uso c
 - ComfyUI-BrainDead (Make-It-Animatable)
 - Blender, blender-mcp, aseprite-live-mcp, Godot 4
 - Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
+- Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)
+- ffmpeg (sonido, grabaciones y tráilers)
 
 ## No usar
 
 - **Hunyuan3D** y otros modelos "Tencent Hunyuan": su licencia excluye la Unión Europea.
 - **FLUX.2 klein 9B / FLUX.2 dev**: no permiten uso comercial.
+- **MusicGen, AudioGen y XTTS v2**: sus pesos no permiten uso comercial.
 
 ## Hardware
 
-Nada: tu RTX 5080 (16 GB) va bien para todo.
+Nada más si tienes una GPU NVIDIA con 12 GB de VRAM o más (16 GB recomendados para TRELLIS.2 y la música).

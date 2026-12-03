@@ -17,7 +17,8 @@ DEFAULTS = {
     "blender": {"exe": "blender"},
     "aseprite": {"exe": "aseprite"},
     "animations": {"library": ""},
-    "godot": {"project": "", "assets_subdir": "assets/forja", "psx": False},
+    "godot": {"project": "", "assets_subdir": "assets/forja", "psx": False, "exe": "godot"},
+    "project": {"engine": "godot", "naming": "kebab"},
     "style": {"concept": "", "pixel": "", "concept_style": "hd", "pixel_style": "16bit",
               "lora": "", "lora_strength": 0.8, "lora_trigger": ""},
     "training": {"ai_toolkit": "", "steps": 2000, "rank": 16, "base_model": "Tongyi-MAI/Z-Image",
@@ -33,6 +34,10 @@ DEFAULTS = {
         "trellis2_mv": "workflows/trellis2_mv_api.json",
         "rig_mia": "workflows/rig_mia_api.json",
         "rig_unirig": "workflows/rig_unirig_api.json",
+        "audio_sfx": "workflows/audio_sfx_api.json",
+        "audio_ambience": "workflows/audio_ambience_api.json",
+        "audio_music": "workflows/audio_music_api.json",
+        "audio_voice": "workflows/audio_voice_api.json",
         "pixel_zimage": "workflows/pixel_zimage_api.json",
         "pixel_zimage_alt": "workflows/pixel_zimage_alt_api.json",
         "pixel_sdxl": "workflows/pixel_sdxl_api.json",
@@ -104,7 +109,7 @@ def load(path: str | None = None, profile: str | None = None) -> Config:
             with open(c, "rb") as fh:
                 data, src = _merge(DEFAULTS, tomllib.load(fh)), c
             break
-    prof = profile or os.environ.get("FORJA_PROFILE") or data.get("profile")
+    prof = profile or os.environ.get("FORJA_PROFILE") or data.get("profile") or profile_for_dir(Path.cwd())
     if prof:
         pf = Path(prof) if Path(prof).suffix == ".toml" else PROFILES / f"{prof}.toml"
         if not pf.is_file():
@@ -113,3 +118,25 @@ def load(path: str | None = None, profile: str | None = None) -> Config:
             data = _merge(data, tomllib.load(fh))
         data["profile"] = pf.stem
     return Config(data, src)
+
+
+def profile_for_dir(cwd: Path) -> str | None:
+    """Si estás dentro de un proyecto enlazado (`forja link`), su perfil se usa sin decir nada."""
+    try:
+        here = cwd.resolve()
+    except OSError:
+        return None
+    best, depth = None, -1
+    for pf in sorted(PROFILES.glob("*.toml")):
+        try:
+            with open(pf, "rb") as fh:
+                d = tomllib.load(fh)
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        for key in (d.get("ccgs", {}).get("root"), d.get("godot", {}).get("project")):
+            if not key:
+                continue
+            root = Path(key).expanduser().resolve()
+            if (here == root or root in here.parents) and len(root.parts) > depth:
+                best, depth = pf.stem, len(root.parts)
+    return best

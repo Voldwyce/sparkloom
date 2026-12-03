@@ -210,3 +210,33 @@ def demo_scene(project: Path, subdir: str, psx_post: bool = False, spacing: floa
     out.write_text(text, encoding="utf-8")
     return {"escena": str(out), "res": res_path(project, out), "modelos": len(scenes), "sprites": len(frames),
             "materiales": len(mats), "imagenes": len(flat), "filas": rows}
+
+
+# ------------------------------------------------------------------ audio
+def audio_randomizer(stream_res: list[str], pitch: float = 1.08, volume_db: float = 1.5) -> str:
+    """AudioStreamRandomizer: cada vez suena una variante, con un poco de tono y volumen al azar."""
+    ext = [f'[ext_resource type="AudioStream" path="{r}" id="{i}_a"]' for i, r in enumerate(stream_res, 1)]
+    body = [f"random_pitch = {pitch}", f"random_volume_offset_db = {volume_db}", f"streams_count = {len(stream_res)}"]
+    for i in range(len(stream_res)):
+        body += [f'stream_{i}/stream = ExtResource("{i + 1}_a")', f"stream_{i}/weight = 1.0"]
+    return (f'[gd_resource type="AudioStreamRandomizer" load_steps={len(ext) + 1} format=3]\n\n'
+            + "\n".join(ext) + "\n\n[resource]\n" + "\n".join(body) + "\n")
+
+
+def loop_import(source_res: str) -> str:
+    """Ajustes de importación para que Godot repita el .ogg en bucle (Godot completa el resto)."""
+    return ('[remap]\n\nimporter="oggvorbisstr"\ntype="AudioStreamOggVorbis"\n\n'
+            f'[deps]\n\nsource_file="{source_res}"\n\n'
+            "[params]\n\nloop=true\nloop_offset=0\nbpm=0\nbeat_count=0\nbar_beats=4\n")
+
+
+def install_plain(dest: Path, files: list[Path]) -> list[str]:
+    """Para Unity, Unreal u otros: copia los archivos (GLB, PNG, OGG, JSON) sin recursos de Godot."""
+    dest.mkdir(parents=True, exist_ok=True)
+    out = []
+    for f in files:
+        for c in [f, f.with_suffix(".json")]:
+            if c.is_file():
+                shutil.copy2(c, dest / c.name)
+                out.append(str(dest / c.name))
+    return out

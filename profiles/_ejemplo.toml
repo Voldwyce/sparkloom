@@ -1,9 +1,18 @@
-# Perfil de ejemplo. Cópialo como profiles/<tu-juego>.toml (tus perfiles no se suben a git).
+# Perfil de ejemplo. Cópialo como profiles/<tu-juego>.toml (tus perfiles no se suben a git),
+# o crea uno desde la carpeta del juego con `forja link <carpeta>`.
+# Este ejemplo: juego 3D low-poly estilo PS1 con sprites e iconos en pixel art. Cambia todo a tu gusto.
+
+[project]
+engine = "godot"   # godot | unity | unreal | web | otro (fuera de Godot solo se copian los archivos)
+naming = "kebab"   # kebab (mi-asset) | snake (mi_asset, Claude-Code-Game-Studios) | pascal (MiAsset)
+
 [style]
-concept_style = "psx"
-concept = "grimy, worn, dim 1990s survival horror atmosphere, desaturated colors"
-pixel_style = "dark"
-pixel = "dark moody palette, horror atmosphere"
+concept_style = "psx"   # hd | psx | stylized | texto libre
+concept = "low-poly 1990s game look, chunky shapes, slightly desaturated colors"
+pixel_style = "16bit"
+pixel = "limited palette, readable silhouettes"
+audio = "retro game sound, slightly lo-fi"            # se añade a los prompts de efectos
+music = "retro synth and chiptune textures"          # se añade a los prompts de música
 # LoRA de estilo propio (forja train-style). Vacío = sin LoRA.
 lora = ""
 lora_trigger = ""
@@ -13,8 +22,13 @@ lora_strength = 0.8
 size = 32
 colors = 12
 outline = "0d0b10"
+# palette = "sweetie16"   # paleta fija (palettes/*.hex) en vez de calcularla
 
-[kinds]
+[sprites]
+camera = "tresquartos"   # tresquartos | lateral | frontal | cenital | iso | isoreal | estrategia | giro
+normals = false          # normal maps para luces 2D
+
+[kinds]                  # preset por tipo (ver README > Tipos de asset)
 prop = "psx"
 item = "psx_item"
 weapon = "psx_weapon"
@@ -24,5 +38,6 @@ character = "psx_character"
 creature = "psx_creature"
 
 [godot]
-project = ""   # ruta al proyecto del juego de terror
-psx = true    # material PSX automático en los modelos que instales
+project = ""   # ruta a la carpeta del proyecto (la que tiene project.godot)
+assets_subdir = "assets/forja"
+psx = true     # material PSX automático en los modelos que instales

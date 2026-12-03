@@ -1,0 +1,35 @@
+# Escenario de playtest de ejemplo:  forja playtest godot_files/playtest/ejemplo.toml
+# Cambia la escena, las acciones (las de tu Input Map) y los nodos por los de tu juego.
+
+[[steps]]
+scene = "res://main.tscn"
+
+[[steps]]
+wait = 1.0
+
+[[steps]]
+screenshot = "inicio"
+
+[[steps]]
+action = "ui_accept"      # p. ej. "Pulsa para empezar"
+hold = 0.2
+
+[[steps]]
+wait = 1.5
+
+[[steps]]
+key = "D"                 # andar a la derecha 2 s
+hold = 2.0
+
+[[steps]]
+action = "jump"
+hold = 0.15
+
+[[steps]]
+screenshot = "tras_saltar"
+
+[[steps]]
+expect = "/root/Main/Player"   # falla si el nodo no existe
+
+[[steps]]
+log = "fin del recorrido básico"

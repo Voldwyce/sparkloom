@@ -124,3 +124,25 @@ def view_prompt(kind: str, view: str) -> str:
 def pixel_prompt(desc: str, view: str = "side", style: str = "16bit", extra: str = "") -> str:
     p = PIXEL_TEMPLATE.format(desc=desc, view=PIXEL_VIEWS.get(view, view), style=PIXEL_STYLES.get(style, style))
     return f"{p}, {extra}" if extra else p
+
+
+# ------------------------------------------------------------------ cámaras de sprites (3D -> 2D)
+# elev: grados sobre el horizonte · yaw: giro extra del modelo · dirs: direcciones por defecto
+CAMERAS = {
+    "tresquartos": {"elev": 30, "yaw": 0, "dirs": 8, "help": "RPG/acción vista desde arriba en diagonal (por defecto)"},
+    "lateral": {"elev": 0, "yaw": 0, "dirs": 2, "help": "plataformas y side-scroller: mirando a derecha e izquierda"},
+    "frontal": {"elev": 8, "yaw": 0, "dirs": 1, "help": "retratos, enemigos de combate por turnos, cartas"},
+    "cenital": {"elev": 90, "yaw": 0, "dirs": 8, "help": "top-down puro (shooters, coches, naves)"},
+    "iso": {"elev": 30, "yaw": 45, "dirs": 8, "help": "isométrica de pixel art 2:1 (tiles de 2x1)"},
+    "isoreal": {"elev": 35.264, "yaw": 45, "dirs": 8, "help": "isométrica matemática (ángulos iguales en los 3 ejes)"},
+    "estrategia": {"elev": 42, "yaw": 0, "dirs": 8, "help": "RTS clásico: unidades vistas bastante desde arriba"},
+    "giro": {"elev": 20, "yaw": 0, "dirs": 24, "help": "vuelta completa (24 vistas) para escaparates o selección"},
+}
+
+
+def camera(name: str | None) -> dict:
+    if not name:
+        return dict(CAMERAS["tresquartos"])
+    if name not in CAMERAS:
+        raise SystemExit(f"Cámara desconocida: {name}. Opciones: {', '.join(CAMERAS)}")
+    return dict(CAMERAS[name])
