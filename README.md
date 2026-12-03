@@ -8,7 +8,9 @@ Fábrica local de assets para juegos en Godot 4: **modelos 3D** (objetos, armas,
 Pixel:  texto ─Z-Image / SDXL / FLUX─► Forja ─► pixel art real (cuadrícula, paleta, contorno)
         modelo 3D ─Blender─► 4/8 direcciones (+ iso, + normal maps) ─► spritesheet ─Aseprite─► Godot
         tilesets autotile 47 · iconos con marco · barajas completas
-Lotes:  lista .toml ─► todo de noche ─► informe por la mañana
+Niveles: kits modulares a rejilla ─► MeshLibrary para GridMap · materiales PBR repetibles · shader PSX
+Lotes:  lista .toml ─► todo de noche ─► revisión desde el móvil por la mañana
+Estilo: assets aprobados ─► LoRA propio del juego (ai-toolkit, local) ─► todo sale con tu estilo
 ```
 
 ## Qué resuelve
@@ -28,6 +30,14 @@ Lotes:  lista .toml ─► todo de noche ─► informe por la mañana
 | Tiles que no encajan | Autotile de 47 piezas + TileSet de Godot listo |
 | Cada asset de un estilo | Perfil por juego: estilo, paleta, presets, proyecto |
 | Ir uno a uno | Lotes nocturnos con elección automática e informe |
+| Elegir entre variantes 3D | Se queda la que más se parece al concepto (silueta + color) |
+| "Casi, pero con capucha" | `refine`: edita el concepto con una instrucción |
+| Tienes una imagen de referencia | `--ref`: referencia + texto |
+| Montar niveles | Kits modulares a medida exacta + MeshLibrary |
+| Paredes y suelos con relieve | Materiales PBR (albedo, normal, rugosidad) |
+| Look PS1 a medias | Material PSX automático + post-proceso |
+| Revisar desde el sofá | Galería en el móvil con Aprobar / Rehacer |
+| Cada juego con su identidad | LoRA de estilo entrenado con lo aprobado |
 
 ## Instalación (Windows)
 
@@ -68,9 +78,28 @@ python -m forja --profile cartas-baraja cards --generate
 python -m forja --profile colonia-scifi sprites3d out/colonia-scifi/hangar/hangar.glb --iso --dirs 4
 python -m forja --profile roguelike-2dhd sprites3d out/roguelike-2dhd/heroe/heroe_animated.glb --normals
 
-# Lotes
+# Niveles y materiales
+python -m forja --profile terror-psx kit "abandoned wooden house" --grid 2 --height 3 --godot
+python -m forja --profile terror-psx material "dirty cracked bathroom tiles" --godot
+
+# Iterar y referencias
+python -m forja refine out/terror-psx/vecino/concept/concept_01.png "same man but with a hood"
+python -m forja --profile terror-psx make3d "nurse" --kind character --ref foto.png --auto
+
+# Lotes, revisión y estilo
 python -m forja --profile terror-psx batch lotes/ejemplo.toml
+python -m forja --profile terror-psx review              # abre la URL en el móvil
+python -m forja --profile terror-psx review --pending
+python -m forja --profile terror-psx train-style --run   # cuando tengas 15+ aprobados
 ```
+
+## Shader PSX en Godot
+
+Con `[godot] psx = true` en el perfil, cada modelo que instales lleva un material PSX: vértices que tiemblan, texturas afines, iluminación por vértice, 5 bits de color con dithering. Para el look completo añade el post-proceso: *CanvasLayer > ColorRect (Full Rect)* con un ShaderMaterial de `assets/forja/_psx/psx_post.gdshader` (240p simulados). Para personajes animados u otros GLB: script de importación `_psx/forja_psx_import.gd`.
+
+## LoRA de estilo por juego
+
+Cuando un juego tenga 15 o más assets aprobados en `review`, `train-style` prepara el dataset (imágenes + descripción) y la configuración de **ai-toolkit** partiendo del ejemplo que trae tu instalación para Z-Image (no se inventa parámetros), y con `--run` lo entrena en tu GPU (1-2 h). Luego pones el LoRA en el perfil y todo lo que generes para ese juego sale con su estilo.
 
 `python -m forja <comando> --help` para todas las opciones.
 
@@ -112,6 +141,7 @@ Cada personaje nuevo recibe todas esas animaciones automáticamente.
 forja/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
 blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
 aseprite_scripts/   Lua para Aseprite en modo batch
+godot_files/        shaders PSX y script de MeshLibrary que Forja copia a tu proyecto
 profiles/           un perfil por juego (personales; _ejemplo.toml de plantilla)
 lotes/              listas de assets para generar en lote (las tuyas no se suben a git)
 workflows/          tus workflows de ComfyUI exportados en formato API

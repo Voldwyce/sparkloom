@@ -1,5 +1,6 @@
 # Lote de ejemplo. Lánzalo de noche:  python -m forja --profile terror-psx batch lotes/ejemplo.toml
-# Por la mañana mira out/<perfil>/_lotes/<fecha>/report.png y report.json.
+# Por la mañana: python -m forja --profile terror-psx review  (y revisa desde el móvil)
+# o mira out/<perfil>/_lotes/<fecha>/report.png y report.json.
 # Si un asset ya existe se salta (usa --force para rehacerlo, --only nombre para uno concreto).
 
 [defaults]

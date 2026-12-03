@@ -14,6 +14,8 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `FORJA_IMAGE` | Load Image de entrada (vista frontal) | solo si hay más de un Load Image |
 | `FORJA_IMAGE_SIDE` / `FORJA_IMAGE_BACK` | Load Image de las vistas lateral y trasera | `trellis2_mv` |
 | `FORJA_MESH` | nodo que carga la malla (Load 3D o similar) | rigging |
+| `FORJA_IMAGE_2` | segunda imagen de referencia | `edit` (opcional) |
+| `FORJA_LORA` | LoraLoader del estilo de tu juego | opcional: si el perfil no tiene LoRA, Forja lo pone a fuerza 0 |
 | `FORJA_SEED` | nodo de semilla | opcional |
 | `FORJA_SIZE` | Empty Latent Image (width/height) | opcional |
 
@@ -25,7 +27,7 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | Archivo | Para qué | Obligatorio |
 |---|---|---|
 | `concept_api.json` | texto -> imagen de concepto (3D) | sí |
-| `views_api.json` | concepto -> vista lateral y trasera (edición de imagen) | no |
+| `edit_api.json` | referencia + texto, refinado ("igual pero con capucha") y vistas lateral/trasera | recomendado |
 | `trellis2_mv_api.json` | varias vistas -> malla 3D | no |
 | `trellis2_api.json` | imagen -> malla 3D | sí |
 | `pixel_zimage_api.json` | pixel art con Z-Image Turbo | al menos un `pixel_*` |
@@ -66,9 +68,10 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 - Forja sube la malla a `ComfyUI/input/3d/` y pone esa ruta en el nodo `FORJA_MESH`. Si tu nodo espera otro formato de ruta, cambia `[comfy] mesh_subfolder`.
 - Para criaturas no humanoides existe **ComfyUI-UniRig** (UniRig); revisa su licencia antes de usarlo comercialmente.
 
-### `views_api.json` (vistas lateral y trasera)
+### `edit_api.json` (referencia + texto, refinado y vistas)
 - Un modelo de **edición de imagen** que acepte una imagen de referencia y una instrucción: FLUX.2 klein 4B (edición con referencia, Apache 2.0) o Qwen-Image-Edit (revisa su licencia).
-- *Load Image* (`FORJA_IMAGE`) > modelo de edición > *Save Image*. Prompt (`FORJA_PROMPT`): Forja escribe "same object... seen exactly from behind".
+- *Load Image* (`FORJA_IMAGE`, y opcionalmente `FORJA_IMAGE_2`) > modelo de edición > *Save Image*. Prompt (`FORJA_PROMPT`): Forja escribe la instrucción (vista trasera, "igual pero con capucha" o la descripción completa si partes de una referencia).
+- Lo usan `views`, `refine` y `concept/make3d --ref`.
 - Revisa siempre que la vista generada sea el mismo objeto: si inventa cosas, mejor no usarla.
 
 ### `trellis2_mv_api.json` (varias vistas, opcional)
@@ -77,3 +80,6 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 
 ### `rig_unirig_api.json` (criaturas)
 - Pack **ComfyUI-UniRig** (Manager): malla (`FORJA_MESH`) > *UniRig: Auto Rig* > guardar FBX/GLB. Para cuadrúpedos, pájaros, monstruos. Las animaciones de Mixamo no sirven para criaturas: se animan aparte.
+
+### LoRA de estilo de tu juego (opcional)
+Cuando entrenes uno con `forja train-style`, añade un *Load LoRA* titulado `FORJA_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Forja pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.

@@ -320,10 +320,10 @@ def make_collider(low, kind: str, budget: int):
         bm.to_mesh(col.data)
         bm.free()
         decimate(col, 250)
-        col.name = f"{low.name}-convcolonly"
+        col.name = f"{low.name}_col-convcolonly"   # _col: evita choque de nombres en Godot
     else:
         decimate(col, max(200, budget))
-        col.name = f"{low.name}-colonly"
+        col.name = f"{low.name}_col-colonly"
     col.data.name = col.name
     return col
 
@@ -384,6 +384,35 @@ def pivot_to_center(obj):
     obj.data.transform(mathutils.Matrix.Translation(-c))
     obj.location = obj.location + c
     return c
+
+
+# ------------------------------------------------------------- kits modulares
+def fit_to(obj, dims):
+    """Escala por ejes para medir exactamente dims (x, y, z) con el origen en el centro de la base."""
+    mn, mx = fc.world_bbox([obj])
+    cur = mx - mn
+    sx, sy, sz = (d / c if c > 1e-6 else 1.0 for d, c in zip(dims, cur))
+    center = mathutils.Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))
+    obj.data.transform(mathutils.Matrix.Diagonal((sx, sy, sz, 1)) @ mathutils.Matrix.Translation(-center))
+    obj.data.update()
+
+
+def snap_bounds(obj, dims, tol=0.03):
+    """Lleva a la cara exacta los vértices que casi tocan el límite: las piezas encajan sin rendijas."""
+    half = (dims[0] / 2, dims[1] / 2)
+    lim = {0: (-half[0], half[0]), 1: (-half[1], half[1]), 2: (0.0, dims[2])}
+    moved = 0
+    for v in obj.data.vertices:
+        for ax, (lo, hi) in lim.items():
+            span = (hi - lo) or 1.0
+            if abs(v.co[ax] - lo) < tol * span:
+                v.co[ax] = lo
+                moved += 1
+            elif abs(v.co[ax] - hi) < tol * span:
+                v.co[ax] = hi
+                moved += 1
+    obj.data.update()
+    return moved
 
 
 # --------------------------------------------------------------------- piezas
@@ -469,6 +498,11 @@ def run(a):
     mn, mx = fc.world_bbox([high])
     size = max((mx - mn).length, 1e-3)
     cleaned = clean(high, merge_dist=size * 1e-5, min_island=a.get("min_island", 0.002))
+    fit_dims = a.get("fit_dims")
+    if fit_dims:
+        fit_to(high, fit_dims)
+        mn, mx = fc.world_bbox([high])
+        size = max((mx - mn).length, 1e-3)
     has_source_tex = any(n.type == "TEX_IMAGE" for m in high.data.materials
                          if m and m.node_tree for n in m.node_tree.nodes)
 
@@ -494,6 +528,9 @@ def run(a):
     for h in highs:
         bpy.data.objects.remove(h, do_unlink=True)
 
+    if fit_dims and len(lows) == 1:
+        fit_to(lows[0], fit_dims)  # la simplificación encoge un poco: se reajusta a la medida exacta
+    snapped = sum(snap_bounds(low, fit_dims) for low in lows) if fit_dims and a.get("snap", True) else 0
     pivot = set_origin(lows, a.get("origin", "base"), grip)
     if len(lows) > 1:
         for low in lows:
@@ -513,6 +550,7 @@ def run(a):
             "input": in_stats, "cleanup": cleaned, "result": out_stats, "textures": baked,
             "source_had_textures": has_source_tex, "parts": [lo.name for lo in lows],
             "collision": a.get("collision", "none"), "origin": a.get("origin", "base"),
+            "fit_dims": fit_dims, "snapped_verts": snapped,
             "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev}
 
 

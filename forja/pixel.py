@@ -417,9 +417,20 @@ def icon_plate(img: Image.Image, size: int, pal: np.ndarray | None = None, style
 
 
 # ------------------------------------------------------------ texturas
-def make_seamless(img: Image.Image) -> Image.Image:
+def seam_ratio(img: Image.Image) -> float:
+    """Cuánto más se nota el corte al repetir que un salto normal entre píxeles vecinos (≈1 = ya repetible)."""
+    a = np.array(img.convert("RGB")).astype(np.float64)
+    seam = (np.abs(a[0] - a[-1]).mean() + np.abs(a[:, 0] - a[:, -1]).mean()) / 2
+    inner = (np.abs(np.diff(a, axis=0)).mean() + np.abs(np.diff(a, axis=1)).mean()) / 2
+    return float(seam / (inner + 1e-6))
+
+
+def make_seamless(img: Image.Image, force: bool = False) -> Image.Image:
     """Hace una textura repetible: mezcla con su versión desplazada media imagen,
-    usando la copia desplazada cerca de los bordes (que así encajan)."""
+    usando la copia desplazada cerca de los bordes (que así encajan).
+    Si la imagen ya es repetible, se deja tal cual (la mezcla crea "fantasmas")."""
+    if not force and seam_ratio(img) < 1.6:
+        return img.convert("RGBA")
     a = np.array(img.convert("RGB")).astype(np.float64)
     h, w = a.shape[:2]
     rolled = np.roll(np.roll(a, h // 2, axis=0), w // 2, axis=1)
@@ -428,3 +439,42 @@ def make_seamless(img: Image.Image) -> Image.Image:
     wgt = np.clip(np.minimum(yy, xx) * 2.5, 0, 1)[..., None]
     out = a * wgt + rolled * (1 - wgt)
     return Image.fromarray(out.astype(np.uint8), "RGB").convert("RGBA")
+
+
+# ------------------------------------------------- similitud render / concepto
+def _norm_mask_and_colors(img: Image.Image, n: int = 64):
+    a = np.array(remove_background(img.convert("RGBA"), tol=0.08))
+    mask = a[..., 3] >= 128
+    if not mask.any():
+        return np.zeros((n, n), bool), np.zeros((0, 3))
+    ys, xs = np.nonzero(mask)
+    crop = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    h, w = crop.shape[:2]
+    s = n / max(h, w)
+    im = Image.fromarray(crop, "RGBA").resize((max(1, int(w * s)), max(1, int(h * s))), Image.NEAREST)
+    can = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    can.paste(im, ((n - im.width) // 2, (n - im.height) // 2))
+    c = np.array(can)
+    m = c[..., 3] >= 128
+    return m, to_oklab(c[m][:, :3])
+
+
+def similarity(render: Image.Image, concept: Image.Image) -> dict:
+    """Parecido entre un render del modelo y su concepto: silueta (IoU) + color (OKLab)."""
+    m1, c1 = _norm_mask_and_colors(render)
+    m2, c2 = _norm_mask_and_colors(concept)
+    union = (m1 | m2).sum()
+    iou = float((m1 & m2).sum() / union) if union else 0.0
+    if len(c1) and len(c2):
+        d = np.abs(c1.mean(0) - c2.mean(0)).sum() + 0.5 * np.abs(c1.std(0) - c2.std(0)).sum()
+        col = float(np.exp(-d * 6))
+    else:
+        col = 0.0
+    return {"score": round(0.65 * iou + 0.35 * col, 3), "silueta": round(iou, 3), "color": round(col, 3)}
+
+
+def best_match(renders: list[Path], concept: Path) -> dict:
+    con = Image.open(concept)
+    per = {str(r): similarity(Image.open(r), con) for r in renders if Path(r).is_file()}
+    best = max(per.items(), key=lambda kv: kv[1]["score"]) if per else (None, {"score": 0.0})
+    return {"score": best[1]["score"], "vista": best[0], "detalle": per}

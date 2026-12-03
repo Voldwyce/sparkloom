@@ -16,7 +16,7 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - SDXL 1.0 base + `nerijs/pixel-art-xl` (recomendado: píxeles más auténticos).
    - Opcional: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`.
    - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*) y, para criaturas, **ComfyUI-UniRig**.
-   - Para vistas laterales/traseras: un modelo de edición (FLUX.2 klein 4B con referencia).
+   - Modelo de edición para `edit_api.json` (referencias, refinado y vistas): FLUX.2 klein 4B con referencia.
 3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
 4. **Blender** 4.2+ (ruta en `forja.toml`) + addon **Quad Remesher** (licencia Pro).
 5. **MCP** (ya declarados en `.mcp.json`; Claude Code pedirá aprobarlos):
@@ -24,8 +24,9 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - `aseprite`: `uvx aseprite-live-mcp` (funciona sin abrir Aseprite; para el modo en vivo, su README explica el script puente).
 6. **Aseprite** (Steam) y su ruta en `forja.toml > [aseprite] exe`.
 7. **Biblioteca de animaciones**: carpeta con FBX de Mixamo (ver README) en `[animations] library`.
-8. **Godot**: `[godot] project` en `forja.toml` o, mejor, en cada perfil de `profiles/` (uno por juego).
-9. `python -m forja doctor` hasta `"listo": true`.
+8. **ai-toolkit** (opcional, para el LoRA de estilo): clónalo de github.com/ostris/ai-toolkit, sigue su instalación de Windows y pon la carpeta en `[training] ai_toolkit` y la de LoRAs de ComfyUI en `comfy_loras_dir`.
+9. **Godot**: `[godot] project` en `forja.toml` o, mejor, en cada perfil de `profiles/` (uno por juego).
+10. `python -m forja doctor` hasta `"listo": true`.
 
 La lista de la compra con precios está en `COMPRAS.md`.
 

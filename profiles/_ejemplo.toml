@@ -4,6 +4,10 @@ concept_style = "psx"
 concept = "grimy, worn, dim 1990s survival horror atmosphere, desaturated colors"
 pixel_style = "dark"
 pixel = "dark moody palette, horror atmosphere"
+# LoRA de estilo propio (forja train-style). Vacío = sin LoRA.
+lora = ""
+lora_trigger = ""
+lora_strength = 0.8
 
 [pixel]
 size = 32
@@ -21,3 +25,4 @@ creature = "psx_creature"
 
 [godot]
 project = ""   # ruta al proyecto del juego de terror
+psx = true    # material PSX automático en los modelos que instales

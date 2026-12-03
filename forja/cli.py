@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, blender, cards, comfy, godot, pixel, presets, sheet, tileset
+from . import aseprite, blender, cards, comfy, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -75,8 +75,21 @@ def px_settings(cfg, a) -> dict:
             "orphans": not getattr(a, "keep_orphans", False)}
 
 
+def lora_for(cfg):
+    name = cfg.get("style", "lora")
+    return (name, float(cfg.get("style", "lora_strength") or 0.8)) if name else None
+
+
+def with_trigger(cfg, prompt: str) -> str:
+    trig = cfg.get("style", "lora_trigger")
+    return f"{trig}, {prompt}" if trig and cfg.get("style", "lora") else prompt
+
+
 def run_wf(cfg, c, name: str, dest: Path, exts, prefix: str, **patch) -> list[Path]:
     wf = comfy.load_workflow(cfg.workflow(name))
+    patch.setdefault("lora", lora_for(cfg))
+    if "prompt" in patch:
+        patch["prompt"] = with_trigger(cfg, patch["prompt"])
     start = next_index(dest, prefix, exts[0])
     out = []
     for g in c.run(comfy.patch(wf, **patch), dest, exts):
@@ -87,16 +100,25 @@ def run_wf(cfg, c, name: str, dest: Path, exts, prefix: str, **patch) -> list[Pa
 
 
 # ------------------------------------------------------------- 3D: pasos
-def gen_concepts(cfg, desc, kind, style, n, name, extra=None) -> dict:
+def gen_concepts(cfg, desc, kind, style, n, name, extra=None, refs: list | None = None) -> dict:
     d = workdir(cfg, name) / "concept"
     d.mkdir(exist_ok=True)
     extras = ", ".join(x for x in (cfg.get("style", "concept"), extra) if x)
     prompt = presets.concept_prompt(desc, kind, style, extras)
     c = comfy_client(cfg)
     files = []
-    for _ in range(n):
-        files += run_wf(cfg, c, "concept", d, (".png", ".jpg", ".webp"), "concept",
-                        prompt=prompt, negative=presets.CONCEPT_NEGATIVE)
+    if refs:  # referencia(s) + texto: modelo de edición
+        if not cfg.has_workflow("edit"):
+            raise SystemExit("Para usar --ref hace falta workflows/edit_api.json (mira workflows/README.md)")
+        ups = [c.upload_image(Path(r)) for r in refs]
+        extra_imgs = {"FORJA_IMAGE_2": ups[1]} if len(ups) > 1 else None
+        for _ in range(n):
+            files += run_wf(cfg, c, "edit", d, (".png", ".jpg", ".webp"), "concept",
+                            image=ups[0], images=extra_imgs, prompt=prompt)
+    else:
+        for _ in range(n):
+            files += run_wf(cfg, c, "concept", d, (".png", ".jpg", ".webp"), "concept",
+                            prompt=prompt, negative=presets.CONCEPT_NEGATIVE)
     ranked = pixel.rank(files)
     contact = pixel.contact_sheet([p for p, _ in ranked], d / "_contact.png", cols=4, cell=320)
     res = {"name": name, "kind": kind, "prompt": prompt, "ranking": [(str(p), s["score"]) for p, s in ranked],
@@ -105,16 +127,36 @@ def gen_concepts(cfg, desc, kind, style, n, name, extra=None) -> dict:
     return res
 
 
+def gen_refine(cfg, image: Path, instruction: str, name: str, n: int = 3) -> dict:
+    """Refinado iterativo: "igual pero con capucha", "más oxidado"... sobre un concepto."""
+    if not cfg.has_workflow("edit"):
+        raise SystemExit("Falta workflows/edit_api.json (mira workflows/README.md)")
+    d = workdir(cfg, name) / "concept"
+    d.mkdir(exist_ok=True)
+    c = comfy_client(cfg)
+    up = c.upload_image(image)
+    prompt = (f"{instruction}. Keep everything else identical: same design, colors, proportions, "
+              "framing and plain background")
+    files = []
+    for _ in range(n):
+        files += run_wf(cfg, c, "edit", d, (".png", ".jpg", ".webp"), "concept", image=up, prompt=prompt)
+    contact = pixel.contact_sheet([image, *files], d / "_refine.png", cols=4, cell=320)
+    res = {"name": name, "base": str(image), "instruction": instruction, "images": [str(f) for f in files],
+           "contact_sheet": str(contact), "next": "elige con make3d --pick N (índice de concept_NN)"}
+    log(d.parent, "refine", res)
+    return res
+
+
 def gen_views(cfg, image: Path, kind: str, name: str) -> dict:
-    if not cfg.has_workflow("views"):
-        raise SystemExit("Falta workflows/views_api.json (mira workflows/README.md)")
+    if not cfg.has_workflow("edit"):
+        raise SystemExit("Falta workflows/edit_api.json (mira workflows/README.md)")
     d = workdir(cfg, name) / "concept" / "views"
     d.mkdir(parents=True, exist_ok=True)
     c = comfy_client(cfg)
     up = c.upload_image(image)
     out = {}
     for view in ("side", "back"):
-        got = run_wf(cfg, c, "views", d, (".png", ".jpg", ".webp"), view,
+        got = run_wf(cfg, c, "edit", d, (".png", ".jpg", ".webp"), view,
                      image=up, prompt=presets.view_prompt(kind, view))
         out[view] = str(got[0])
     shutil.copy2(image, d / f"front{image.suffix}")
@@ -190,16 +232,55 @@ def resolve_preset(cfg, kind: str, style: str, preset: str | None) -> str:
     return preset or presets.preset_for(kind, style, cfg.get("kinds", default={}))
 
 
+def parts_for(glb: Path) -> list[str]:
+    """Nombres de las mallas de un GLB procesado (para el material PSX), leídos de su forja_log."""
+    log_f = glb.parent / "forja_log.jsonl"
+    if not log_f.is_file() or "_animated" in glb.stem:
+        return []
+    for line in reversed(log_f.read_text(encoding="utf-8").splitlines()):
+        rec = json.loads(line)
+        if rec.get("step") == "process" and Path(rec.get("output", "")).name == glb.name:
+            return rec.get("parts") or []
+    return []
+
+
 def install(cfg, files: list[Path], kind_dir: str, name: str) -> list[str]:
     proj = cfg.get("godot", "project")
     if not proj:
         raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
-    return godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files)
+    psx = bool(cfg.get("godot", "psx"))
+    nodes = [n for f in files if f.suffix.lower() in (".glb", ".gltf") for n in parts_for(f)] if psx else None
+    return godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files,
+                         psx_nodes=nodes or None)
+
+
+def pick_variant(cfg, name: str, results: list[dict], concept: Path) -> dict:
+    """Varias mallas: se queda la que más se parece al concepto y la deja como <name>.glb."""
+    scored = []
+    for r in results:
+        prev = [Path(p) for p in r.get("previews", []) if not p.endswith("_wire.png")]
+        scored.append((pixel.best_match(prev, concept)["score"] if prev else 0.0, r))
+    scored.sort(key=lambda t: -t[0])
+    best = scored[0][1]
+    d = workdir(cfg, name)
+    src = Path(best["output"])
+    shutil.copy2(src, d / f"{name}.glb")
+    for f in src.parent.glob("*.png"):
+        shutil.copy2(f, d / f.name)
+    if (src.parent / "preview").is_dir():
+        shutil.copytree(src.parent / "preview", d / "preview", dirs_exist_ok=True)
+        for f in (d / "preview").glob(f"{src.stem}_*.png"):
+            f.replace(f.with_name(f.name.replace(src.stem, name, 1)))
+    chosen = {**best, "output": str(d / f"{name}.glb"), "variant": src.stem,
+              "similarity": [(r["output"], round(sc, 3)) for sc, r in scored]}
+    log(d, "process", chosen)
+    return chosen
 
 
 def make_model(cfg, *, desc=None, image=None, name=None, kind="prop", style=None, preset=None, n=4,
                pick=None, auto=False, views=False, variants=1, height=None, tris=None, extra=None,
-               do_rig=False, anims=None, to_godot=False, part_names=None) -> dict:
+               do_rig=False, anims=None, to_godot=False, part_names=None, refs=None, over=None,
+               install_kind="models", install_name=None) -> dict:
     style = style or cfg.get("style", "concept_style") or "hd"
     name = name or slugify(desc or Path(image).stem)
     res: dict = {"name": name, "kind": kind}
@@ -209,7 +290,7 @@ def make_model(cfg, *, desc=None, image=None, name=None, kind="prop", style=None
         if pick is not None and existing:
             image = existing[pick]
         else:
-            con = gen_concepts(cfg, desc, kind, style, n, name, extra)
+            con = gen_concepts(cfg, desc, kind, style, n, name, extra, refs)
             res["concept"] = con
             if not auto:
                 res["next"] = "Elige un concepto (mira _contact.png) y repite con --pick N, o usa --auto"
@@ -226,9 +307,14 @@ def make_model(cfg, *, desc=None, image=None, name=None, kind="prop", style=None
     results = []
     for i, m in enumerate(meshes):
         nm = name if len(meshes) == 1 else f"{name}_v{i}"
-        results.append(process(cfg, m, nm, preset, {"height": height, "tris": tris, "part_names": part_names}))
+        results.append(process(cfg, m, nm, preset, {"height": height, "tris": tris, "part_names": part_names,
+                                                     **(over or {})}))
     res["results"] = results
-    final = Path(results[0]["output"])
+    if len(results) > 1:
+        res["chosen"] = pick_variant(cfg, name, results, image)
+        final = Path(res["chosen"]["output"])
+    else:
+        final = Path(results[0]["output"])
     if do_rig and kind in presets.RIG_WORKFLOW and not cfg.has_workflow(presets.RIG_WORKFLOW[kind]):
         res["rig"] = f"omitido: falta el workflow {presets.RIG_WORKFLOW[kind]}"
     elif do_rig and kind in presets.RIG_WORKFLOW:
@@ -241,7 +327,7 @@ def make_model(cfg, *, desc=None, image=None, name=None, kind="prop", style=None
             final = Path(an["output"])
     res["final"] = str(final)
     if to_godot:
-        res["godot"] = install(cfg, [final], "models", name)
+        res["godot"] = install(cfg, [final], install_kind, install_name or name)
     return res
 
 
@@ -352,7 +438,7 @@ def cmd_doctor(cfg, a):
 
 def cmd_concept(cfg, a):
     say(gen_concepts(cfg, a.desc, a.kind, a.style or cfg.get("style", "concept_style"), a.n,
-                     a.name or slugify(a.desc), a.extra))
+                     a.name or slugify(a.desc), a.extra, a.ref))
 
 
 def cmd_views(cfg, a):
@@ -383,7 +469,7 @@ def cmd_make3d(cfg, a):
     say(make_model(cfg, desc=a.desc, image=a.image, name=a.name, kind=a.kind, style=a.style,
                    preset=a.preset, n=a.n, pick=a.pick, auto=a.auto, views=a.views, variants=a.variants,
                    height=a.height, tris=a.tris, extra=a.extra, do_rig=a.rig, anims=a.anims,
-                   to_godot=a.godot, part_names=a.part_names))
+                   to_godot=a.godot, part_names=a.part_names, refs=a.ref))
 
 
 def cmd_rig(cfg, a):
@@ -561,6 +647,121 @@ def cmd_cards(cfg, a):
     say(res)
 
 
+def cmd_refine(cfg, a):
+    img = Path(a.image)
+    name = a.name or (img.parent.parent.name if img.parent.name == "concept" else slugify(img.stem))
+    say(gen_refine(cfg, img, a.instruction, name, a.n))
+
+
+def cmd_kit(cfg, a):
+    """Kit modular: piezas a medida de rejilla que encajan sin rendijas + MeshLibrary para GridMap."""
+    name = a.name or slugify(a.desc)
+    style = a.style or cfg.get("style", "concept_style") or "hd"
+    pieces = a.pieces or list(presets.DEFAULT_KIT)
+    out, thumbs = {}, []
+    for piece in pieces:
+        if piece not in presets.KIT_PIECES:
+            raise SystemExit(f"Pieza desconocida: {piece}. Opciones: {', '.join(presets.KIT_PIECES)}")
+        pdesc, dims_fn = presets.KIT_PIECES[piece]
+        dims = [round(x, 3) for x in dims_fn(a.grid, a.height, a.thickness)]
+        pname = f"{name}-{piece}"
+        try:
+            r = make_model(cfg, desc=f"{pdesc}, {a.desc}", name=pname, kind="module", style=style,
+                           n=a.n, auto=True, variants=a.variants, height=dims[2],
+                           over={"fit_dims": dims, "snap": True},
+                           to_godot=a.godot, install_kind="kits", install_name=name)
+            out[piece] = {"glb": r.get("final"), "dims": dims}
+            thumbs.append(cfg.out_dir / pname / "preview" / f"{pname}_34.png")
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            out[piece] = {"error": str(e)[:300]}
+    res = {"kit": name, "grid_m": a.grid, "height_m": a.height, "pieces": out}
+    thumbs = [t for t in thumbs if t.is_file()]
+    if thumbs:
+        res["contact_sheet"] = str(pixel.contact_sheet(thumbs, cfg.out_dir / f"_kit_{name}.png", cols=4, cell=256))
+    if a.godot and cfg.get("godot", "project"):
+        res["meshlibrary_script"] = godot.install_kit_script(Path(cfg.get("godot", "project")),
+                                                             cfg.get("godot", "assets_subdir").strip("/"), name)
+        res["nota"] = "En Godot abre forja_meshlibrary.gd y pulsa File > Run: crea el MeshLibrary para GridMap."
+    say(res)
+
+
+def cmd_material(cfg, a):
+    name = a.name or slugify(a.desc)
+    d = workdir(cfg, name)
+    style = cfg.get("style", "concept_style") or "hd"
+    if a.image:
+        src = Path(a.image)
+    else:
+        c = comfy_client(cfg)
+        got = run_wf(cfg, c, "concept", d / "raw", (".png", ".jpg", ".webp"), "tex",
+                     prompt=presets.material_prompt(a.desc, style, cfg.get("style", "concept") or ""),
+                     negative="object, perspective, horizon, shadow, text, watermark, border, frame")
+        src = got[0]
+    psx = a.psx_size if a.psx_size is not None else (128 if style == "psx" else 0)
+    res_base = None
+    if cfg.get("godot", "project"):
+        res_base = "res://" + "/".join([cfg.get("godot", "assets_subdir").strip("/"), "materials", name])
+    res = materials.build(Image.open(src), d, name, a.size, psx, a.normal_strength, a.roughness,
+                          a.metallic, res_base, a.uv_scale)
+    res["seam_ratio_origen"] = round(pixel.seam_ratio(Image.open(src)), 2)
+    if a.godot:
+        res["godot"] = install(cfg, [Path(res["material"]), Path(res["albedo"]), Path(res["normal"]),
+                                     Path(res["roughness"])], "materials", name)
+    log(d, "material", res)
+    say(res)
+
+
+def cmd_train_style(cfg, a):
+    name = a.name or f"{cfg.profile or 'forja'}-estilo"
+    trigger = a.trigger or cfg.get("style", "lora_trigger") or f"{name.replace('-', '')} style"
+    d = cfg.out_dir / "_lora" / name
+    if a.images:
+        items = [(p, training.describe(p.parent.parent) or p.stem.replace("_", " "))
+                 for p in sorted(Path(a.images).glob("*.png"))]
+    else:
+        items = training.collect_from_review(cfg.out_dir, review.load(cfg.out_dir))
+    ds = training.build_dataset(items, d / "dataset", trigger)
+    res = {"name": name, "trigger": trigger, **ds}
+    if not ds["ok"]:
+        res["aviso"] = (f"Solo hay {ds['images']} imágenes; hacen falta al menos {training.MIN_IMAGES} "
+                        "(aprueba más en `forja review` o usa --images).")
+        say(res)
+        return 1
+    tk = cfg.get("training", "ai_toolkit")
+    if not tk:
+        res["siguiente"] = "Instala ai-toolkit (github.com/ostris/ai-toolkit) y pon su carpeta en [training] ai_toolkit"
+        say(res)
+        return 0
+    tk = Path(tk)
+    example = Path(cfg.get("training", "example")) if cfg.get("training", "example") else         training.find_example(tk, cfg.get("training", "base_model"))
+    conf = training.make_config(example, d / f"{name}.yaml", name, d / "dataset", trigger,
+                                int(a.steps or cfg.get("training", "steps")), int(cfg.get("training", "rank")),
+                                d / "output")
+    res.update({"config": str(conf), "basado_en": str(example)})
+    if a.run:
+        code = training.run(tk, conf)
+        lora = training.latest_lora(d / "output", name)
+        res["entrenamiento"] = "ok" if code == 0 and lora else f"falló (código {code})"
+        if lora:
+            res["lora"] = str(lora)
+            dest_dir = cfg.get("training", "comfy_loras_dir")
+            if dest_dir:
+                shutil.copy2(lora, Path(dest_dir) / f"{name}.safetensors")
+                res["copiado_a_comfyui"] = str(Path(dest_dir) / f"{name}.safetensors")
+            res["siguiente"] = (f'En el perfil: [style] lora = "{name}.safetensors", lora_trigger = "{trigger}". '
+                                "Y en tus workflows, un LoraLoader titulado FORJA_LORA.")
+    else:
+        res["siguiente"] = "Revisa el YAML y lanza con --run (2.000 pasos ≈ 1-2 h en una RTX 5080)"
+    say(res)
+
+
+def cmd_review(cfg, a):
+    if a.pending:
+        say(review.pending(cfg.out_dir))
+        return
+    review.serve(cfg.out_dir, a.port or int(cfg.get("review", "port")), cfg.profile)
+
+
 def cmd_aseprite(cfg, a):
     exe = cfg.get("aseprite", "exe")
     src = Path(a.source)
@@ -625,7 +826,7 @@ def cmd_batch(cfg, a):
             return {"saltado": "ya existía", "thumb": str(cfg.out_dir / name / "preview" / f"{name}_34.png")}
         r = make_model(cfg, desc=e["desc"], name=name, kind=e.get("kind", "prop"), style=e.get("style"),
                        preset=e.get("preset"), n=int(e.get("n", 4)), auto=True, views=bool(e.get("views")),
-                       variants=int(e.get("variants", 1)), height=e.get("height"), tris=e.get("tris"),
+                       variants=int(e.get("variants", 2)), height=e.get("height"), tris=e.get("tris"),
                        extra=e.get("extra"), do_rig=bool(e.get("rig", e.get("kind") in ("character", "creature"))),
                        to_godot=bool(e.get("godot")), part_names=e.get("part_names"))
         return {"final": r.get("final"), "thumb": str(cfg.out_dir / name / "preview" / f"{name}_34.png")}
@@ -705,7 +906,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=4)
     s.add_argument("--name")
     s.add_argument("--extra")
+    s.add_argument("--ref", nargs="+", help="imagen(es) de referencia (1-2) además del texto")
     s.set_defaults(fn=cmd_concept)
+
+    s = sp.add_parser("refine", help="refina un concepto con una instrucción (\"igual pero con capucha\")")
+    s.add_argument("image")
+    s.add_argument("instruction")
+    s.add_argument("--n", type=int, default=3)
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_refine)
 
     s = sp.add_parser("views", help="a partir del concepto, genera vista lateral y trasera")
     s.add_argument("image")
@@ -755,6 +964,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--rig", action="store_true", help="personajes y criaturas: rig (y animaciones)")
     s.add_argument("--anims")
     s.add_argument("--godot", action="store_true", help="copia el resultado al proyecto de Godot")
+    s.add_argument("--ref", nargs="+", help="imagen(es) de referencia para el concepto")
     s.add_argument("--name")
     s.add_argument("--extra")
     s.set_defaults(fn=cmd_make3d)
@@ -889,6 +1099,45 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--kind", help="models | sprites | icons | tilesets | cards")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_godot)
+
+    s = sp.add_parser("kit", help="kit modular a rejilla (paredes, suelos, puertas...) + MeshLibrary")
+    s.add_argument("desc", help='estilo del kit, p. ej. "abandoned wooden house, peeling wallpaper"')
+    s.add_argument("--pieces", nargs="*", help=" | ".join(presets.KIT_PIECES))
+    s.add_argument("--grid", type=float, default=2.0, help="tamaño de la rejilla en metros")
+    s.add_argument("--height", type=float, default=3.0, help="altura de pared en metros")
+    s.add_argument("--thickness", type=float, default=0.2)
+    s.add_argument("--n", type=int, default=4)
+    s.add_argument("--variants", type=int, default=2)
+    s.add_argument("--style")
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_kit)
+
+    s = sp.add_parser("material", help="material PBR repetible (albedo, normal, rugosidad) + StandardMaterial3D")
+    s.add_argument("desc")
+    s.add_argument("--image", help="usar esta imagen en vez de generarla")
+    s.add_argument("--size", type=int, default=1024)
+    s.add_argument("--psx-size", type=int, help="textura pequeña con nearest (por defecto 128 si el perfil es PSX)")
+    s.add_argument("--normal-strength", type=float, default=4.0)
+    s.add_argument("--roughness", type=float, default=0.8)
+    s.add_argument("--metallic", type=float, default=0.0)
+    s.add_argument("--uv-scale", type=float, default=1.0)
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_material)
+
+    s = sp.add_parser("train-style", help="entrena un LoRA de estilo del juego con los assets aprobados")
+    s.add_argument("--name")
+    s.add_argument("--trigger", help="palabra clave del estilo")
+    s.add_argument("--images", help="carpeta de imágenes en lugar de las aprobadas en review")
+    s.add_argument("--steps", type=int)
+    s.add_argument("--run", action="store_true", help="lanza el entrenamiento (ai-toolkit)")
+    s.set_defaults(fn=cmd_train_style)
+
+    s = sp.add_parser("review", help="galería para revisar desde el móvil (aprobar / rehacer)")
+    s.add_argument("--port", type=int)
+    s.add_argument("--pending", action="store_true", help="muestra decisiones pendientes y sale")
+    s.set_defaults(fn=cmd_review)
 
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")

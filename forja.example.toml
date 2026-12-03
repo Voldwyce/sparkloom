@@ -21,12 +21,22 @@ exe = "C:/Program Files (x86)/Steam/steamapps/common/Aseprite/Aseprite.exe"
 library = ""
 
 [godot]
-project = ""               # p. ej. "C:/dev/terror-psx" (carpeta con project.godot)
+project = ""               # mejor en cada perfil (profiles/<juego>.toml)
 assets_subdir = "assets/forja"
+
+[training]                 # LoRA de estilo por juego (forja train-style)
+ai_toolkit = ""            # carpeta de ai-toolkit (github.com/ostris/ai-toolkit)
+comfy_loras_dir = "C:/ComfyUI/models/loras"
+base_model = "Tongyi-MAI/Z-Image"
+steps = 2000
+rank = 16
+
+[review]
+port = 8765
 
 [workflows]
 concept = "workflows/concept_api.json"
-views = "workflows/views_api.json"
+edit = "workflows/edit_api.json"        # referencia+texto, refinado y vistas
 trellis2 = "workflows/trellis2_api.json"
 trellis2_mv = "workflows/trellis2_mv_api.json"
 rig_mia = "workflows/rig_mia_api.json"

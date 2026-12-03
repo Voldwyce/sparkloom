@@ -27,6 +27,7 @@ Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQue
 `python -m forja --profile <juego> pixel "hooded rogue with a dagger" --view side --n 4`
 - Genera con todos los motores exportados (`zimage`, `zimage_alt`, `sdxl`, `flux`) y ordena por puntuación (`ranking`). Mira `px/_contact.png` con Read y elige por silueta legible, proporciones y fidelidad. La puntuación ayuda, pero tú decides.
 - Lleva la cuenta de qué motor gana más y díselo al usuario de vez en cuando.
+- Si el perfil tiene LoRA de estilo, se aplica solo (nodo `FORJA_LORA`): no hace falta tocar nada.
 
 ## Iconos
 

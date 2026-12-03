@@ -136,7 +136,7 @@ def test_vehicle_parts_and_collision(tmp_path):
     bpy.ops.wm.read_homefile(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(tmp_path / "o" / "car.glb"))
     names = {o.name for o in bpy.data.objects}
-    assert "w1-convcolonly" in names and "body-convcolonly" in names
+    assert "w1_col-convcolonly" in names and "body_col-convcolonly" in names
     wheel = bpy.data.objects["w1"]
     assert abs(wheel.location.z - 0.47) < 0.1      # pivote en el centro de la rueda
 
@@ -178,3 +178,12 @@ def test_sprite_normals(tmp_path):
     c = im.getpixel((32, 32))
     left, right = im.getpixel((8, 32)), im.getpixel((55, 32))
     assert c[2] > 240 and left[0] < 80 and right[0] > 180   # Z hacia ti; X izquierda/derecha
+
+
+def test_module_fit_to_grid(tmp_path):
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    res = run_script("process_mesh.py", {"input": str(src), "output": str(tmp_path / "w.glb"), "tris": 300,
+                                          "tex": 64, "fit_dims": [2.0, 0.2, 3.0], "collision": "trimesh",
+                                          "normal_bake": False, "preview": False, "min_island": 0.01}, tmp_path)
+    assert res["result"]["dims_m"] == [2.0, 0.2, 3.0] and res["snapped_verts"] > 0

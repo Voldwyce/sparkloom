@@ -32,6 +32,8 @@ python -m forja --profile terror-psx make3d "rusty fire axe with red handle" --k
 python -m forja --profile terror-psx make3d "middle-aged man in a dirty raincoat" --kind character --height 1.75 --auto --views --rig --godot
 ```
 - `--auto` elige solo el mejor concepto por puntuación (objeto entero, centrado, fondo limpio). Aun así abre `concept/_contact.png` y comprueba que el elegido es fiel a lo pedido; si no, repite con `--pick N`.
+- `--variants 2` (por defecto en lotes) genera dos mallas y se queda la que más se parece al concepto (silueta + color; mira `chosen.similarity`).
+- `--ref foto.png` parte de una imagen de referencia además del texto.
 - `--views` genera vistas lateral y trasera desde el concepto. Mejora la espalda de personajes y criaturas. Revisa `concept/views/_contact.png`: si la vista inventa cosas, repite sin `--views`.
 - Vehículos: pasa `--part-names carroceria rueda_1 ...` en orden de tamaño (de mayor a menor) para que las piezas tengan nombre.
 - Descripciones **en inglés**, concretas y visuales. Nada de escenas.
@@ -51,7 +53,24 @@ Abre `preview/_contact.png` con Read (frente, 3/4, lado, espalda y alambre) y co
 
 Máximo 3 iteraciones; después enseña al usuario el `_contact.png` y un resumen corto, y ofrece con AskUserQuestion: "Me vale" / "Otra variante" / "Cambiar algo".
 
-## 3. Pasos sueltos (cuando haga falta)
+## 3. Ajustar un concepto sin empezar de cero
+
+`python -m forja refine out/<n>/concept/concept_02.png "same character but with a hood and a longer coat"`
+Genera 3 versiones editadas; mira `concept/_refine.png` y sigue con `make3d --pick N`. Traduce tú lo que diga el usuario ("más siniestro", "más viejo") a una instrucción concreta en inglés.
+
+## 4. Kits modulares para niveles
+
+`python -m forja --profile <juego> kit "abandoned wooden house, peeling wallpaper" --grid 2 --height 3 --godot`
+- Piezas por defecto: suelo, pared, pared_puerta, pared_ventana, pilar (`--pieces` añade escalera, techo).
+- Cada pieza sale a **medida exacta de rejilla** y con los bordes ajustados para que encajen sin rendijas. Revisa `_kit_<n>.png` y que `dims_m` coincida.
+- En Godot: abre `kits/<n>/forja_meshlibrary.gd` y *File > Run* → MeshLibrary para GridMap. Díselo al usuario.
+
+## 5. Materiales para escenarios
+
+`python -m forja --profile <juego> material "dirty cracked bathroom tiles" --godot`
+Saca albedo, normal y rugosidad repetibles + `StandardMaterial3D` (triplanar). Revisa `<n>_preview.png` (2x2): sin costuras visibles. Con perfil PSX sale pequeño y con filtrado nearest.
+
+## 6. Pasos sueltos (cuando haga falta)
 
 ```
 python -m forja concept "desc" --kind prop --n 4
@@ -64,7 +83,7 @@ python -m forja character out/<n>/raw/raw_00.glb --height 1.75
 python -m forja godot out/<n>/<n>.glb
 ```
 
-## 4. Personajes y criaturas
+## 7. Personajes y criaturas
 
 - `character`: Make-It-Animatable (esqueleto Mixamo) + biblioteca Mixamo del usuario → `<n>_animated.glb`. Revisa en el JSON de `animate` que `huesos_sin_pareja` esté vacío y `escala_cadera` esté entre 0,5 y 2.
 - `creature`: UniRig. No hay animaciones automáticas: avisa al usuario de que hay que animarla aparte (o usar la ruta de sprites si es 2D).
@@ -78,9 +97,9 @@ forja_qr_remesh("<n>", tris=8000, symmetry_x=True)
 forja_qr_finish("<n>", r"<repo>/out/<n>/<n>.glb", tex=2048)
 ```
 
-## 5. En Godot
+## 8. En Godot
 
-`--godot` (o `python -m forja godot <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
+`--godot` (o `python -m forja godot <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
 
 ## Reglas
 

@@ -21,9 +21,24 @@ MESH_PRESETS = {
     "psx_building":  {"tris": 2000, "tex": 512, "retopo": "decimate",   "normal_bake": False, "psx_tex": 256, "collision": "trimesh"},
     "psx_character": {"tris": 1200, "tex": 512, "retopo": "quadriflow", "normal_bake": False, "psx_tex": 256, "height": 1.75, "voxel_res": 160, "collision": "none"},
     "psx_creature":  {"tris": 1200, "tex": 512, "retopo": "quadriflow", "normal_bake": False, "psx_tex": 256, "voxel_res": 160, "collision": "none"},
+    # piezas de kit modular: medidas exactas de rejilla (fit_dims) y bordes ajustados
+    "module":        {"tris": 1500, "tex": 1024, "retopo": "decimate",  "normal_bake": True,  "psx_tex": 0,   "collision": "trimesh"},
+    "psx_module":    {"tris": 300,  "tex": 512,  "retopo": "decimate",  "normal_bake": False, "psx_tex": 128, "collision": "trimesh"},
 }
 
-KINDS = ("prop", "item", "weapon", "vehicle", "building", "character", "creature")
+# Piezas de kit: (descripción, medidas en función de rejilla g, altura h, grosor t)
+KIT_PIECES = {
+    "suelo":         ("square floor slab tile", lambda g, h, t: [g, g, t]),
+    "pared":         ("straight flat wall segment", lambda g, h, t: [g, t, h]),
+    "pared_puerta":  ("wall segment with an empty doorway opening", lambda g, h, t: [g, t, h]),
+    "pared_ventana": ("wall segment with a window opening", lambda g, h, t: [g, t, h]),
+    "pilar":         ("square corner pillar", lambda g, h, t: [t * 2, t * 2, h]),
+    "escalera":      ("straight staircase with solid sides", lambda g, h, t: [g, g * 2, h]),
+    "techo":         ("flat ceiling slab tile", lambda g, h, t: [g, g, t]),
+}
+DEFAULT_KIT = ("suelo", "pared", "pared_puerta", "pared_ventana", "pilar")
+
+KINDS = ("prop", "item", "weapon", "vehicle", "building", "character", "creature", "module")
 DEFAULT_PRESET = {k: k for k in KINDS}
 RIG_WORKFLOW = {"character": "rig_mia", "creature": "rig_unirig"}
 
@@ -58,7 +73,12 @@ CONCEPT = {
     "character": ("character", "full body, front view, standing in A-pose with arms slightly away from the body, "
                                "symmetrical, feet visible, neutral expression"),
     "creature":  ("creature",  "full body, three-quarter side view, standing, all limbs and tail visible"),
+    "module":    ("architectural piece", "straight front view, slightly from above, single modular game level piece, "
+                                         "straight clean edges, flat sides"),
 }
+MATERIAL_TEMPLATE = ("seamless tileable texture of {desc}, flat surface viewed straight from above, fills the whole "
+                     "image edge to edge, uniform diffuse lighting, no shadows, no perspective, no objects, "
+                     "photographic material scan, {style}")
 VIEW_EDITS = {
     "side": "same {noun}, identical design, colors and proportions, seen exactly from the side, same background",
     "back": "same {noun}, identical design, colors and proportions, seen exactly from behind, same background",
@@ -89,6 +109,11 @@ PIXEL_NEGATIVE = "blurry, anti-aliasing, gradient, photo, 3d render, text, water
 def concept_prompt(desc: str, kind: str = "prop", style: str = "hd", extra: str = "") -> str:
     noun, view = CONCEPT.get(kind, CONCEPT["prop"])
     p = CONCEPT_TEMPLATE.format(desc=desc, noun=noun, view=view, style=STYLE_3D.get(style, style))
+    return f"{p}, {extra}" if extra else p
+
+
+def material_prompt(desc: str, style: str = "hd", extra: str = "") -> str:
+    p = MATERIAL_TEMPLATE.format(desc=desc, style=STYLE_3D.get(style, style))
     return f"{p}, {extra}" if extra else p
 
 

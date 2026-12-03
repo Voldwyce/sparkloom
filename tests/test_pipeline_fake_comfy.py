@@ -5,6 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
+from pathlib import Path
 
 from forja import cli
 
@@ -60,6 +61,11 @@ def env(tmp_path):
     txt = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "FORJA_PROMPT"}}}
     (wf_dir / "a.json").write_text(json.dumps(txt))
     (wf_dir / "b.json").write_text(json.dumps(txt))
+    edit = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "FORJA_PROMPT"}},
+            "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "FORJA_IMAGE"}},
+            "3": {"class_type": "LoraLoader", "inputs": {"lora_name": "x", "strength_model": 1.0},
+                  "_meta": {"title": "FORJA_LORA"}}}
+    (wf_dir / "edit.json").write_text(json.dumps(edit))
     (wf_dir / "rig.json").write_text(json.dumps(
         {"2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "FORJA_MESH"}}}))
     cfg = tmp_path / "forja.toml"
@@ -71,6 +77,11 @@ pixel_zimage = "{(wf_dir / 'a.json').as_posix()}"
 pixel_flux = "{(wf_dir / 'b.json').as_posix()}"
 pixel_sdxl = "{(wf_dir / 'nope.json').as_posix()}"
 rig_mia = "{(wf_dir / 'rig.json').as_posix()}"
+edit = "{(wf_dir / 'edit.json').as_posix()}"
+concept = "{(wf_dir / 'a.json').as_posix()}"
+[style]
+lora = "mijuego.safetensors"
+lora_trigger = "mjg style"
 ''')
     yield tmp_path, cfg
     srv.shutdown()
@@ -119,3 +130,18 @@ def test_rig(env, capsys):
     assert cli.main(["--config", str(cfg), "rig", str(mesh), "--name", "heroe"]) == 0
     res = json.loads(capsys.readouterr().out)
     assert res["rigged"][0].endswith(".fbx")
+
+
+def test_refine_ref_and_material(env, capsys):
+    tmp, cfg = env
+    base = tmp / "base.png"
+    fake_ai_sprite().save(base)
+    assert cli.main(["--config", str(cfg), "refine", str(base), "add a hood", "--n", "2", "--name", "pj"]) == 0
+    r = json.loads(capsys.readouterr().out)
+    assert len(r["images"]) == 2 and Path(r["contact_sheet"]).is_file()
+    assert cli.main(["--config", str(cfg), "concept", "rogue", "--ref", str(base), "--n", "1", "--name", "pj"]) == 0
+    c = json.loads(capsys.readouterr().out)
+    assert c["prompt"].startswith("rogue") and len(c["ranking"]) == 1
+    assert cli.main(["--config", str(cfg), "material", "rusty metal", "--size", "64", "--name", "metal"]) == 0
+    m = json.loads(capsys.readouterr().out)
+    assert Path(m["normal"]).is_file() and Path(m["material"]).is_file()

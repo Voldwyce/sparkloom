@@ -23,6 +23,12 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Sprite, retrato, icono, tileset, cartas, animación **2D** | `forja-pixel` |
 | Personaje 2D animado de calidad | `forja-3d` (personaje + rig) y luego `forja-pixel` (`sprites3d`) |
 | Varios assets o "déjalo generando" | `forja-lote` |
+| Piezas para construir niveles (paredes, suelos, puertas) | `forja-3d` → `kit` |
+| Textura/material de suelo, pared, madera, metal para 3D | `forja-3d` → `material` |
+| "Así no, más X" sobre un concepto | `forja-3d` → `refine` |
+| Tiene una imagen de referencia | `--ref imagen` en `make3d`/`concept` |
+| Revisar lo generado / desde el móvil | `review` (ver abajo) |
+| "Que todo tenga el mismo estilo" | LoRA de estilo (ver abajo) |
 
 ## 3. Lo que falta, en UNA pregunta con opciones
 
@@ -52,3 +58,18 @@ Pregunta con **AskUserQuestion** (una llamada):
 4. Paleta: libre · sweetie16 · pico8 · una de lospec (dime cuál)
 
 Luego pide en texto la carpeta del proyecto de Godot y una frase sobre el ambiente del juego. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
+
+## 6. Revisión desde el móvil
+
+`python -m forja --profile <juego> review` arranca una galería en la red de casa e imprime la URL (con código) para abrir en el móvil. Déjala corriendo en segundo plano y dale la URL al usuario. Él aprueba o pide rehacer con comentario. Después:
+- `python -m forja --profile <juego> review --pending` → lista de aprobados y de "rehacer" con sus comentarios.
+- Rehacer: traduce cada comentario a cambios (`refine` del concepto, otro `--pick`, otra variante, más/menos `--tris`) y vuelve a generar.
+- Aprobados: instálalos en Godot si no lo estaban (`godot <final>`).
+
+## 7. Estilo propio del juego (LoRA)
+
+Cuando un perfil tenga **15 o más assets aprobados**, propónselo al usuario (una vez): "¿Entreno un LoRA con el estilo de lo aprobado? Tarda 1-2 h en la GPU".
+1. `python -m forja --profile <juego> train-style` → prepara dataset y config (revisa el aviso si faltan imágenes).
+2. `... train-style --run` (en segundo plano; avisa de que la GPU estará ocupada).
+3. Pon en el perfil `[style] lora`, `lora_trigger` y comprueba que los workflows tienen el nodo `FORJA_LORA`.
+4. Genera 3 assets de prueba con y sin LoRA (`lora_strength` 0 y 0.8) y enséñaselos lado a lado.

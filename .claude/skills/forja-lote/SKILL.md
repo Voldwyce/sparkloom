@@ -26,6 +26,9 @@ python -m forja --profile <juego> batch lotes/<archivo>.toml
 
 ## 3. Revisar
 
+Lo más cómodo para el usuario: arranca `python -m forja --profile <juego> review` y dale la URL para revisar desde el móvil; luego trabaja con `review --pending`. Si prefieres revisar tú primero:
+
+
 1. Abre `out/<perfil>/_lotes/<fecha>/report.png` con Read (miniatura de cada resultado) y `report.json`.
 2. Para cada asset dudoso, abre su `preview/_contact.png` o `px/_contact.png`.
 3. Rehaz los malos con `--only nombre --force` (cambiando `desc` si hace falta) o con los comandos de `forja-3d` / `forja-pixel`.

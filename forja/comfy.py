@@ -7,6 +7,8 @@ Forja localiza los nodos a modificar por su TÍTULO (renómbralos en ComfyUI):
   FORJA_IMAGE    LoadImage de entrada  FORJA_SEED   semilla
   FORJA_SIZE     width/height          FORJA_BATCH  batch_size
   FORJA_MESH     nodo que carga una malla 3D (rigging)
+  FORJA_LORA     LoraLoader del estilo del juego (perfil > style.lora)
+  FORJA_IMAGE_2  segunda imagen de referencia (edición)
 """
 from __future__ import annotations
 
@@ -68,7 +70,8 @@ def _set_first(inputs: dict, keys, value) -> bool:
 
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
-          width=None, height=None, batch=None, mesh=None, images: dict | None = None) -> dict:
+          width=None, height=None, batch=None, mesh=None, images: dict | None = None,
+          lora: tuple[str, float] | None = None) -> dict:
     """images: {"FORJA_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas."""
     wf = json.loads(json.dumps(wf))  # copia profunda
     if prompt is not None:
@@ -93,6 +96,17 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
             raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
         for nid in ids:
             wf[nid]["inputs"]["image"] = name
+    for nid in find(wf, "FORJA_LORA"):
+        ins = wf[nid]["inputs"]
+        if lora:
+            ins["lora_name"] = lora[0]
+            for k in ("strength_model", "strength_clip", "strength"):
+                if k in ins and not isinstance(ins[k], list):
+                    ins[k] = lora[1]
+        else:  # el juego no tiene LoRA propio: se desactiva sin tocar el archivo
+            for k in ("strength_model", "strength_clip", "strength"):
+                if k in ins and not isinstance(ins[k], list):
+                    ins[k] = 0.0
     if mesh is not None:
         ids = find(wf, "FORJA_MESH")
         if not ids:

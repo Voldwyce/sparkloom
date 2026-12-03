@@ -10,6 +10,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Resultados: `out/<nombre>/`, con historial en `forja_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre los `_contact.png`) antes de dar algo por bueno.
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D** ni FLUX.2 klein 9B/dev.
+- Revisión del usuario: `forja review` (móvil) y `review --pending`. Estilo propio: `train-style` (LoRA).
 - MCP del proyecto (`.mcp.json`): `blender` (Quad Remesher en vivo) y `aseprite` (retoques).
 - Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`). Tests: `python -m pytest -q`.
 - Habla con el usuario en español y con respuestas cortas.
