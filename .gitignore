@@ -4,3 +4,7 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+profiles/*.toml
+!profiles/_ejemplo.toml
+lotes/*.toml
+!lotes/ejemplo.toml

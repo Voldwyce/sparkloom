@@ -12,7 +12,7 @@ Escribe `lotes/<juego>-<fecha>.toml` a partir de `lotes/ejemplo.toml`:
 - `desc` en inglés, concreta. `kind` y `height` en los modelos (ver tabla de la skill `forja-3d`).
 - `views = true` en personajes y criaturas importantes. `part_names` en vehículos.
 - `[defaults] godot = true` si el usuario quiere que todo acabe directamente en el proyecto.
-- Si el usuario da una lista informal ("necesito 10 muebles de una casa abandonada"), conviértela tú en entradas concretas y enséñale la lista (nombres y descripciones) en 5-10 líneas antes de lanzar. Es la única confirmación que pides.
+- Si el usuario da una lista informal ("necesito 10 muebles de una casa abandonada"), conviértela tú en entradas concretas, enséñale la lista (nombres y descripciones) en 5-10 líneas y confirma con AskUserQuestion: "Lanzar" / "Cambiar algo". Es la única confirmación que pides. Los lotes son personales: git los ignora.
 
 ## 2. Lanzar
 

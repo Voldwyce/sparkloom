@@ -11,7 +11,7 @@ Todo en local con `python -m forja` (Windows: `.venv\Scripts\python -m forja`). 
 
 - Primera vez en la sesión: `python -m forja doctor`. Si algo sale "NO", usa `forja-setup`.
 - **Perfil del juego**: pásalo siempre (`--profile terror-psx`, `colonia-scifi`, `cartas-baraja`, `roguelike-2dhd`; o uno nuevo en `profiles/`). Fija el estilo, los presets por tipo, la paleta y el proyecto de Godot, y así todos los assets del juego salen coherentes.
-- Decide el **tipo** (`--kind`) y la **altura real en metros** (`--height`). Si no están claros, pregunta UNA vez.
+- Decide el **tipo** (`--kind`) y la **altura real en metros** (`--height`). Si no puedes deducirlos, pregunta con AskUserQuestion como indica la skill `forja` (una sola vez, con opciones).
 
 | kind | Ejemplos | Qué hace distinto |
 |---|---|---|
@@ -49,7 +49,7 @@ Abre `preview/_contact.png` con Read (frente, 3/4, lado, espalda y alambre) y co
 | `parts` (vehículos) | ruedas unidas a la carrocería | el modelo no las separó: probar otra variante o `process --parts` con otra semilla |
 | `grip_point` (armas) | en la hoja/cabeza | `process ... --origin center` y avisa al usuario |
 
-Máximo 3 iteraciones; después enseña al usuario el `_contact.png` y un resumen corto.
+Máximo 3 iteraciones; después enseña al usuario el `_contact.png` y un resumen corto, y ofrece con AskUserQuestion: "Me vale" / "Otra variante" / "Cambiar algo".
 
 ## 3. Pasos sueltos (cuando haga falta)
 

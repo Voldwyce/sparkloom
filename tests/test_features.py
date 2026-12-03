@@ -42,11 +42,11 @@ def test_icon_plate_and_score():
 
 
 def test_profile_merge(tmp_path, monkeypatch):
-    cfg = config.load(str(tmp_path / "no.toml"), "terror-psx")
-    assert cfg.profile == "terror-psx"
+    cfg = config.load(str(tmp_path / "no.toml"), "_ejemplo")
+    assert cfg.profile == "_ejemplo"
     assert cfg.get("kinds", "building") == "psx_building"
     assert cfg.get("pixel", "colors") == 12
-    assert cfg.out_dir.name == "terror-psx"
+    assert cfg.out_dir.name == "_ejemplo"
 
 
 def test_sheet_with_normals(tmp_path):

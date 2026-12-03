@@ -1,0 +1,23 @@
+# Perfil de ejemplo. Cópialo como profiles/<tu-juego>.toml (tus perfiles no se suben a git).
+[style]
+concept_style = "psx"
+concept = "grimy, worn, dim 1990s survival horror atmosphere, desaturated colors"
+pixel_style = "dark"
+pixel = "dark moody palette, horror atmosphere"
+
+[pixel]
+size = 32
+colors = 12
+outline = "0d0b10"
+
+[kinds]
+prop = "psx"
+item = "psx_item"
+weapon = "psx_weapon"
+vehicle = "psx_vehicle"
+building = "psx_building"
+character = "psx_character"
+creature = "psx_creature"
+
+[godot]
+project = ""   # ruta al proyecto del juego de terror

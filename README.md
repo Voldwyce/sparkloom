@@ -49,7 +49,7 @@ Abre Claude Code aquí y pide:
 - *"La baraja española completa para el roguelike de cartas"*
 - *"Déjame generando esta lista esta noche"*
 
-Las skills (`forja-3d`, `forja-pixel`, `forja-lote`, `forja-setup`) generan variantes, las revisan mirando las imágenes, iteran y te enseñan el resultado.
+La skill `forja` entiende la petición, te pregunta con opciones solo lo que falta (juego, tipo, tamaño, extras) y pasa a `forja-3d`, `forja-pixel` o `forja-lote`, que generan variantes, las revisan mirando las imágenes, iteran y te enseñan el resultado.
 
 ## Uso a mano
 
@@ -90,7 +90,7 @@ Los perfiles eligen el preset de cada tipo (`[kinds]`). Todo se puede ajustar co
 
 ## Perfiles de juego
 
-`profiles/*.toml`: `terror-psx`, `colonia-scifi`, `cartas-baraja`, `roguelike-2dhd`. Cada uno fija el estilo de los prompts, los presets por tipo, la paleta y el tamaño del pixel art, la vista (iso, normales) y el proyecto de Godot. Los resultados van a `out/<perfil>/`. Copia uno para un juego nuevo.
+`profiles/<juego>.toml` (personales: git los ignora; plantilla en `profiles/_ejemplo.toml`, o pídele a Claude *"crea un perfil para mi juego"*). Cada uno fija el estilo de los prompts, los presets por tipo, la paleta y el tamaño del pixel art, la vista (iso, normales) y el proyecto de Godot. Los resultados van a `out/<perfil>/`. Copia uno para un juego nuevo.
 
 ## Biblioteca de animaciones (una vez)
 
@@ -112,8 +112,8 @@ Cada personaje nuevo recibe todas esas animaciones automáticamente.
 forja/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
 blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
 aseprite_scripts/   Lua para Aseprite en modo batch
-profiles/           un perfil por juego
-lotes/              listas de assets para generar en lote
+profiles/           un perfil por juego (personales; _ejemplo.toml de plantilla)
+lotes/              listas de assets para generar en lote (las tuyas no se suben a git)
 workflows/          tus workflows de ComfyUI exportados en formato API
 palettes/           paletas .hex (añade las de lospec.com)
 .claude/skills/     skills de Claude Code

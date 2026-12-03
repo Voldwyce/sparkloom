@@ -7,6 +7,8 @@ description: Crea pixel art real para juegos en local (sprites, iconos con marco
 
 La IA genera imágenes que *parecen* pixel art. Forja siempre las convierte en **cuadrícula real + paleta limitada + contorno limpio**. Usa el **perfil del juego** (`--profile ...`): fija tamaño, paleta, colores, contorno y estilo, para que todo el juego case.
 
+Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQuestion como indica la skill `forja`.
+
 ## Qué ruta usar
 
 | Necesita | Comando |
