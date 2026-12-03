@@ -9,13 +9,20 @@ REPO = Path(__file__).resolve().parent.parent
 
 DEFAULTS = {
     "out_dir": "out",
-    "comfy": {"url": "http://127.0.0.1:8188", "output_dir": "", "timeout_s": 1800},
+    "comfy": {"url": "http://127.0.0.1:8188", "output_dir": "", "timeout_s": 1800,
+              "mesh_subfolder": "3d"},
     "blender": {"exe": "blender"},
+    "aseprite": {"exe": "aseprite"},
+    "animations": {"library": ""},
     "godot": {"project": "", "assets_subdir": "assets/forja"},
     "workflows": {
         "concept": "workflows/concept_api.json",
         "trellis2": "workflows/trellis2_api.json",
-        "pixel": "workflows/pixel_api.json",
+        "rig_mia": "workflows/rig_mia_api.json",
+        "pixel_zimage": "workflows/pixel_zimage_api.json",
+        "pixel_flux": "workflows/pixel_flux_api.json",
+        "pixel_sdxl": "workflows/pixel_sdxl_api.json",
+        "pixel_rd": "workflows/pixel_rd_api.json",
     },
 }
 

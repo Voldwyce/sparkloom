@@ -1,6 +1,6 @@
 ---
 name: forja-3d
-description: Crea modelos 3D listos para Godot en local (concepto con FLUX, malla con TRELLIS.2, limpieza, retopología, UVs y bake en Blender). Úsala cuando el usuario pida un modelo, prop, personaje o asset 3D para sus juegos.
+description: Crea modelos 3D listos para Godot en local (concepto, malla con TRELLIS.2, limpieza, retopología, UVs, bake, rig automático y animaciones). Úsala cuando el usuario pida un modelo, prop, personaje o asset 3D para sus juegos.
 ---
 
 # Forja 3D: de una descripción a un GLB listo para Godot
@@ -80,12 +80,30 @@ forja_qr_finish("nombre", r"<repo>/out/nombre/nombre.glb", tex=2048)
 ```
 Revisa las previews igual que en el paso 3.
 
-Rigging: AccuRIG (gratis) o Auto-Rig Pro. Es un paso manual del usuario: indícale el GLB a usar.
+## 5. Personajes: rig y animaciones automáticos
 
-## 5. A Godot
+Con la malla del paso 3 o 4 (personaje humanoide en A-pose o T-pose):
+
+```
+python -m forja rig out/nombre/nombre.glb --name nombre
+python -m forja animate out/nombre/rig/<archivo>.fbx --name nombre
+```
+o todo de una vez desde la malla en bruto:
+```
+python -m forja character out/nombre/raw/raw_00.glb --height 1.75 --name nombre
+```
+
+- El rig lo hace Make-It-Animatable (workflow `rig_mia`): esqueleto compatible con Mixamo, sin marcadores.
+- `animate` aplica la biblioteca de FBX de Mixamo del usuario (`[animations] library`) emparejando huesos por nombre y exporta `nombre_animated.glb` con una animación por archivo.
+- Revisa el JSON: `huesos_sin_pareja` debe estar vacío y `escala_cadera` ser razonable (0,5 a 2). Si algo falla, renderiza un par de frames con `python -m forja sprites3d ... --dirs 1 --size 128 --max-frames 4` y míralos.
+- Si no hay biblioteca, dile al usuario qué animaciones bajar de Mixamo (ver README) y sigue con el resto.
+- Para criaturas no humanoides: UniRig (workflow aparte); avisa de que la calidad varía.
+
+## 6. A Godot
 
 ```
 python -m forja godot out/barril/barril.glb
+python -m forja godot out/nombre/nombre_animated.glb
 ```
 Copia a `<proyecto>/assets/forja/models/<nombre>/`. Godot genera LODs solo al importar. Para estética PSX, la textura ya va con filtrado "nearest".
 

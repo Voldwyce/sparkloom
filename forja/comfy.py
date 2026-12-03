@@ -6,6 +6,7 @@ Forja localiza los nodos a modificar por su TÍTULO (renómbralos en ComfyUI):
   FORJA_PROMPT   texto positivo        FORJA_NEG    texto negativo
   FORJA_IMAGE    LoadImage de entrada  FORJA_SEED   semilla
   FORJA_SIZE     width/height          FORJA_BATCH  batch_size
+  FORJA_MESH     nodo que carga una malla 3D (rigging)
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ from pathlib import Path
 
 SEED_KEYS = ("seed", "noise_seed")
 TEXT_KEYS = ("text", "prompt", "positive", "value", "string", "text_g")
+MESH_KEYS = ("model_file", "mesh_path", "file_path", "mesh_file", "glb_path", "path", "file",
+             "filename", "mesh", "model")
 
 
 class ComfyError(RuntimeError):
@@ -65,7 +68,7 @@ def _set_first(inputs: dict, keys, value) -> bool:
 
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
-          width=None, height=None, batch=None) -> dict:
+          width=None, height=None, batch=None, mesh=None) -> dict:
     wf = json.loads(json.dumps(wf))  # copia profunda
     if prompt is not None:
         ids = find(wf, "FORJA_PROMPT")
@@ -83,6 +86,13 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         if len(ids) != 1:
             raise ComfyError("Necesito exactamente un nodo LoadImage o uno titulado FORJA_IMAGE")
         wf[ids[0]]["inputs"]["image"] = image
+    if mesh is not None:
+        ids = find(wf, "FORJA_MESH")
+        if not ids:
+            raise ComfyError("El workflow no tiene ningún nodo titulado FORJA_MESH (el que carga la malla)")
+        for nid in ids:
+            if not _set_first(wf[nid]["inputs"], MESH_KEYS, mesh):
+                raise ComfyError(f"El nodo {nid} (FORJA_MESH) no tiene un campo de ruta reconocible")
     seed = random.randint(0, 2**31 - 1) if seed is None else seed
     targets = find(wf, "FORJA_SEED") or list(wf)
     for i, nid in enumerate(targets):
@@ -121,7 +131,8 @@ class Comfy:
     def ping(self) -> dict:
         return json.loads(self._req("/system_stats"))
 
-    def upload_image(self, path: Path) -> str:
+    def upload_image(self, path: Path, subfolder: str = "") -> str:
+        """Sube a la carpeta input de ComfyUI (sirve también para .glb/.fbx)."""
         boundary = uuid.uuid4().hex
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         name = f"forja_{uuid.uuid4().hex[:8]}_{path.name}"
@@ -129,6 +140,7 @@ class Comfy:
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\n"
             f"Content-Type: {mime}\r\n\r\n".encode(), path.read_bytes(), b"\r\n",
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n".encode(),
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"subfolder\"\r\n\r\n{subfolder}\r\n".encode(),
             f"--{boundary}--\r\n".encode(),
         ])
         res = json.loads(self._req("/upload/image", body,

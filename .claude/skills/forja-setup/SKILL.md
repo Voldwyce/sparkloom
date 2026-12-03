@@ -10,16 +10,20 @@ Equipo del usuario: Windows, RTX 5080 16 GB, 32 GB RAM. Todo va en local.
 Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario (instaladores, compras, ComfyUI), díselo en una lista corta y espera.
 
 1. **Python y dependencias**: `.\scripts\setup.ps1` (crea `.venv`, instala, crea `forja.toml` y pasa los tests).
-2. **ComfyUI** (ComfyUI Desktop o portable), **actualizado**. Instala modelos desde las plantillas:
+2. **ComfyUI** (Desktop o portable), **actualizado**. Desde *Templates* y *Manager* instala:
    - "Pixal3D & TRELLIS.2: Image to Model" (poner *Switch to Trellis2* = true).
-   - Plantilla de texto a imagen de FLUX.2 klein.
-   - LoRA `Limbicnation/pixel-art-lora` en `ComfyUI/models/loras/`.
-3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*).
-4. **Blender** 4.2+ y la ruta en `forja.toml`. Addons: Quad Remesher (licencia Pro) y, si lo compra, Auto-Rig Pro.
-5. **blender-mcp** (opcional, para Quad Remesher en vivo): `uvx blender-mcp` como servidor MCP de Claude Code y el addon conectado en Blender (panel N > BlenderMCP > Connect).
-6. **Aseprite + Retro Diffusion** para pixel art (instalación manual del usuario; Retro Diffusion pide Python y GPU NVIDIA).
-7. **Godot**: ruta del proyecto en `forja.toml > [godot] project`.
-8. `python -m forja doctor` hasta que diga `"listo": true`.
+   - Z-Image Turbo (plantilla oficial) y su LoRA `tarn59/pixel_art_style_lora_z_image_turbo`.
+   - Opcionales: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`; SDXL + `nerijs/pixel-art-xl`.
+   - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*).
+3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
+4. **Blender** 4.2+ (ruta en `forja.toml`) + addon **Quad Remesher** (licencia Pro).
+5. **MCP** (ya declarados en `.mcp.json`; Claude Code pedirá aprobarlos):
+   - `blender`: `uvx blender-mcp` + addon de blender-mcp en Blender (panel N > BlenderMCP > Connect).
+   - `aseprite`: `uvx aseprite-live-mcp` (funciona sin abrir Aseprite; para el modo en vivo, su README explica el script puente).
+6. **Aseprite** (Steam) y su ruta en `forja.toml > [aseprite] exe`.
+7. **Biblioteca de animaciones**: carpeta con FBX de Mixamo (ver README) en `[animations] library`.
+8. **Godot**: `[godot] project`.
+9. `python -m forja doctor` hasta `"listo": true`.
 
 La lista de la compra con precios está en `COMPRAS.md`.
 
@@ -30,4 +34,6 @@ La lista de la compra con precios está en `COMPRAS.md`.
 - *No encuentra el GLB*: pon `[comfy] output_dir` con la carpeta `output` de ComfyUI.
 - *Falta VRAM en TRELLIS.2*: cierra otras apps de GPU; baja la resolución en la plantilla.
 - *QuadriFlow falló*: Forja usa decimate automáticamente; para personajes, Quad Remesher en vivo (skill forja-3d, paso 4).
+- *El rig sale raro*: la malla debe estar en A-pose o T-pose y de pie; repite el concepto con esa pose.
+- *Animaciones desplazadas o gigantes*: revisa `escala_cadera` en el JSON de `animate`; baja las animaciones de Mixamo con el mismo personaje y en 30 fps.
 - **Nunca** instales Hunyuan3D: su licencia no es válida en la UE.

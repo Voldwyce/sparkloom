@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import blender, comfy, pixel, presets, sheet
+from . import aseprite, blender, comfy, pixel, presets, sheet
 from .config import load
 
 
@@ -69,14 +69,23 @@ def cmd_doctor(cfg, a):
         rep["comfyui"] = f"NO: {e}"
         ok = False
     rep["workflows"] = {}
+    required = {"concept", "trellis2"}
+    pixel_ok = False
     for name in cfg.get("workflows", default={}):
         path = cfg.workflow(name)
+        if not path.is_file() and name not in required:
+            rep["workflows"][name] = "opcional, no exportado"
+            continue
         try:
             wf = comfy.load_workflow(path)
             rep["workflows"][name] = f"OK, marcadores: {sorted(comfy.markers(wf)) or 'ninguno'}"
+            pixel_ok |= name.startswith("pixel_")
         except comfy.ComfyError as e:
             rep["workflows"][name] = f"NO: {e}"
             ok = False
+    if not pixel_ok:
+        rep["workflows"]["(pixel)"] = "NO: exporta al menos un workflow pixel_* (recomendado pixel_zimage)"
+        ok = False
     try:
         rep["blender"] = blender.version(cfg.get("blender", "exe"))
         qr = blender.run(cfg.get("blender", "exe"), "check_addons.py", {})
@@ -84,6 +93,13 @@ def cmd_doctor(cfg, a):
     except blender.BlenderError as e:
         rep["blender"] = f"NO: {e}"
         ok = False
+    try:
+        rep["aseprite"] = f"OK ({aseprite.find_exe(cfg.get('aseprite', 'exe'))})"
+    except aseprite.AsepriteError as e:
+        rep["aseprite"] = f"opcional: {e}"
+    lib = cfg.get("animations", "library")
+    rep["animaciones"] = (f"OK, {len(list(Path(lib).glob('*.fbx')))} FBX" if lib and Path(lib).is_dir()
+                          else "opcional: sin biblioteca Mixamo configurada")
     gp = cfg.get("godot", "project")
     rep["godot"] = ("OK" if gp and (Path(gp) / "project.godot").is_file()
                     else "sin configurar (opcional)" if not gp else f"NO: no hay project.godot en {gp}")
@@ -209,6 +225,16 @@ def cmd_pixelize(cfg, a):
     say({"pixel_art": [str(o) for o in outs], "contact_sheet": str(contact)})
 
 
+def pixel_engines(cfg, requested: str | None) -> list[str]:
+    """Motores = workflows cuyo nombre empieza por pixel_ y existen en disco."""
+    wfs = cfg.get("workflows", default={})
+    names = [n.strip() for n in requested.split(",")] if requested else \
+        [n for n in wfs if n.startswith("pixel_") and cfg.workflow(n).is_file()]
+    if not names:
+        raise SystemExit("No hay workflows de pixel art exportados (mira workflows/README.md)")
+    return [n if n.startswith("pixel_") else f"pixel_{n}" for n in names]
+
+
 def cmd_pixel(cfg, a):
     name = a.name or slugify(a.desc)
     d = workdir(cfg, name)
@@ -217,19 +243,24 @@ def cmd_pixel(cfg, a):
     prompt = presets.pixel_prompt(a.desc, a.view, a.style)
     if a.extra:
         prompt += ", " + a.extra
-    wf = comfy.load_workflow(cfg.workflow(a.workflow))
     c = comfy_client(cfg)
-    files = []
-    start = next_index(raw, "gen", ".png")
-    for i in range(a.n):
-        for g in c.run(comfy.patch(wf, prompt=prompt, negative=presets.PIXEL_NEGATIVE),
-                       raw, (".png", ".webp", ".jpg")):
-            target = raw / f"gen_{start + len(files):02d}{g.suffix}"
-            g.replace(target)
-            files.append(target)
+    files, per_engine = [], {}
+    for eng in pixel_engines(cfg, a.engines):
+        wf = comfy.load_workflow(cfg.workflow(eng))
+        short = eng.removeprefix("pixel_")
+        start = next_index(raw, short, ".png")
+        made = []
+        for i in range(a.n):
+            for g in c.run(comfy.patch(wf, prompt=prompt, negative=presets.PIXEL_NEGATIVE),
+                           raw, (".png", ".webp", ".jpg")):
+                target = raw / f"{short}_{start + len(made):02d}{g.suffix}"
+                g.replace(target)
+                made.append(target)
+        per_engine[short] = len(made)
+        files += made
     outs = _pixelize_paths(files, d / "px", a)
     contact = pixel.contact_sheet(outs, d / "px" / "_contact.png", cols=4, cell=256)
-    res = {"name": name, "prompt": prompt, "raw": [str(f) for f in files],
+    res = {"name": name, "prompt": prompt, "engines": per_engine, "raw": [str(f) for f in files],
            "pixel_art": [str(o) for o in outs], "contact_sheet": str(contact)}
     log(d, "pixel", res)
     say(res)
@@ -270,6 +301,61 @@ def cmd_sprites3d(cfg, a):
     res = {"name": name, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
            "sheet": sh, "preview_x4": str(preview)}
     log(d, "sprites3d", res)
+    say(res)
+
+
+def cmd_rig(cfg, a):
+    mesh = Path(a.mesh)
+    name = a.name or slugify(mesh.stem)
+    d = workdir(cfg, name) / "rig"
+    d.mkdir(exist_ok=True)
+    c = comfy_client(cfg)
+    uploaded = c.upload_image(mesh, subfolder=cfg.get("comfy", "mesh_subfolder") or "3d")
+    wf = comfy.load_workflow(cfg.workflow(a.workflow))
+    got = c.run(comfy.patch(wf, mesh=uploaded), d, (".fbx", ".glb", ".gltf"))
+    res = {"name": name, "engine": a.workflow, "rigged": [str(g) for g in got]}
+    log(d.parent, "rig", res)
+    say(res)
+    return got
+
+
+def cmd_animate(cfg, a):
+    rigged = Path(a.rigged)
+    name = a.name or slugify(rigged.stem.replace("_rig", ""))
+    anims = Path(a.anims or cfg.get("animations", "library") or "")
+    if not anims.is_dir():
+        raise SystemExit("Indica --anims o [animations] library en forja.toml (carpeta con FBX de Mixamo)")
+    d = workdir(cfg, name)
+    out = d / f"{name}_animated.glb"
+    res = blender.run(cfg.get("blender", "exe"), "apply_animations.py",
+                      {"input": str(rigged.resolve()), "anims_dir": str(anims.resolve()),
+                       "output": str(out), "in_place": a.in_place, "fps": a.fps})
+    log(d, "animate", res)
+    say(res)
+
+
+def cmd_character(cfg, a):
+    """Personaje completo: malla limpia -> rig automático -> animaciones."""
+    name = a.name or slugify(Path(a.mesh).stem)
+    proc = process(cfg, Path(a.mesh), name, a.preset, {"height": a.height, "tris": a.tris})
+    rig = cmd_rig(cfg, argparse.Namespace(mesh=proc["output"], name=name, workflow=a.rig_workflow))
+    rigged = next((r for r in rig if r.suffix.lower() == ".fbx"), rig[0])
+    if a.anims or cfg.get("animations", "library"):
+        cmd_animate(cfg, argparse.Namespace(rigged=str(rigged), name=name, anims=a.anims,
+                                            in_place=a.in_place, fps=30))
+
+
+def cmd_aseprite(cfg, a):
+    exe = cfg.get("aseprite", "exe")
+    src = Path(a.source)
+    if src.suffix.lower() in (".aseprite", ".ase"):
+        out = Path(a.out) if a.out else src.parent / f"{src.stem}_frames"
+        res = aseprite.unpack(exe, src, out)
+        if a.sheet:
+            res["sheet"] = sheet.build(out, src.parent / f"{src.stem}_sheet.png", fps=a.fps)
+    else:
+        out = Path(a.out) if a.out else src.parent / f"{src.name}.aseprite"
+        res = aseprite.pack(exe, src, out)
     say(res)
 
 
@@ -373,7 +459,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=8)
     s.add_argument("--name")
     s.add_argument("--extra")
-    s.add_argument("--workflow", default="pixel")
+    s.add_argument("--engines", help="p. ej. zimage,flux,sdxl,rd (por defecto: todos los exportados)")
     px_opts(s)
     s.set_defaults(fn=cmd_pixel)
 
@@ -400,6 +486,38 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--lit", action="store_true", help="iluminación con volumen en vez de plana")
     s.set_defaults(fn=cmd_sprites3d)
 
+    s = sp.add_parser("rig", help="rig automático (Make-It-Animatable / UniRig en ComfyUI)")
+    s.add_argument("mesh")
+    s.add_argument("--name")
+    s.add_argument("--workflow", default="rig_mia")
+    s.set_defaults(fn=cmd_rig)
+
+    s = sp.add_parser("animate", help="aplica tu biblioteca de animaciones Mixamo al personaje")
+    s.add_argument("rigged")
+    s.add_argument("--anims", help="carpeta con FBX (por defecto [animations] library)")
+    s.add_argument("--name")
+    s.add_argument("--in-place", action="store_true", help="quita el avance de la cadera")
+    s.add_argument("--fps", type=int, default=30)
+    s.set_defaults(fn=cmd_animate)
+
+    s = sp.add_parser("character", help="malla -> limpia -> rig -> animaciones, de una vez")
+    s.add_argument("mesh")
+    s.add_argument("--preset", default="character", choices=list(presets.MESH_PRESETS))
+    s.add_argument("--height", type=float, default=1.75)
+    s.add_argument("--tris", type=int)
+    s.add_argument("--name")
+    s.add_argument("--rig-workflow", default="rig_mia")
+    s.add_argument("--anims")
+    s.add_argument("--in-place", action="store_true")
+    s.set_defaults(fn=cmd_character)
+
+    s = sp.add_parser("aseprite", help="frames <-> .aseprite (con etiquetas por animación)")
+    s.add_argument("source", help="carpeta de frames, o archivo .aseprite para volver a frames")
+    s.add_argument("--out")
+    s.add_argument("--sheet", action="store_true", help="al volver, genera spritesheet + .tres")
+    s.add_argument("--fps", type=float, default=10)
+    s.set_defaults(fn=cmd_aseprite)
+
     s = sp.add_parser("sheet", help="carpeta de frames -> spritesheet + .tres")
     s.add_argument("frames")
     s.add_argument("--out")
@@ -419,8 +537,9 @@ def main(argv=None):
     a = build_parser().parse_args(argv)
     cfg = load(a.config)
     try:
-        return a.fn(cfg, a) or 0
-    except (comfy.ComfyError, blender.BlenderError) as e:
+        rc = a.fn(cfg, a)
+        return rc if isinstance(rc, int) else 0
+    except (comfy.ComfyError, blender.BlenderError, aseprite.AsepriteError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 

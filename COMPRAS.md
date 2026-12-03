@@ -1,57 +1,45 @@
-# Qué comprar (todo local, sin créditos ni suscripciones)
+# Qué comprar (todo local, licencias perpetuas)
 
-Precios consultados en diciembre de 2026, en dólares. Pueden cambiar; revísalos antes de pagar.
+Precios de diciembre de 2026, en euros con IVA. Pueden cambiar.
 
 ## Imprescindible
 
 | Qué | Para qué | Precio |
 |---|---|---|
-| **Quad Remesher "For ALL softwares"**, licencia *Pro* perpetua (exoside.com) | Retopología automática de calidad en Blender y en otros programas del mismo PC | **139,90 $ + IVA** |
-| **Aseprite** (Steam o aseprite.org) | Editor de pixel art; limpieza final de sprites | **19,99 $** |
-| **Retro Diffusion**, extensión para Aseprite (itch.io o Gumroad) | Mejor modelo local de pixel art, dentro de Aseprite | **65 $** (versión Lite: 20 $) |
+| **Quad Remesher "For ALL softwares"**, licencia Pro perpetua (exoside.com) | Retopología de calidad (Claude la maneja vía blender-mcp) | **~155 €** (~146 € si pagas en dólares con Revolut) |
+| **Aseprite** (Steam) | Claude lo maneja por CLI y MCP: empaqueta animaciones, retoca y exporta | **16,79 €** |
 
-Subtotal: **224,89 $** (+ IVA de Quad Remesher).
+**Total: ~172 €**
 
-> Elegida la versión "For ALL softwares" para poder usarlo también fuera de Blender (en el mismo equipo; no incluye programas CAD). Las licencias *Indie* son más baratas pero **no permiten uso comercial**.
-
-## Recomendado (cuando riggees personajes)
-
-| Qué | Para qué | Precio |
-|---|---|---|
-| **Auto-Rig Pro** Full (Superhive) | Rigging y retargeting de animaciones dentro de Blender | **50 $** (Lite: 25 $) |
-
-Empieza con **AccuRIG** (gratis, local). Compra Auto-Rig Pro solo si se te queda corto.
+Las licencias *Indie* de Quad Remesher son más baratas pero **no permiten uso comercial**.
 
 ## Opcional
 
-| Qué | Para qué | Precio |
+| Qué | Cuándo | Precio |
 |---|---|---|
-| **Image to 3D 3** (addon de Blender, Superhive) | Generar 3D desde una imagen dentro de Blender, con interfaz | **18 $** |
+| **Retro Diffusion** (extensión de Aseprite, itch.io) | Si al comparar motores en Forja ves que te hace falta. Incluye los archivos del modelo (*Help > Retro Diffusion Tools > Download Models*), que Forja usa desde ComfyUI como un motor más | 65 $ (~68 €). En rebajas de itch.io ha bajado a 39–49 $ |
 
-Forja no lo necesita (usa ComfyUI), pero es cómodo para probar rápido sin terminal.
+Ojo: su modelo local es de la generación SD 1.5 y es más antiguo que Z-Image o FLUX.2. Su mejor modelo solo funciona en su web. Prueba antes los motores gratis.
 
-## Gratis (lo instalas tú)
+## Ya no hace falta
 
-- **ComfyUI** (actualizado, con las plantillas de TRELLIS.2)
-- **TRELLIS.2** (Microsoft, licencia MIT: uso comercial permitido)
-- **FLUX.2 klein 4B** + LoRA de pixel art `Limbicnation/pixel-art-lora` (revisa la licencia de cada modelo antes de vender)
-- **Blender** 4.2 o superior
-- **AccuRIG** (Reallusion)
-- **blender-mcp** (para que Claude Code maneje Blender abierto)
-- **Godot 4**
+- **Auto-Rig Pro**: lo sustituye Make-It-Animatable (gratis, Apache 2.0, esqueleto compatible con Mixamo, sin marcadores).
+- **Image to 3D 3**: Forja ya hace lo mismo con ComfyUI.
+
+## Gratis
+
+- ComfyUI, TRELLIS.2 (MIT), Z-Image Turbo y FLUX.2 klein 4B (Apache 2.0)
+- LoRAs de pixel art: `tarn59/pixel_art_style_lora_z_image_turbo`, `Limbicnation/pixel-art-lora`, `nerijs/pixel-art-xl` (revisa la licencia de cada una antes de vender)
+- ComfyUI-BrainDead (Make-It-Animatable)
+- Blender, blender-mcp, aseprite-live-mcp, Godot 4
+- Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
+
+## No usar
+
+- **Hunyuan3D** y otros modelos "Tencent Hunyuan": su licencia excluye la Unión Europea.
+- **FLUX.2 klein 9B / FLUX.2 dev**: no permiten uso comercial.
+- Copias del modelo de Retro Diffusion subidas por terceros (no son legales).
 
 ## Hardware
 
-Nada. Tu RTX 5080 (16 GB) va bien para todo. Si algún día TRELLIS.2 a resolución máxima te pide más VRAM, usa los modos de baja VRAM antes de pensar en otra gráfica.
-
-## Lo que NO debes usar
-
-- **Hunyuan3D** (2.0 / 2.1 / Omni) y otros modelos "Tencent Hunyuan": su licencia **excluye expresamente la Unión Europea**. Vives en España, así que no tienes licencia para usarlos. Forja no los configura.
-
-## Totales
-
-| Paquete | Total |
-|---|---|
-| Imprescindible | **224,89 $** + IVA de Quad Remesher |
-| + Auto-Rig Pro Full | **274,89 $** + IVA |
-| + Image to 3D 3 | **292,89 $** + IVA |
+Nada: tu RTX 5080 (16 GB) va bien para todo.
