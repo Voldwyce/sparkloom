@@ -30,3 +30,6 @@ jobs:
         env:
           FORJA_GODOT: godot
         run: xvfb-run -a -s "-screen 0 1280x720x24" python -m pytest -q
+      - name: Reglas del servidor multijugador (Colyseus)
+        working-directory: engine_files/multiplayer/server
+        run: npm install --no-audit --no-fund && npm test

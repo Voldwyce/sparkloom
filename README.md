@@ -163,6 +163,16 @@ Playtest y grabación: Godot (dentro del motor) y web (navegador real con Playwr
 
 La interfaz (`forja ui`) sirve igual para un HUD de juego 3D: es una capa 2D encima de la escena (CanvasLayer en Godot, HTML/CSS o un overlay en web).
 
+## Hacer el juego entero (no solo los assets)
+
+| Qué | Comando | Detalle |
+|---|---|---|
+| Cómo trabajar | skill `forja-juego` | Modos de tarea, porción jugable primero, definición de terminado (adaptada de las skills de OhMyGame, Apache 2.0) |
+| Lista de assets | `forja assets init/add/check` | `forja-assets.toml`: cada asset del diseño, instalado y **usado** por el código; `forja status` lo resume |
+| Ajuste en vivo | `forja tune init/add/list` | `tuning.json` con sliders mientras juegas (F2); web y Godot; compatible con el panel Tune de OhMyGame; `{"tune": {...}}` en los escenarios de prueba |
+| Multijugador | `forja multi init/server/test` | Web: servidor Colyseus (MIT) con reglas, reconexión y pruebas en Node; Godot: red ENet integrada (autoload `Red`). `test` abre un navegador o una copia del juego por jugador y comprueba que todos ven lo mismo |
+| Puente local | `forja servir` | API en 127.0.0.1:8765 para que otras apps generen con tus modelos; plugin de OhMyGame en `integrations/ohmygame/forja-local` |
+
 ## Como plugin en cualquier proyecto (y con Claude-Code-Game-Studios)
 
 Forja es también un plugin de Claude Code. En tu proyecto de juego:

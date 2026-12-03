@@ -43,12 +43,14 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 - 3D de alto nivel: three.js WebGPU (MIT), Spark (MIT, Gaussian splats en three.js), TripoSplat (MIT), Qwen 360 Diffusion (MIT), gltf-transform y KTX-Software (KTX2), Steam Audio (Apache 2.0, sonido espacial con oclusión; para Godot, godot-steam-audio, MIT)
 - Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), MOSS-SoundEffect v2.0 (Apache 2.0, efectos y ambientes), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)
 - ffmpeg (sonido, grabaciones y tráilers)
+- Multijugador: Colyseus (MIT, servidor y SDK para web, Godot, Unity...) y la red integrada de Godot (ENet)
+- OhMyGame (Apache 2.0): integración opcional con `forja servir` y su plugin en `integrations/ohmygame/forja-local`
 
 ## No usar
 
 - **Hunyuan3D** y otros modelos "Tencent Hunyuan": su licencia excluye la Unión Europea.
 - **FLUX.2 klein 9B / FLUX.2 dev**: no permiten uso comercial.
-- **MusicGen, AudioGen y XTTS v2**: sus pesos no permiten uso comercial.
+- **MusicGen, AudioGen, XTTS v2, MMAudio y Woosh (pesos públicos)**: sus pesos no permiten uso comercial.
 
 ## Hardware
 

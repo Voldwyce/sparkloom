@@ -5,8 +5,10 @@ procedural, accesibilidad, variantes de color, estado y radar. Se registran en b
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
 import time
 import tomllib
 from pathlib import Path
@@ -693,6 +695,11 @@ def cmd_status(cfg, a):
     data = extras.status(cfg.out_dir, root, sub, specs, review.load(cfg.out_dir))
     page = extras.status_html(data, cfg.out_dir / "_estado.html", cfg.profile or "Forja")
     data.pop("assets")
+    if root:
+        from . import assetlist
+        if (root / assetlist.FILE).is_file():
+            chk = assetlist.check(root, root / sub)
+            data["lista_de_assets"] = {"resumen": chk["resumen"], "terminado": chk["terminado"]}
     C().say({**data, "pagina": str(page)})
 
 
@@ -811,6 +818,180 @@ def cmd_splat(cfg, a):
         }.get(eid, "usa un visor/plug-in de Gaussian splats para tu motor")
     cli.log(d, "splat", out)
     cli.say(out)
+
+
+# ------------------------------------------------------------------ ajuste en vivo
+def cmd_tune(cfg, a):
+    """tuning.json: los valores que definen cómo se juega, con sliders en vivo (F2)."""
+    from . import playtest, tuning
+    cli = C()
+    root, sub, eid = project_info(cfg)
+    if not root:
+        raise SystemExit("Necesito un proyecto: forja link <carpeta> o ejecútalo dentro de él")
+    path = tuning.tuning_path(root, eid)
+    data = tuning.load(path)
+    out = {"archivo": str(path)}
+    if a.action == "init":
+        if not path.is_file():
+            tuning.save(path, data)
+        if eid == "godot":
+            gd = godot_helper(cfg, "tune/forja_tune.gd")
+            res = res_of(cfg, "_forja", "forja_tune.gd")
+            out["autoload"] = "Tune añadido" if playtest.add_autoload(root / "project.godot", "Tune", res) \
+                else "Tune ya estaba"
+            out["script"] = gd
+            out["uso"] = 'Tune.value("player.jump", 420.0) cada vez que se use; Tune.changed para lo que se copia una vez'
+        elif eid == "web":
+            from . import engines
+            engines.ensure_helpers(root, engines.get("web"), sub)
+            vc = root / "vite.config.js"
+            txt = vc.read_text(encoding="utf-8") if vc.is_file() else ""
+            if "vite-plugin-forja" in txt:
+                out["vite"] = "ya tenía el plugin de Forja"
+            elif not txt or txt.strip().startswith("export default { build:"):
+                from .newgame import VITE_CONFIG
+                vc.write_text(VITE_CONFIG, encoding="utf-8")
+                out["vite"] = "vite.config.js con el plugin de Forja"
+            else:
+                out["vite"] = ("añade a vite.config.js: import forja from './src/forja/vite-plugin-forja.js' y "
+                               "plugins: [forja()] (para que 'Guardar' escriba tuning.json)")
+            out["uso"] = ("import { loadTuning, tune, onTune } from './forja/tune.js'; await loadTuning(); "
+                          "tune('player.jump') cada vez que se use. Panel: F2 o ?tune")
+        else:
+            out["uso"] = "lee tuning.json al arrancar (formato schemaVersion 1); Forja solo trae panel para web y Godot"
+    elif a.action == "add":
+        if not a.id or a.value is None:
+            raise SystemExit("forja tune add <id> <valor> [--min --max --step --label]")
+        data = tuning.add(data, a.id, tuning.parse_value(a.value), a.label, a.min, a.max, a.step)
+        tuning.save(path, data)
+        out["valor"] = next(v for v in data["values"] if v["id"] == a.id)
+    elif a.action == "rm":
+        data["values"] = [v for v in data["values"] if v["id"] != a.id]
+        tuning.save(path, data)
+        out["quitado"] = a.id
+    else:
+        out["valores"] = data["values"]
+        errs = tuning.validate(data)
+        if errs:
+            out["errores"] = errs
+    cli.say(out)
+
+
+# ------------------------------------------------------------------ lista de assets
+def cmd_assets(cfg, a):
+    """Lista de assets del diseño frente a lo instalado y lo que usa el juego (definición de terminado)."""
+    from . import assetlist
+    root, sub, eid = project_info(cfg)
+    if not root:
+        raise SystemExit("Necesito un proyecto: forja link <carpeta> o ejecútalo dentro de él")
+    if a.action == "add":
+        if not (a.id and a.tipo):
+            raise SystemExit("forja assets add <id> <tipo> [--rol --spec --fuente]")
+        lst = assetlist.add(root, a.id, a.tipo, a.rol or "", a.spec or "", a.fuente or "")
+        C().say({"lista": str(root / assetlist.FILE), "assets": len(lst)})
+        return
+    if a.action == "init":
+        f = root / assetlist.FILE
+        if not f.is_file():
+            assetlist.save(root, [])
+        C().say({"lista": str(f), "siguiente": "forja assets add <id> <tipo> --rol ... por cada asset del diseño"})
+        return
+    res = assetlist.check(root, root / sub)
+    C().say(res)
+
+
+# ------------------------------------------------------------------ multijugador
+MULTI_FILES = Path(__file__).resolve().parent.parent / "engine_files" / "multiplayer"
+
+
+def cmd_multi(cfg, a):
+    """Multijugador: servidor Colyseus + cliente en web; red ENet integrada en Godot; pruebas con varios jugadores."""
+    from . import engines, playtest, webplay
+    cli = C()
+    root, sub, eid = project_info(cfg)
+    if not root:
+        raise SystemExit("Necesito un proyecto: forja link <carpeta> o ejecútalo dentro de él")
+    out = {}
+    if a.action == "init":
+        if eid == "web":
+            srv = root / "server"
+            if not srv.exists():
+                shutil.copytree(MULTI_FILES / "server", srv)
+                out["servidor"] = str(srv)
+            else:
+                out["servidor"] = "ya existía server/: no lo toco"
+            ej = root / "src" / "multijugador.js"
+            if (root / "src").is_dir() and not ej.exists():
+                shutil.copy2(MULTI_FILES / "cliente" / "multijugador.js", ej)
+                out["ejemplo"] = str(ej)
+            pkg = root / "package.json"
+            if pkg.is_file():
+                data = json.loads(pkg.read_text(encoding="utf-8"))
+                data.setdefault("dependencies", {}).setdefault("@colyseus/sdk", "^0.18.10")
+                data.setdefault("scripts", {}).setdefault("servidor", "npm --prefix server start")
+                pkg.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            engines.ensure_helpers(root, engines.get("web"), sub)
+            out["siguiente"] = ("npm install && npm --prefix server install; reglas en server/sala.mjs; en el juego "
+                                "conectar() de src/forja/net.js (ejemplo en src/multijugador.js); npm run servidor + npm run dev")
+        elif eid == "godot":
+            gd = godot_helper(cfg, "net/forja_net.gd")
+            res = res_of(cfg, "_forja", "forja_net.gd")
+            out["autoload"] = "Red añadido" if playtest.add_autoload(root / "project.godot", "Red", res) else "Red ya estaba"
+            out["script"] = gd
+            out["siguiente"] = ("Red.hospedar() / Red.unirse(ip); sincroniza con MultiplayerSpawner/Synchronizer y @rpc; "
+                                "el anfitrión decide. Para Internet sin abrir puertos: servidor Colyseus (forja multi init en "
+                                "un proyecto web) con el SDK de Godot de Colyseus")
+        else:
+            out["siguiente"] = ("copia engine_files/multiplayer/server (Colyseus) y usa su SDK para tu motor "
+                                "(Unity, Godot, Defold, GameMaker, C): https://docs.colyseus.io")
+    elif a.action == "server":
+        srv = root / "server"
+        if not (srv / "index.mjs").is_file():
+            raise SystemExit("No hay server/: forja multi init")
+        cli.say({"servidor": "ws://localhost:2567", "parar": "Ctrl+C"})
+        subprocess.run(["node", "index.mjs"], cwd=srv)
+        return
+    else:
+        scen = {"steps": [{"wait": 2}, {"sincronizado": 2}, {"screenshot": "inicio"}]}
+        if a.scenario:
+            sp_ = Path(a.scenario)
+            scen = tomllib.loads(sp_.read_text(encoding="utf-8")) if sp_.suffix == ".toml" else json.loads(sp_.read_text(encoding="utf-8"))
+        d = cli.workdir(cfg, "_multi")
+        if eid == "web":
+            srv = root / "server"
+            if (srv / "node_modules").is_dir():
+                p = subprocess.run(["npm", "test"], cwd=srv, capture_output=True, text=True, errors="replace",
+                                   shell=os.name == "nt")
+                tail = (p.stdout + p.stderr)[-1500:]
+                out["reglas"] = {"ok": p.returncode == 0, "salida": tail}
+            elif srv.is_dir():
+                out["reglas"] = "sin probar: npm --prefix server install"
+            out["partida"] = webplay.run_multi(root, scen, d, a.players, cfg.get("web", "url") or None,
+                                               cfg.get("web", "start") or None, timeout=a.timeout,
+                                               headless=not a.ver)
+        elif eid == "godot":
+            out["partida"] = playtest.run_multi(cfg.get("godot", "exe"), root, scen, d, a.players, a.port,
+                                                timeout=a.timeout)
+        else:
+            raise SystemExit("forja multi test funciona con proyectos web y Godot")
+        out["ok"] = out["partida"]["ok"] and (not isinstance(out.get("reglas"), dict) or out["reglas"]["ok"])
+    cli.say(out)
+
+
+# ------------------------------------------------------------------ puente local (OhMyGame y otras apps)
+def cmd_servir(cfg, a):
+    """Puente en 127.0.0.1 para que OhMyGame (u otra app) genere con los modelos locales de Forja."""
+    from . import bridge
+    if cfg.profile:  # las generaciones usan el mismo perfil (modelos, estilo, paleta) que esta sesión
+        os.environ["FORJA_PROFILE"] = cfg.profile
+    srv = bridge.serve(a.port, config=str(cfg.path) if cfg.path else None)
+    C().say({"puente": f"http://127.0.0.1:{a.port}", "modelos": f"http://127.0.0.1:{a.port}/v1/models",
+             "plugin_ohmygame": str(Path(__file__).resolve().parent.parent / "integrations" / "ohmygame" / "forja-local"),
+             "parar": "Ctrl+C"})
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        srv.shutdown()
 
 
 def add_parsers(sp):
@@ -1029,6 +1210,38 @@ def add_parsers(sp):
     s.add_argument("--days", type=int, default=30)
     s.add_argument("--limit", type=int, default=30)
     s.set_defaults(fn=cmd_radar)
+
+    s = sp.add_parser("tune", help="ajuste en vivo: tuning.json con sliders mientras el juego corre (F2)")
+    s.add_argument("action", choices=["init", "add", "rm", "list"])
+    s.add_argument("id", nargs="?")
+    s.add_argument("value", nargs="?", help="número o true/false")
+    s.add_argument("--label")
+    s.add_argument("--min", type=float)
+    s.add_argument("--max", type=float)
+    s.add_argument("--step", type=float)
+    s.set_defaults(fn=cmd_tune)
+
+    s = sp.add_parser("assets", help="lista de assets del juego frente a lo instalado y lo que usa el código")
+    s.add_argument("action", choices=["init", "add", "check"], nargs="?", default="check")
+    s.add_argument("id", nargs="?")
+    s.add_argument("tipo", nargs="?")
+    s.add_argument("--rol")
+    s.add_argument("--spec")
+    s.add_argument("--fuente")
+    s.set_defaults(fn=cmd_assets)
+
+    s = sp.add_parser("multi", help="multijugador: servidor y cliente (web: Colyseus; Godot: ENet) y pruebas con varios jugadores")
+    s.add_argument("action", choices=["init", "server", "test"])
+    s.add_argument("--jugadores", dest="players", type=int, default=2)
+    s.add_argument("--escenario", dest="scenario", help="pasos (TOML/JSON); \"jugador\": n para uno solo, {\"sincronizado\": 2} compara")
+    s.add_argument("--port", type=int, default=7777, help="Godot: puerto del anfitrión")
+    s.add_argument("--timeout", type=float, default=300)
+    s.add_argument("--ver", action="store_true", help="web: muestra los navegadores")
+    s.set_defaults(fn=cmd_multi)
+
+    s = sp.add_parser("servir", help="puente local (127.0.0.1) para generar desde OhMyGame u otras apps con tus modelos")
+    s.add_argument("--port", type=int, default=8765)
+    s.set_defaults(fn=cmd_servir)
 
     s = sp.add_parser("hdri", help="entorno 360° HDR (cielo, luz y reflejos) con IA o desde tu panorama")
     s.add_argument("desc", nargs="?")

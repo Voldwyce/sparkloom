@@ -180,6 +180,11 @@ def do_step(page, step: dict, base: str, keys: dict, out: Path, shots: list, fps
             shots.append(str(path))
             fps.append({"t": round(time.time(), 2), "fps": round(page.evaluate(FPS_JS), 1)})
             return {"ok": True, "msg": str(path), "path": str(path)}
+        if "tune" in step:  # cambia valores de tuning.json en vivo (ajuste en vivo de Forja u OhMyGame)
+            vals = step["tune"]
+            ok = page.evaluate("""(v) => { const t = window.__FORJA_TUNING__ || window.__OHMYGAME_TUNING__;
+                if (!t) return false; for (const [k, x] of Object.entries(v)) t.set(k, x); return true; }""", vals)
+            return {"ok": bool(ok), "msg": "" if ok else "el juego no carga tune.js (loadTuning)"}
         if "perf" in step:  # rendimiento por nivel de calidad (plantilla three-aaa: window.__game.setQuality)
             target = float((step["perf"] or {}).get("target", 55)) if isinstance(step["perf"], dict) else 55.0
             info = page.evaluate(PERF_JS, target)
@@ -262,3 +267,111 @@ def run(project: Path, scenario: dict, out: Path, url: str | None = None, start:
     return {"ok": not errors and not failures, "url": base, "fallos": failures, "errores_motor": uniq(errors),
             "avisos_motor": uniq(warnings), "capturas": shots, "fps": fps, "video_bruto": str(video) if video else None,
             "log": str(out / "report.json")}
+
+
+# ------------------------------------------------------------------ multijugador
+SYNC_JS = "() => window.__FORJA_RED__ ? window.__FORJA_RED__.snapshot() : null"
+
+
+def compare_snapshots(snaps: list, tol: float = 2.0) -> list[str]:
+    """Todos los jugadores ven lo mismo: mismos jugadores, misma fase y posiciones casi iguales."""
+    problems = []
+    if any(s is None for s in snaps):
+        return ["algún jugador no está conectado (sin window.__FORJA_RED__: usa conectar() de forja/net.js)"]
+    ref = snaps[0]
+    for i, s in enumerate(snaps[1:], start=2):
+        if s.get("fase") != ref.get("fase"):
+            problems.append(f"jugador {i} ve la fase '{s.get('fase')}' y el 1 '{ref.get('fase')}'")
+        a, b = ref.get("jugadores", {}), s.get("jugadores", {})
+        if set(a) != set(b):
+            problems.append(f"jugador {i} ve {len(b)} jugadores y el 1 ve {len(a)}")
+            continue
+        for k in a:
+            for c in ("x", "y"):
+                if c in a[k] and abs(float(a[k][c]) - float(b[k].get(c, 0))) > tol:
+                    problems.append(f"{k}.{c}: {a[k][c]} (jugador 1) frente a {b[k].get(c)} (jugador {i})")
+    return problems
+
+
+def start_game_server(project: Path):
+    """Arranca server/ (Colyseus) en un puerto libre; devuelve (proceso, puerto) o (None, None) si no hay."""
+    srv = Path(project) / "server"
+    if not (srv / "index.mjs").is_file():
+        return None, None
+    import os
+    import subprocess
+    port = _free_port()
+    proc = subprocess.Popen(["node", "index.mjs"], cwd=srv, env={**os.environ, "PORT": str(port)},
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, **_new_group())
+    deadline = time.time() + 30
+    while time.time() < deadline and not _port_open(f"http://127.0.0.1:{port}"):
+        if proc.poll() is not None:
+            raise SystemExit("El servidor multijugador no arranca: " + (proc.stderr.read() or b"").decode()[-600:])
+        time.sleep(0.3)
+    return proc, port
+
+
+def run_multi(project: Path, scenario: dict, out: Path, players: int = 2, url: str | None = None,
+              start: str | None = None, resolution: str = "960x540", timeout: float = 300,
+              headless: bool = True) -> dict:
+    """Varios jugadores a la vez, cada uno en su propio contexto de navegador (identidad separada).
+    Un paso con "jugador": n va a ese jugador; sin él, a todos. {"sincronizado": 2} comprueba que todos ven lo mismo."""
+    import os
+    from playwright.sync_api import sync_playwright
+    out.mkdir(parents=True, exist_ok=True)
+    w, h = (int(x) for x in resolution.lower().split("x"))
+    sproc, sport = start_game_server(project)
+    old_env = os.environ.get("VITE_SERVIDOR")
+    if sport:
+        os.environ["VITE_SERVIDOR"] = f"ws://localhost:{sport}"
+    base, proc = start_server(project, start, url)
+    keys = dict(scenario.get("keys") or {})
+    errors, failures, steps_log, shots, fps = [], [], [], [], []
+    t0 = time.time()
+    try:
+        with sync_playwright() as p:
+            browser = _browser(p, headless)
+            pages = []
+            for i in range(players):
+                ctx = browser.new_context(viewport={"width": w, "height": h})
+                pg = ctx.new_page()
+                pg.on("pageerror", lambda e, i=i: errors.append(f"[jugador {i + 1}] {e}"[:400]))
+                pg.on("console", lambda m, i=i: errors.append(f"[jugador {i + 1}] {m.text}"[:400])
+                      if m.type == "error" else None)
+                pg.goto(base, wait_until="load", timeout=60000)
+                pages.append(pg)
+            for step in scenario.get("steps", []):
+                if time.time() - t0 > timeout:
+                    failures.append({"step": step, "msg": "tiempo agotado"})
+                    break
+                if "sincronizado" in step:
+                    time.sleep(0.25)  # deja llegar el último parche del servidor
+                    probs = compare_snapshots([pg.evaluate(SYNC_JS) for pg in pages], float(step["sincronizado"]))
+                    steps_log.append({"step": step, "ok": not probs, "msg": "; ".join(probs)})
+                    if probs:
+                        failures.append({"step": step, "msg": "; ".join(probs[:5])})
+                    continue
+                targets = [step["jugador"] - 1] if "jugador" in step else range(players)
+                inner = {k: v for k, v in step.items() if k != "jugador"}
+                for i in targets:
+                    pdir = out / f"jugador{i + 1}"
+                    pdir.mkdir(exist_ok=True)
+                    r = do_step(pages[i], inner, base, keys, pdir, shots, fps)
+                    steps_log.append({"jugador": i + 1, "step": inner, "ok": r["ok"], "msg": r.get("msg", "")})
+                    if not r["ok"]:
+                        failures.append({"jugador": i + 1, "step": inner, "msg": r.get("msg", "")})
+            browser.close()
+    finally:
+        stop(proc)
+        if sproc:
+            stop(sproc)
+        if old_env is None:
+            os.environ.pop("VITE_SERVIDOR", None)
+        else:
+            os.environ["VITE_SERVIDOR"] = old_env
+    report = {"jugadores": players, "failures": failures, "steps": steps_log, "screenshots": shots,
+              "seconds": round(time.time() - t0, 1)}
+    (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {"ok": not errors and not failures, "jugadores": players, "fallos": failures,
+            "errores_motor": list(dict.fromkeys(errors))[:50], "capturas": shots,
+            "servidor": f"ws://localhost:{sport}" if sport else None, "log": str(out / "report.json")}

@@ -1,0 +1,17 @@
+{
+  "name": "servidor-juego",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@colyseus/schema": "^5.0.52",
+    "colyseus": "^0.18.12"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@colyseus/testing": "^0.18.6"
+  }
+}

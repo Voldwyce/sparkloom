@@ -201,6 +201,12 @@ export async function createGraphics({ look = 'cinematico', quality = 2, targetF
 }
 """
 
+VITE_CONFIG = """import forja from './src/forja/vite-plugin-forja.js';
+
+// el plugin de Forja solo actúa en desarrollo (guarda tuning.json desde el panel de ajuste en vivo, F2)
+export default { plugins: [forja()], build: { target: 'es2022' }, server: { port: 5173 } };
+"""
+
 WEB_MAIN = {
     "three-aaa": """import { createGraphics } from './graficos.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -370,13 +376,18 @@ def scaffold_web(dest: Path, title: str, framework: str) -> list[str]:
                        'canvas{display:block' + (';image-rendering:pixelated' if fw in ('phaser', 'pixi', 'vanilla') else '') + '}</style>\n</head>\n<body>\n'
                        '<script type="module" src="/src/main.js"></script>\n</body>\n</html>\n'),
         "src/main.js": WEB_MAIN[fw],
-        "vite.config.js": "export default { build: { target: 'es2022' }, server: { port: 5173 } };\n",
+        "vite.config.js": VITE_CONFIG,
         ".gitignore": "node_modules/\ndist/\n",
         "public/assets/forja/.gitkeep": "",
     }
     (dest / "src").mkdir(parents=True, exist_ok=True)
     if fw == "three-aaa":
         files["src/graficos.js"] = GRAFICOS_JS
+    # ajuste en vivo (F2): los valores de juego viven en public/tuning.json (forja tune add <id> <valor>)
+    files["src/main.js"] = ("import { loadTuning, tune } from './forja/tune.js';\n\n"
+                            "await loadTuning();  // tune('player.jump', 420) cada vez que se use; panel con F2\n"
+                            "void tune;\n\n" + files["src/main.js"])
+    files["public/tuning.json"] = '{\n  "schemaVersion": 1,\n  "values": []\n}\n'
     for rel, txt in files.items():
         p = dest / rel
         p.parent.mkdir(parents=True, exist_ok=True)

@@ -7,6 +7,11 @@ description: Punto de entrada de Forja, el taller local para crear juegos. Úsal
 
 Generar cuesta minutos de GPU; una pregunta bien hecha cuesta segundos. Pero el usuario quiere hacer lo mínimo: pregunta **solo lo que cambie el resultado** y que no puedas deducir.
 
+## 0. ¿Es un juego entero o un cambio grande?
+
+Si piden crear un juego, una función que toca varias partes o pulirlo, carga primero `forja-juego` (modos de tarea,
+porción jugable, lista de assets, ajuste en vivo y definición de terminado) y usa esta skill para cada asset.
+
 ## 1. Qué juego (perfil)
 
 - Dentro de un proyecto enlazado (`forja link`) el perfil se elige solo: no preguntes.
@@ -42,6 +47,10 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Interfaz: menús, botones, barras, fuente (2D o HUD de un juego 3D) | `forja-pixel` (`ui`, `font`; `--ai` para un kit con IA) |
 | Gráficos "AAA" en 3D: cielo HDR, luz horneada, post-procesado, splats, rendimiento | `forja-3d` §10 (`new --engine three-aaa`, `hdri`, `lightmap`, `splat`, `explore --perf`) |
 | Sonido posicional en 3D | `forja-sonido` (`sfx --3d`) |
+| Ajustar cómo se juega (salto, velocidad, daño...) en vivo | `forja-juego` §2.5 (`forja tune`) |
+| ¿Qué falta para terminar? / lista de assets | `forja-juego` §3 (`forja assets check`, `forja status`) |
+| Multijugador, co-op, PvP, salas | `forja-multijugador` (`forja multi`) |
+| Generar desde OhMyGame u otra app con los modelos locales | `forja servir` + `integrations/ohmygame/forja-local` |
 | Animar algo que no es humanoide (slime, moneda, fantasma, torreta) | `forja anim` (2D desde un sprite, 3D en un GLB) |
 | Variantes de color (enemigo élite, equipos) | `forja recolor` |
 | Niveles o mapas | `forja-niveles` |

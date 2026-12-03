@@ -41,6 +41,20 @@ def register_autoload(project_file: Path) -> bool:
     return True
 
 
+def add_autoload(project_file: Path, name: str, res_path: str) -> bool:
+    """Registra cualquier autoload (`name="*res://..."`) en project.godot si no está."""
+    text = project_file.read_text(encoding="utf-8") if project_file.is_file() else ""
+    if re.search(rf"^{re.escape(name)}=", text, re.M):
+        return False
+    line = f'{name}="*{res_path}"'
+    if re.search(r"^\[autoload\]\s*$", text, re.M):
+        text = re.sub(r"^(\[autoload\]\s*\n)", lambda m: m.group(1) + "\n" + line + "\n", text, count=1, flags=re.M)
+    else:
+        text = text.rstrip("\n") + "\n\n[autoload]\n\n" + line + "\n"
+    project_file.write_text(text, encoding="utf-8")
+    return True
+
+
 def load_scenario(path: Path | None, scene: str | None = None, seconds: float = 6) -> dict:
     """TOML o JSON. Sin escenario: humo básico (arrancar, esperar y capturar cada segundo)."""
     if path:
@@ -106,3 +120,51 @@ def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None =
             "errores_motor": parsed["errores"], "avisos_motor": parsed["avisos"],
             "capturas": rep.get("screenshots", []), "fps": rep.get("fps", []),
             "log": str(out / "godot.log"), "comando": cmd}
+
+
+def player_scenario(scenario: dict, index: int) -> dict:
+    """Pasos de un jugador (1, 2...): los que no llevan "jugador" son para todos."""
+    steps = [{k: v for k, v in s.items() if k != "jugador"} for s in scenario.get("steps", [])
+             if s.get("jugador", index) == index]
+    return {**scenario, "steps": steps}
+
+
+def run_multi(exe: str, project: Path, scenario: dict, out: Path, players: int = 2, port: int = 7777,
+              timeout: float = 300, resolution: str = "960x540") -> dict:
+    """Varias copias del juego a la vez: la 1 hospeda (--forja-net=host) y el resto se une (autoload Red)."""
+    import concurrent.futures as cf
+    import time as _t
+    install(project)
+    results = {}
+
+    def one(i: int) -> dict:
+        net = f"host:{port}" if i == 1 else f"join:127.0.0.1:{port}"
+        pdir = out / f"jugador{i}"
+        pdir.mkdir(parents=True, exist_ok=True)
+        sc = {**player_scenario(scenario, i), "out_dir": str(pdir.resolve())}
+        sf = pdir / "escenario.json"
+        sf.write_text(json.dumps(sc, indent=2, ensure_ascii=False), encoding="utf-8")
+        cmd = command(exe, project, sf.resolve(), None, 30, resolution) + [f"--forja-net={net}"]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+            log, code = p.stdout + "\n" + p.stderr, p.returncode
+        except subprocess.TimeoutExpired:
+            log, code = "", -1
+        (pdir / "godot.log").write_text(log, encoding="utf-8")
+        rep_f = pdir / "report.json"
+        rep = json.loads(rep_f.read_text(encoding="utf-8")) if rep_f.is_file() else {}
+        parsed = parse_log(log)
+        return {"jugador": i, "ok": code == 0 and not parsed["errores"] and not rep.get("failures"),
+                "fallos": rep.get("failures", []), "errores_motor": parsed["errores"],
+                "capturas": rep.get("screenshots", []), "log": str(pdir / "godot.log")}
+
+    with cf.ThreadPoolExecutor(players) as ex:
+        futs = []
+        for i in range(1, players + 1):
+            futs.append(ex.submit(one, i))
+            _t.sleep(1.5 if i == 1 else 0.3)  # el anfitrión primero
+        for f in futs:
+            r = f.result()
+            results[r["jugador"]] = r
+    return {"ok": all(r["ok"] for r in results.values()), "jugadores": players,
+            "por_jugador": [results[i] for i in sorted(results)]}

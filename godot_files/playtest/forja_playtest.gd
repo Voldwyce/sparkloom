@@ -12,6 +12,7 @@ extends Node
 ##   {"screenshot": "inicio"}                   captura PNG
 ##   {"expect": "/root/Main/Player"}            comprueba que existe el nodo (si no, fallo)
 ##   {"call": "/root/Main", "method": "start", "args": []}   llama a un método
+##   {"tune": {"player.jump": 600}}                         cambia valores del ajuste en vivo (autoload Tune)
 ##   {"get": "/root/Main/Player", "props": ["position", "health"]}   lee propiedades
 ##   {"actions": true}                          lista las acciones del Input Map
 ##   {"log": "texto"}                           marca en el informe
@@ -179,6 +180,13 @@ func _exec(step: Dictionary) -> Dictionary:
 	if step.has("expect"):
 		var found := get_tree().root.get_node_or_null(NodePath(step["expect"])) != null
 		return {"ok": found, "msg": "" if found else "no existe el nodo " + str(step["expect"])}
+	if step.has("tune"):
+		var t := get_tree().root.get_node_or_null("Tune")
+		if t == null:
+			return {"ok": false, "msg": "no hay autoload Tune (forja tune init)"}
+		for k in step["tune"]:
+			t.set_value(k, step["tune"][k])
+		return {"ok": true, "msg": ""}
 	if step.has("call"):
 		var n := get_tree().root.get_node_or_null(NodePath(step["call"]))
 		if n == null or not n.has_method(step.get("method", "")):
