@@ -19,10 +19,10 @@ Nada de esto es necesario (Forja ya hornea lightmaps y hace efectos sin ellos), 
 
 | Qué | Para qué | Precio |
 |---|---|---|
-| **EmberGen** (JangaFX), licencia permanente indie | Fuego, humo y explosiones simulados en tiempo real y exportados como hojas de frames (flipbooks): `forja vfx --from-frames` los instala igual que los de Forja. Windows y Linux | **~300 $** pago único con 12 meses de actualizaciones (mantenimiento opcional después). Ingresos < 1 M$ |
+| **EmberGen** (JangaFX), licencia permanente indie | Fuego, humo y explosiones simulados en tiempo real y exportados como hojas de frames (flipbooks): `forja vfx --watch <carpeta>` instala solo cada hoja que exportes. Aún no se puede manejar por código (JangaFX promete API para el 1.er trimestre de 2027), así que el diseño del efecto es manual. Windows y Linux | **~300 $** pago único con 12 meses de actualizaciones (mantenimiento opcional después). Ingresos < 1 M$ |
 | **Light Bake** (Superhive / Blender Market), opcional | Lightmaps **sin ruido** y **probes** (luz para personajes que se mueven por una escena horneada), con exportación glTF. Merece la pena en juegos three.js con escenas grandes horneadas; en Godot no hace falta (LightmapGI ya lo hace) | **25 $**, GPL, Blender 4.2 a 5.2 |
 
-Alternativas gratis a EmberGen (ninguna igual de rápida): **Niagara Fluids + Niagara Baker** de Unreal (simulación en GPU y exporta la hoja de frames; revisa la EULA de Unreal si el juego no es de Unreal), **Mantaflow** de Blender (más lento) y hojas ya hechas con licencia CC0 (las de Unity y los VDB gratis de JangaFX). Todas entran con `forja vfx --from-frames`.
+Alternativas gratis a EmberGen (ninguna igual de rápida): **Niagara Fluids + Niagara Baker** de Unreal (simulación en GPU y exporta la hoja de frames; revisa la EULA de Unreal si el juego no es de Unreal), **Mantaflow** de Blender (más lento) y hojas ya hechas con licencia CC0 (las de Unity y los VDB gratis de JangaFX). Todas entran con `forja vfx --from-frames`. Y sin salir de Forja: `forja vfx --motor blender` simula con Mantaflow o anima volúmenes de ruido en Blender, automáticamente.
 
 Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blender con eliminación de ruido, pero parado en Blender 3.x) y **three.quarks** (MIT, editor visual de partículas para three.js).
 

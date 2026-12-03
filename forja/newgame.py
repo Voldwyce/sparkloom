@@ -62,6 +62,9 @@ def enable_plugin(dest: Path, engine: str | None = None, gamedev_skills: bool = 
             "source": {"source": "github", "repo": "gamedev-skills/awesome-gamedev-agent-skills"}}
         data["enabledPlugins"]["router@awesome-gamedev-agent-skills"] = True
         data["enabledPlugins"][f"{GAMEDEV_BUNDLE.get(engine or '', 'other-engines')}@awesome-gamedev-agent-skills"] = True
+        # pixelfx (MIT, código y efectos): 244 efectos de pixel art hechos con código, con su propia skill
+        data["extraKnownMarketplaces"]["pixelfx"] = {"source": {"source": "github", "repo": "patch-gg/pixelfx"}}
+        data["enabledPlugins"]["pixelfx@pixelfx"] = True
     f.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     gi = dest / ".gitignore"
     text = gi.read_text(encoding="utf-8") if gi.is_file() else ""

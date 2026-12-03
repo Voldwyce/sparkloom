@@ -281,6 +281,19 @@ def ensure_helpers(project: Path, eng: Engine, assets_rel: str) -> list[str]:
 AUDIO_EXT = (".ogg", ".wav", ".m4a", ".mp3", ".flac")
 
 
+def copy_basis_transcoder(proj: Path) -> str | None:
+    """El navegador necesita el transcodificador Basis para leer KTX2: se copia de three.js a public/basis/."""
+    src = proj / "node_modules" / "three" / "examples" / "jsm" / "libs" / "basis"
+    if not src.is_dir():
+        return None
+    dest = proj / "public" / "basis"
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in ("basis_transcoder.js", "basis_transcoder.wasm"):
+        if (src / f).is_file() and not (dest / f).is_file():
+            shutil.copy2(src / f, dest / f)
+    return "/basis/"
+
+
 def install(project: Path, subdir: str, kind_dir: str, name: str, files: list[Path], engine_id: str,
             convert_model=None, transcode=None, ppu: int = 32, extra: dict | None = None,
             web_model=None) -> dict:
@@ -330,6 +343,10 @@ def install(project: Path, subdir: str, kind_dir: str, name: str, files: list[Pa
                     w = web_model(Path(r["output"]))
                     if w.get("ok"):
                         entry["texturas"] = w["texturas"]
+                        if w["texturas"] == "ktx2":
+                            b = copy_basis_transcoder(Path(project))
+                            if b:
+                                entry["transcoder"] = b
                         entry["lods"] = [{"ratio": x["ratio"], "archivo": rel(x["archivo"])} for x in w["lods"]]
                         copied += [x["archivo"] for x in w["lods"]]
                     entry.setdefault("avisos", []).extend(w.get("avisos", []) + ([w["motivo"]] if not w.get("ok") else []))

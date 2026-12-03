@@ -5,6 +5,7 @@ procedural, accesibilidad, variantes de color, estado y radar. Se registran en b
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import time
 import tomllib
@@ -181,6 +182,23 @@ def make_vfx_frames(cfg, a, preset: str, name: str, d: Path) -> dict:
             Image.open(first[len(first) // 3]).save(part)
         return {"motor": "spritefx", "frames_dir": str(d / "frames"), "loop": info["loop"], "fps": info["fps"],
                 "particula": str(part), "spec": str(spec), **{k: info[k] for k in ("capas", "eventos", "paleta")}}
+    if motor == "blender":  # simulación Mantaflow o volumen de ruido renderizado con Cycles
+        from . import blender
+        modo, tipo = vfx_engines.blender_plan(preset, getattr(a, "tipo", None))
+        raw = d / "blender" / name
+        ramp = vfx.RAMPS.get(a.ramp or vfx.PRESETS.get(preset, {}).get("ramp", ""), None) if not (
+            a.ramp and "," in a.ramp) else a.ramp.split(",")
+        n = a.frames or (16 if modo == "ruido" else 24)
+        r = blender.run(cfg.get("blender", "exe"), "vfx_blender.py", {
+            "modo": modo, "tipo": tipo, "out_dir": str(raw), "frames": n, "size": max(128, a.size * 2),
+            "samples": a.samples, "seed": a.seed or 1, "res": a.res, "duracion": max(24, n * 2),
+            "ramp": [c.lstrip("#") for c in ramp] if ramp else None})
+        fdir = d / "frames" / name
+        frames = vfx_engines.import_frames(raw, fdir, a.size, None, None, not a.smooth, pal)
+        part = d / f"{name}_particula.png"
+        Image.open(frames[len(frames) // 3]).save(part)
+        return {"motor": "blender", "modo": modo, "tipo": tipo, "frames_dir": str(d / "frames"),
+                "loop": modo == "ruido", "fps": a.fps, "particula": str(part), "render": r.get("dispositivo")}
     if motor == "ia":
         cli = C()
         if not cfg.has_workflow("vfx_video"):
@@ -205,8 +223,75 @@ def make_vfx_frames(cfg, a, preset: str, name: str, d: Path) -> dict:
     return {"motor": "procedural", **r, "fps": a.fps}
 
 
+GRID_RE = re.compile(r"(\d+)\s*x\s*(\d+)")
+WATCH_EXTS = (".png", ".tga", ".mp4", ".webm", ".mov", ".gif")
+
+
+def watch_candidates(folder: Path, seen: dict) -> list[Path]:
+    """Archivos nuevos o cambiados y ya terminados de escribir (tamaño estable entre dos pasadas)."""
+    out = []
+    for f in sorted(folder.iterdir()):
+        if not f.is_file() or f.suffix.lower() not in WATCH_EXTS or f.name.startswith("."):
+            continue
+        st = f.stat()
+        key = f"{st.st_size}:{int(st.st_mtime)}"
+        if seen.get(f.name) == key:
+            continue
+        if seen.get("~" + f.name) == key:  # misma medida que la pasada anterior: ya está completo
+            out.append(f)
+        seen["~" + f.name] = key
+    return out
+
+
+def grid_from_name(name: str) -> str | None:
+    m = GRID_RE.search(name)
+    return f"{m.group(1)}x{m.group(2)}" if m else None
+
+
+def cmd_vfx_watch(cfg, a):
+    """Vigila una carpeta (p. ej. donde exporta EmberGen) e instala cada hoja o vídeo nuevo como efecto."""
+    import copy
+    cli = C()
+    folder = Path(a.watch).expanduser().resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    state = folder / ".forja_visto.json"
+    seen = json.loads(state.read_text(encoding="utf-8")) if state.is_file() else {}
+    done = []
+    cli.say({"vigilando": str(folder), "efecto_base": a.preset,
+             "nombres": "pon la rejilla en el nombre (fuego_8x8.png) o usa --grid; vídeos y carpetas no la necesitan"})
+    rounds = 0
+    while True:
+        rounds += 1
+        for f in watch_candidates(folder, seen):
+            b = copy.copy(a)
+            b.watch, b.from_frames = None, str(f)
+            b.grid = grid_from_name(f.stem) or a.grid
+            b.name = cli.slugify(GRID_RE.sub("", f.stem).strip("_- ") or f.stem)
+            b.loop = a.loop or "loop" in f.stem.lower() or "bucle" in f.stem.lower()
+            try:
+                out = _vfx_one(cfg, b, a.preset if a.preset != "todos" else "impacto", b.name)
+                done.append({"archivo": f.name, "efecto": b.name, "ok": True})
+                cli.say({"importado": f.name, "efecto": b.name, "instalado": bool(out.get("instalado"))})
+            except SystemExit as e:
+                done.append({"archivo": f.name, "ok": False, "error": str(e)})
+                cli.say({"error": f.name, "motivo": str(e)})
+            st = f.stat()
+            seen[f.name] = f"{st.st_size}:{int(st.st_mtime)}"
+            state.write_text(json.dumps(seen), encoding="utf-8")
+        if a.once and rounds >= 2:  # dos pasadas: la primera mide, la segunda confirma que no está a medias
+            break
+        try:
+            time.sleep(0.2 if a.once else 2.0)
+        except KeyboardInterrupt:
+            break
+    return {"importados": done}
+
+
 def cmd_vfx(cfg, a):
     cli = C()
+    if getattr(a, "watch", None):
+        cli.say(cmd_vfx_watch(cfg, a))
+        return
     if a.preset == "todos":
         presets = list(vfx.PRESETS)
     else:
@@ -214,41 +299,46 @@ def cmd_vfx(cfg, a):
     results = []
     for p in presets:
         name = (a.name if len(presets) == 1 and a.name else None) or cli.slugify(f"vfx {p}")
-        d = cli.workdir(cfg, name)
-        r = make_vfx_frames(cfg, a, p, name, d)
-        res_path = res_of(cfg, "vfx", name, f"{name}_sheet.png") if cfg.get("godot", "project") else None
-        sh = sheet.build(Path(r["frames_dir"]), d / f"{name}_sheet.png", fps=r.get("fps") or a.fps, res_path=res_path,
-                         loop=r["loop"])
-        prev = d / f"{name}_x4.png"
-        pixel.upscale(Image.open(sh["png"]), 4).save(prev)
-        out = {"name": name, "efecto": p, **r, "sheet": sh, "preview_x4": str(prev), "desc": f"efecto {p}"}
-        if a.godot:
-            root, sub, eid = project_info(cfg)
-            emitter = vfx.phaser_emitter(p if p in vfx.PARTICLES else "impacto", f"{name}_particula")
-            files = [Path(sh["png"]), Path(r["particula"])]
-            files += [Path(v) for k, v in (r.get("capas") or {}).items() if k in ("add", "emissive")]
-            out["instalado"] = cli.install(cfg, files, "vfx", name,
-                                           extra={"vfx": p, "bucle": r["loop"], "emisor_phaser": emitter,
-                                                  "motor": r["motor"], "eventos": r.get("eventos", [])})
-            if eid == "godot":
-                tscn = root / sub / "vfx" / name / f"{name}_particulas.tscn"
-                tscn.write_text(vfx.godot_particles(p if p in vfx.PARTICLES else "impacto",
-                                                    res_of(cfg, "vfx", name, Path(r["particula"]).name), name),
-                                encoding="utf-8")
-                out["particulas_godot"] = str(tscn)
-                sm = json.loads(Path(sh["json"]).read_text(encoding="utf-8"))
-                fw, fh = sm["frame_w"], sm["frame_h"]
-                sw, shh = Image.open(sh["png"]).size
-                t3 = root / sub / "vfx" / name / f"{name}_particulas_3d.tscn"
-                t3.write_text(vfx.godot_particles_3d(p if p in vfx.PARTICLES else "impacto",
-                                                     res_of(cfg, "vfx", name, f"{name}_sheet.png"), name,
-                                                     max(1, sw // fw), max(1, shh // fh), r.get("fps") or a.fps,
-                                                     a.size_m), encoding="utf-8")
-                out["particulas_godot_3d"] = str(t3)
-                out["juice"] = godot_helper(cfg, "juice/forja_juice.gd")
-        cli.log(d, "vfx", out)
-        results.append(out)
+        results.append(_vfx_one(cfg, a, p, name))
     cli.say(results[0] if len(results) == 1 else {"efectos": results})
+
+
+def _vfx_one(cfg, a, p, name):
+    cli = C()
+    d = cli.workdir(cfg, name)
+    r = make_vfx_frames(cfg, a, p, name, d)
+    res_path = res_of(cfg, "vfx", name, f"{name}_sheet.png") if cfg.get("godot", "project") else None
+    sh = sheet.build(Path(r["frames_dir"]), d / f"{name}_sheet.png", fps=r.get("fps") or a.fps, res_path=res_path,
+                     loop=r["loop"])
+    prev = d / f"{name}_x4.png"
+    pixel.upscale(Image.open(sh["png"]), 4).save(prev)
+    out = {"name": name, "efecto": p, **r, "sheet": sh, "preview_x4": str(prev), "desc": f"efecto {p}"}
+    if a.godot:
+        root, sub, eid = project_info(cfg)
+        emitter = vfx.phaser_emitter(p if p in vfx.PARTICLES else "impacto", f"{name}_particula")
+        files = [Path(sh["png"]), Path(r["particula"])]
+        files += [Path(v) for k, v in (r.get("capas") or {}).items() if k in ("add", "emissive")]
+        out["instalado"] = cli.install(cfg, files, "vfx", name,
+                                       extra={"vfx": p, "bucle": r["loop"], "emisor_phaser": emitter,
+                                              "motor": r["motor"], "eventos": r.get("eventos", [])})
+        if eid == "godot":
+            tscn = root / sub / "vfx" / name / f"{name}_particulas.tscn"
+            tscn.write_text(vfx.godot_particles(p if p in vfx.PARTICLES else "impacto",
+                                                res_of(cfg, "vfx", name, Path(r["particula"]).name), name),
+                            encoding="utf-8")
+            out["particulas_godot"] = str(tscn)
+            sm = json.loads(Path(sh["json"]).read_text(encoding="utf-8"))
+            fw, fh = sm["frame_w"], sm["frame_h"]
+            sw, shh = Image.open(sh["png"]).size
+            t3 = root / sub / "vfx" / name / f"{name}_particulas_3d.tscn"
+            t3.write_text(vfx.godot_particles_3d(p if p in vfx.PARTICLES else "impacto",
+                                                 res_of(cfg, "vfx", name, f"{name}_sheet.png"), name,
+                                                 max(1, sw // fw), max(1, shh // fh), r.get("fps") or a.fps,
+                                                 a.size_m), encoding="utf-8")
+            out["particulas_godot_3d"] = str(t3)
+            out["juice"] = godot_helper(cfg, "juice/forja_juice.gd")
+    cli.log(d, "vfx", out)
+    return out
 
 
 def cmd_juice(cfg, a):
@@ -434,7 +524,7 @@ def cmd_presskit(cfg, a):
 def cmd_lipsync(cfg, a):
     res = {}
     for f in map(Path, a.files):
-        r = speech.lipsync(f, a.text)
+        r = speech.lipsync(f, a.text, lang=a.lang or cfg.get("project", "idioma") or "es")
         res[f.name] = {"bocas": len(r["mouthCues"]), "metodo": r["metodo"],
                        "archivo": str(f.with_name(f.stem + "_labios.json"))}
     if not speech.rhubarb_exe():
@@ -712,7 +802,8 @@ def cmd_splat(cfg, a):
         root, sub, eid = project_info(cfg)
         out["instalado"] = cli.install(cfg, [f], "splats", name, extra={"splat": f"splats/{name}/{f.name}"})
         out["uso"] = {
-            "web": "npm i @sparkjsdev/spark; import * as Spark from '@sparkjsdev/spark'; threeLoadSplat(forja, '" + name + "', scene, renderer, Spark) (WebGLRenderer)",
+            "web": "npm i @sparkjsdev/spark; import * as Spark from '@sparkjsdev/spark'; threeLoadSplat(forja, '" + name + "', scene, renderer, Spark). Solo con WebGLRenderer "
+                   "(plantilla three, no three-aaa, que usa WebGPU)",
             "godot": "Godot no pinta splats de serie: usa un addon de Gaussian splatting de la Asset Library "
                      "(revisa su licencia) o conviértelo a malla (SplatToMesh en ComfyUI)",
             "unity": "UnityGaussianSplatting (aras-p, MIT) importa el .ply",
@@ -768,7 +859,7 @@ def add_parsers(sp):
     s = sp.add_parser("vfx", help="efectos visuales (spritefx, IA con Wan 2.2 o procedural)")
     s.add_argument("preset", help="efecto: " + ", ".join(sorted(set(vfx.PRESETS) | set(vfx_engines.SPRITEFX_MAP)))
                    + ", todos; con spritefx, también cualquier ejemplo suyo")
-    s.add_argument("--motor", default="auto", choices=["auto", "spritefx", "ia", "procedural"],
+    s.add_argument("--motor", default="auto", choices=["auto", "spritefx", "ia", "procedural", "blender"],
                    help="auto: spritefx si está instalado, si no procedural")
     s.add_argument("--spec", help="spritefx: tu propio efecto en JSON (lo escribe Claude con la skill de spritefx)")
     s.add_argument("--desc", help="IA: descripción del efecto en inglés")
@@ -776,8 +867,14 @@ def add_parsers(sp):
     s.add_argument("--frames", type=int)
     s.add_argument("--fps", type=float, default=14)
     s.add_argument("--size-m", type=float, default=0.5, help="tamaño de cada partícula en 3D (metros)")
+    s.add_argument("--watch", help="vigila esta carpeta (p. ej. la exportación de EmberGen) e instala cada efecto nuevo")
+    s.add_argument("--once", action="store_true", help="con --watch: procesa lo que haya y termina")
     s.add_argument("--from-frames", help="frames hechos fuera (EmberGen...): carpeta de PNG, hoja (con --grid) o vídeo")
     s.add_argument("--grid", help="columnas x filas de la hoja de --from-frames, p. ej. 8x8")
+    s.add_argument("--tipo", help="motor blender: explosion, humo, polvo, fuego_sim (simulación) o fuego, aura, "
+                                  "niebla, humo_bucle (bucle de ruido)")
+    s.add_argument("--samples", type=int, default=48, help="motor blender: muestras de Cycles")
+    s.add_argument("--res", type=int, default=96, help="motor blender: resolución de la simulación")
     s.add_argument("--loop", action="store_true", help="con --from-frames: el efecto es un bucle")
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--smooth", action="store_true", help="suave con brillo, no pixel art")
@@ -853,6 +950,7 @@ def add_parsers(sp):
     s.set_defaults(fn=cmd_presskit)
 
     s = sp.add_parser("lipsync", help="bocas sincronizadas con la voz (Rhubarb si está; si no, por volumen)")
+    s.add_argument("--lang", help="idioma de la voz (es, en...): fuera del inglés Rhubarb usa su reconocedor fonético")
     s.add_argument("files", nargs="+")
     s.add_argument("--text")
     s.set_defaults(fn=cmd_lipsync)

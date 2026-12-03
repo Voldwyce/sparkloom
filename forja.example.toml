@@ -28,6 +28,7 @@ assets_subdir = "assets/forja"
 [project]
 engine = "godot"           # godot | unity | unreal | web | otro
 naming = "kebab"           # kebab | snake (CCGS) | pascal
+idioma = "es"              # idioma de las voces (para las bocas: fuera del inglés, Rhubarb fonético)
 
 [vfx]
 spritefx = "externos/spritefx"   # motor de efectos (lo clona scripts/setup.ps1); vacío = procedural de Forja

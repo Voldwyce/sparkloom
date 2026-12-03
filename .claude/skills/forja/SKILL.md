@@ -38,7 +38,7 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | "Que todo tenga el mismo estilo" | LoRA de estilo (ver abajo) |
 | Efectos, ambientes, música, voces, diálogos | `forja-sonido` |
 | Música que cambia con la acción, piezas cortas de victoria | `forja-sonido` (`music-layers`, `--stinger`) |
-| Efectos visuales (explosión, magia, chispas...), juice | `forja-pixel` (`vfx`, `juice`); en juegos 3D, `--smooth` y la escena `_particulas_3d` (ver `forja-3d` §10) |
+| Efectos visuales (explosión, magia, chispas...), juice | `forja-pixel` (`vfx`, `juice`; `--motor blender` para humo y fuego simulados; `--watch` para EmberGen); en juegos 3D, `--smooth` y la escena `_particulas_3d` (ver `forja-3d` §10). Para diseñarlos bien, la skill `vfx-realtime` |
 | Interfaz: menús, botones, barras, fuente (2D o HUD de un juego 3D) | `forja-pixel` (`ui`, `font`; `--ai` para un kit con IA) |
 | Gráficos "AAA" en 3D: cielo HDR, luz horneada, post-procesado, splats, rendimiento | `forja-3d` §10 (`new --engine three-aaa`, `hdri`, `lightmap`, `splat`, `explore --perf`) |
 | Sonido posicional en 3D | `forja-sonido` (`sfx --3d`) |

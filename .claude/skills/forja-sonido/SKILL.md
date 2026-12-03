@@ -30,7 +30,7 @@ Escribe los prompts en inglés y concretos: material, acción, distancia y espac
 
 1. Una voz por personaje, una vez: `cast "Nombre" --desc "anciana ronca, habla despacio"` (la diseña con el modelo de voz y guarda una muestra) o `cast "Nombre" --ref audio.wav` (clona; **solo con permiso de quien habla**). `cast --list` enseña el reparto.
 2. Diálogos: `voice "Nombre" "texto"` o, para muchos, un `dialogos.toml` con `[[linea]]` (`personaje`, `texto`, `id`) y `voice --script dialogos.toml --godot`. Deja `dialogos.json` (id → archivo y texto) para que el juego lo cargue.
-3. Cada línea sale con sus bocas (`<id>_labios.json`, formato Rhubarb): Rhubarb Lip Sync (MIT) si está instalado, si no por volumen. En Godot, `ForjaLipsync` las aplica a un AnimatedSprite2D con las bocas A-H y X. Subtítulos de una escena: `forja subs <ids...> [--names]` → SRT y VTT.
+3. Cada línea sale con sus bocas (`<id>_labios.json`, formato Rhubarb): Rhubarb Lip Sync (MIT) si está instalado, si no por volumen. Fuera del inglés usa su reconocedor fonético (`[project] idioma`, por defecto `es`), que acierta mucho más. En Godot, `ForjaLipsync` las aplica a un AnimatedSprite2D con las bocas A-H y X. Subtítulos de una escena: `forja subs <ids...> [--names]` → SRT y VTT.
 4. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
 
 Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marcados en el manifiesto (`bucle: true`) y en Godot con la importación en bucle.

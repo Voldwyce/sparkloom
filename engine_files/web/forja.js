@@ -189,6 +189,10 @@ export async function threeEnvironment(forja, key, scene, THREE, HDRLoader, { ba
 /** Gaussian splat (de `forja splat`) con Spark (MIT): `npm i @sparkjsdev/spark` y
  *  import * as Spark from '@sparkjsdev/spark'; threeLoadSplat(forja, key, scene, renderer, Spark). Con WebGLRenderer. */
 export async function threeLoadSplat(forja, key, scene, renderer, { SplatMesh, SparkRenderer }) {
+  if (renderer.isWebGPURenderer) {
+    throw new Error('Forja: los splats (Spark) necesitan THREE.WebGLRenderer; la plantilla three-aaa usa WebGPU. '
+      + 'Usa la plantilla "three" para escenas con splats o crea un WebGLRenderer aparte para ellas.');
+  }
   if (!scene.userData.forjaSpark) {
     const spark = new SparkRenderer({ renderer });
     scene.add(spark);

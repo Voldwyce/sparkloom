@@ -1254,7 +1254,7 @@ def cmd_voice(cfg, a):
             r = speak(cfg, who, text, lid)
             info = r["audios"][0]
             from . import speech
-            lips = speech.lipsync(Path(info["archivo"]), text)
+            lips = speech.lipsync(Path(info["archivo"]), text, lang=cfg.get("project", "idioma") or "es")
             info["labios"] = str(Path(info["archivo"]).with_name(Path(info["archivo"]).stem + "_labios.json"))
             info["labios_metodo"] = lips["metodo"]
             manifest[lid] = {"personaje": who, "texto": text, "archivo": Path(info["archivo"]).name,

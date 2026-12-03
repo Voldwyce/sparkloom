@@ -216,3 +216,64 @@ def test_negativo_en_el_mismo_nodo():
                 "inputs": {"prompt": "", "negative_prompt": "", "seconds": 10.0}}}
     out = comfy.patch(wf, prompt="door creak", negative="music")
     assert out["1"]["inputs"]["prompt"] == "door creak" and out["1"]["inputs"]["negative_prompt"] == "music"
+
+
+def test_motor_blender_plan():
+    from forja import vfx_engines
+    assert vfx_engines.blender_plan("explosion") == ("sim", "explosion")
+    assert vfx_engines.blender_plan("fuego") == ("ruido", "fuego")
+    assert vfx_engines.blender_plan("chispas", "niebla") == ("ruido", "niebla")
+    with pytest.raises(SystemExit):
+        vfx_engines.blender_plan("chispas")
+    with pytest.raises(SystemExit):
+        vfx_engines.blender_plan("fuego", "lava")
+
+
+@pytest.mark.skipif(not _has_bpy(), reason="sin bpy")
+def test_vfx_blender_ruido_en_bucle(tmp_path):
+    args = tmp_path / "a.json"
+    args.write_text(json.dumps({"modo": "ruido", "tipo": "fuego", "out_dir": str(tmp_path / "f"), "frames": 4,
+                                "size": 48, "samples": 4}))
+    p = subprocess.run([sys.executable, str(ROOT / "blender_scripts" / "vfx_blender.py"), "--", str(args)],
+                       capture_output=True, text=True)
+    line = [x for x in p.stdout.splitlines() if x.startswith("FORJA_RESULT ")]
+    assert line, p.stdout[-1500:] + p.stderr[-1500:]
+    r = json.loads(line[-1][len("FORJA_RESULT "):])
+    assert r["bucle"] and len(r["frames"]) == 4
+    im = Image.open(r["frames"][0])
+    assert im.mode == "RGBA" and im.getchannel("A").getextrema() == (0, 255) or im.getchannel("A").getextrema()[1] > 100
+    assert np.asarray(im)[..., 0].max() > 150   # la llama emite (rojo/naranja intenso)
+
+
+def test_vigilar_carpeta(tmp_path):
+    from forja import cli_extra
+    f = tmp_path / "humo_8x4.png"
+    f.write_bytes(b"x")
+    seen = {}
+    assert cli_extra.watch_candidates(tmp_path, seen) == []   # primera pasada: solo mide
+    assert cli_extra.watch_candidates(tmp_path, seen) == [f]  # segunda: tamaño estable, se procesa
+    assert cli_extra.grid_from_name("fuego_loop_8x8") == "8x8" and cli_extra.grid_from_name("humo") is None
+
+
+def test_labios_rhubarb_por_idioma(tmp_path):
+    from forja import speech
+    es = speech.rhubarb_cmd("rhubarb", tmp_path / "v.wav", tmp_path / "o.json", tmp_path / "t.txt", "es")
+    en = speech.rhubarb_cmd("rhubarb", tmp_path / "v.wav", tmp_path / "o.json", tmp_path / "t.txt", "en")
+    assert "--recognizer" in es and es[es.index("--recognizer") + 1] == "phonetic" and "--dialogFile" not in es
+    assert "--dialogFile" in en and "--recognizer" not in en
+
+
+def test_transcoder_basis(tmp_path):
+    src = tmp_path / "node_modules" / "three" / "examples" / "jsm" / "libs" / "basis"
+    src.mkdir(parents=True)
+    (src / "basis_transcoder.js").write_text("//")
+    (src / "basis_transcoder.wasm").write_bytes(b"\0asm")
+    assert engines.copy_basis_transcoder(tmp_path) == "/basis/"
+    assert (tmp_path / "public" / "basis" / "basis_transcoder.wasm").is_file()
+    assert engines.copy_basis_transcoder(tmp_path / "otro") is None
+
+
+def test_skill_vfx_realtime_con_licencia():
+    d = ROOT / ".claude" / "skills" / "vfx-realtime"
+    assert (d / "SKILL.md").is_file() and "Apache License" in (d / "LICENSE").read_text(encoding="utf-8")
+    assert all((d / "references" / f).is_file() for f in ("patterns.md", "sharp_edges.md", "validations.md"))

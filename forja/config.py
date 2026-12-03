@@ -18,7 +18,7 @@ DEFAULTS = {
     "aseprite": {"exe": "aseprite"},
     "animations": {"library": ""},
     "godot": {"project": "", "assets_subdir": "assets/forja", "psx": False, "exe": "godot"},
-    "project": {"engine": "godot", "naming": "kebab", "framework": ""},
+    "project": {"engine": "godot", "naming": "kebab", "framework": "", "idioma": "es"},
     "web": {"url": "", "start": "", "optimize_models": True, "lods": "0.5,0.2", "textures": "auto",
             "max_texture": 2048},
     "vfx": {"spritefx": ""},

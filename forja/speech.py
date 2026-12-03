@@ -23,20 +23,33 @@ def rhubarb_exe() -> str | None:
     return shutil.which("rhubarb")
 
 
-def lipsync(audio_path: Path, text: str | None = None, out: Path | None = None) -> dict:
+def rhubarb_cmd(exe: str, wav: Path, out: Path, dialog: Path | None, lang: str) -> list[str]:
+    """Rhubarb reconoce bien inglés; para otros idiomas su reconocedor 'phonetic' (independiente del idioma) da
+    bocas mucho más fieles. El texto (--dialogFile) solo ayuda al reconocedor inglés."""
+    cmd = [exe, "-f", "json", "-o", str(out)]
+    if lang.lower().startswith("en"):
+        if dialog:
+            cmd += ["--dialogFile", str(dialog)]
+    else:
+        cmd += ["--recognizer", "phonetic"]
+    return cmd + [str(wav)]
+
+
+def lipsync(audio_path: Path, text: str | None = None, out: Path | None = None, lang: str = "es") -> dict:
     out = out or audio_path.with_name(audio_path.stem + "_labios.json")
     exe = rhubarb_exe()
     if exe:
         with tempfile.TemporaryDirectory() as td:
             wav = Path(td) / "v.wav"
             audio.write(wav, audio.read(audio_path, sr=16000), sr=16000)
-            cmd = [exe, "-f", "json", "-o", str(out), str(wav)]
+            dialog = None
             if text:
-                (Path(td) / "t.txt").write_text(text, encoding="utf-8")
-                cmd[1:1] = ["--dialogFile", str(Path(td) / "t.txt")]
+                dialog = Path(td) / "t.txt"
+                dialog.write_text(text, encoding="utf-8")
+            cmd = rhubarb_cmd(exe, wav, out, dialog, lang)
             if subprocess.run(cmd, capture_output=True).returncode == 0:
                 data = json.loads(out.read_text(encoding="utf-8"))
-                data["metodo"] = "rhubarb"
+                data["metodo"] = "rhubarb" + ("" if lang.lower().startswith("en") else " (fonético)")
                 out.write_text(json.dumps(data, indent=1), encoding="utf-8")
                 return data
     data = amplitude_cues(audio.read(audio_path))

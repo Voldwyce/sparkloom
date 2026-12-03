@@ -186,3 +186,26 @@ def import_frames(src: Path, out: Path, size: int, grid: str | None = None, n: i
         rgba.save(p)
         paths.append(p)
     return paths
+
+
+# ------------------------------------------------------------------ Blender (Mantaflow o volúmenes de ruido)
+# preset de Forja -> (modo, tipo) de blender_scripts/vfx_blender.py
+BLENDER_MAP = {
+    "explosion": ("sim", "explosion"), "humo": ("sim", "humo"), "polvo": ("sim", "polvo"),
+    "fuego": ("ruido", "fuego"), "portal": ("ruido", "aura"), "magia": ("ruido", "aura"),
+    "curar": ("ruido", "aura"), "veneno": ("ruido", "aura"),
+}
+BLENDER_TYPES = {"explosion": "sim", "humo": "sim", "polvo": "sim", "fuego_sim": "sim",
+                 "fuego": "ruido", "aura": "ruido", "niebla": "ruido", "humo_bucle": "ruido"}
+
+
+def blender_plan(preset: str, tipo: str | None = None) -> tuple[str, str]:
+    """Qué hace Blender para un preset: simulación (un disparo) o ruido (bucle)."""
+    if tipo:
+        if tipo not in BLENDER_TYPES:
+            raise SystemExit(f"--tipo {tipo}: elige entre {', '.join(BLENDER_TYPES)}")
+        return BLENDER_TYPES[tipo], tipo
+    if preset not in BLENDER_MAP:
+        raise SystemExit(f"El motor blender no tiene '{preset}': usa {', '.join(BLENDER_MAP)} o --tipo "
+                         f"({', '.join(BLENDER_TYPES)})")
+    return BLENDER_MAP[preset]

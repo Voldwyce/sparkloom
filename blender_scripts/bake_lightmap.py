@@ -86,6 +86,36 @@ def _world_hdri(scene, path, strength):
     scene.world = world
 
 
+def denoise(src_path, out_path, size):
+    """Quita el grano del horneado con el eliminador de ruido de Blender (OIDN) en el compositor, en una escena
+    aparte para no volver a renderizar la escena. Devuelve la imagen limpia o None si esta versión no deja."""
+    try:
+        src = bpy.data.images.load(src_path, check_existing=False)
+        sc = bpy.data.scenes.new("forja_denoise")
+        tree = bpy.data.node_groups.new("forja_denoise", "CompositorNodeTree")
+        sc.compositing_node_group = tree
+        n_img = tree.nodes.new("CompositorNodeImage")
+        n_img.image = src
+        n_den = tree.nodes.new("CompositorNodeDenoise")
+        tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        n_out = tree.nodes.new("NodeGroupOutput")
+        tree.links.new(n_img.outputs["Image"], n_den.inputs["Image"])
+        tree.links.new(n_den.outputs["Image"], n_out.inputs[0])
+        cam = bpy.data.objects.new("forja_denoise_cam", bpy.data.cameras.new("forja_denoise_cam"))
+        sc.collection.objects.link(cam)
+        sc.camera = cam
+        sc.render.resolution_x = sc.render.resolution_y = size
+        sc.render.resolution_percentage = 100
+        sc.render.image_settings.file_format = "HDR"
+        sc.render.filepath = out_path
+        sc.view_settings.view_transform = "Standard"
+        bpy.ops.render.render(write_still=True, scene=sc.name)
+        return bpy.data.images.load(out_path, check_existing=False)
+    except Exception as e:  # noqa: BLE001  (API del compositor distinta en otras versiones)
+        print("FORJA_AVISO sin eliminar ruido:", e)
+        return None
+
+
 def run(a):
     src = a["input"]
     if src.lower().endswith(".blend"):
@@ -131,6 +161,11 @@ def run(a):
     image.file_format = "HDR"
     image.save()
     # PNG para motores sin HDR: se guarda con exposición para no quemar (se apunta el factor)
+    clean = denoise(out_hdr, os.path.splitext(out_hdr)[0] + "_limpio.hdr", size) if a.get("denoise", True) else None
+    if clean is not None:
+        os.replace(clean.filepath_raw, out_hdr)
+        clean.filepath_raw = out_hdr
+        image = clean
     px = np.empty(size * size * 4, np.float32)
     image.pixels.foreach_get(px)
     rgb = px.reshape(-1, 4)[:, :3]
@@ -158,7 +193,7 @@ def run(a):
     bpy.ops.export_scene.gltf(filepath=a["output"], export_format="GLB", use_selection=True,
                               export_texcoords=True, export_apply=True)
     return {"output": a["output"], "lightmap_png": out_png, "lightmap_hdr": out_hdr, "mallas": len(meshes),
-            "tam": size, "uv": 1, "escala_png": scale, "pico": peak, "dispositivo": dev or "CPU"}
+            "tam": size, "uv": 1, "escala_png": scale, "sin_ruido": clean is not None, "pico": peak, "dispositivo": dev or "CPU"}
 
 
 fc.main_guard(run)

@@ -158,7 +158,7 @@ Playtest y grabación: Godot (dentro del motor) y web (navegador real con Playwr
 | Modelos web ligeros | automático al instalar en web | gltf-transform: meshopt, KTX2 (o WebP) y LODs |
 | Fondos fotográficos | `forja splat imagen.png` | TripoSplat (MIT) en ComfyUI; Spark (MIT) en three.js |
 | Rendimiento | `forja explore --perf` | FPS reales por nivel de calidad en Chromium |
-| Efectos 3D | `forja vfx ... --godot` (+ `--from-frames` para EmberGen) | GPUParticles3D con flipbook; `threeFlipbook`/`threeBurst` |
+| Efectos 3D | `forja vfx ... --smooth --godot`; `--motor blender` (Mantaflow y volúmenes de ruido en bucle); `--watch` para EmberGen | GPUParticles3D con flipbook; `threeFlipbook`/`threeBurst`; skill `vfx-realtime` (Apache 2.0) para diseñarlos |
 | Sonido 3D | `forja sfx "..." --3d --godot` | mono + `AudioStreamPlayer3D`; `threePositionalSound` en web |
 
 La interfaz (`forja ui`) sirve igual para un HUD de juego 3D: es una capa 2D encima de la escena (CanvasLayer en Godot, HTML/CSS o un overlay en web).
@@ -310,5 +310,6 @@ out/                resultados (no se sube a git)
 - TRELLIS.2: MIT. Z-Image Turbo y FLUX.2 klein 4B: Apache 2.0. Make-It-Animatable: Apache 2.0.
 - UniRig y las LoRAs: revisa la licencia de cada uno antes de vender un juego.
 - Hunyuan3D: **no** se usa (su licencia excluye la UE). FLUX.2 klein 9B y FLUX.2 dev: no comerciales.
+- Efectos: spritefx y pixelfx (MIT), skill vfx-realtime (Apache 2.0, copiada en `.claude/skills/vfx-realtime` con su licencia), Blender/Mantaflow (GPL, solo como herramienta: los efectos son tuyos)
 - Sonido: ACE-Step 1.5 MIT; MOSS-SoundEffect v2.0 Apache 2.0; Kokoro y Qwen3-TTS Apache 2.0; Chatterbox MIT; Stable Audio con licencia comunitaria (gratis por debajo de 1 M$ al año, con registro). MusicGen, AudioGen, XTTS, MMAudio y Woosh (pesos públicos): **no** (no comerciales). Clona voces solo con permiso.
 - `forja publish-check` hace el resumen de lo que has usado en cada juego.
