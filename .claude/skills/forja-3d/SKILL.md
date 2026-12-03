@@ -45,7 +45,7 @@ Abre `preview/_contact.png` con Read (frente, 3/4, lado, espalda y alambre) y co
 | Mirar | Mal | Arreglo |
 |---|---|---|
 | Forma | huecos, "derretido", trozos que faltan | `--variants 2` u otro concepto (`--pick`) |
-| Textura | manchas, estiramientos | `process ... --tex` mayor; si sigue, otra variante |
+| Textura | manchas, estiramientos | zona concreta: `fix-texture` (abajo); general: `process ... --tex` mayor u otra variante |
 | Alambre | demasiado denso | bajar `--tris` |
 | `result.dims_m` | no cuadra con la altura | revisar `--height` |
 | `parts` (vehículos) | ruedas unidas a la carrocería | el modelo no las separó: probar otra variante o `process --parts` con otra semilla |
@@ -69,6 +69,14 @@ Genera 3 versiones editadas; mira `concept/_refine.png` y sigue con `make3d --pi
 
 `python -m forja --profile <juego> material "dirty cracked bathroom tiles" --godot`
 Saca albedo, normal y rugosidad repetibles + `StandardMaterial3D` (triplanar). Revisa `<n>_preview.png` (2x2): sin costuras visibles. Con perfil PSX sale pequeño y con filtrado nearest.
+
+## Retocar una zona de la textura
+
+Mira las vistas (`preview/<n>_front.png`, `_34`, `_side`, `_back`) y, si ves una mancha, costura o zona estirada, marca tú la caja en coordenadas 0-1 de esa imagen (izquierda, arriba, derecha, abajo):
+```
+python -m forja fix-texture out/<n>/<n>.glb --view 34 --box 0.40 0.30 0.62 0.48 --hint "rusty red metal"
+```
+Con `inpaint_api.json` usa IA; sin él, rellena desde el borde (vale para zonas pequeñas). Guarda una copia `<n>.orig.glb` y vuelve a renderizar las vistas: compruébalo con Read. Si el usuario marca la zona en un comentario de `review` ("mancha en la puerta"), tradúcelo tú a vista + caja.
 
 ## 6. Pasos sueltos (cuando haga falta)
 

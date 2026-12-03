@@ -38,6 +38,10 @@ Estilo: assets aprobados ─► LoRA propio del juego (ai-toolkit, local) ─►
 | Look PS1 a medias | Material PSX automático + post-proceso |
 | Revisar desde el sofá | Galería en el móvil con Aprobar / Rehacer |
 | Cada juego con su identidad | LoRA de estilo entrenado con lo aprobado |
+| ¿Funciona todo? | `selftest`: prueba cada pieza y te dice cómo arreglar lo que falle |
+| Ver los assets en el motor | `demo`: escena de Godot con todo lo instalado y cámara libre |
+| Regenerar lo que ya tenías | Catálogo entre juegos: `find` y `reuse` |
+| Una mancha en la textura | `fix-texture`: marcas la zona y se rehace solo esa parte |
 
 ## Instalación (Windows)
 
@@ -46,6 +50,7 @@ Estilo: assets aprobados ─► LoRA propio del juego (ai-toolkit, local) ─►
 3. Exporta los workflows de ComfyUI: [workflows/README.md](workflows/README.md).
 4. Ajusta `forja.toml` y los perfiles de `profiles/` (ruta de cada proyecto de Godot).
 5. `.venv\Scripts\python -m forja doctor`
+6. `.venv\Scripts\python -m forja --profile <juego> selftest` → prueba de punta a punta; arregla lo que marque y abre `assets/forja/_demo/forja_demo.tscn` en Godot (F6).
 
 O abre Claude Code en la carpeta y dile *"configura forja"*.
 
@@ -85,6 +90,13 @@ python -m forja --profile terror-psx material "dirty cracked bathroom tiles" --g
 # Iterar y referencias
 python -m forja refine out/terror-psx/vecino/concept/concept_01.png "same man but with a hood"
 python -m forja --profile terror-psx make3d "nurse" --kind character --ref foto.png --auto
+
+# Catálogo, retoques y comprobación
+python -m forja find chair silla
+python -m forja --profile colonia-scifi reuse terror-psx/silla-madera --reprocess --godot
+python -m forja fix-texture out/terror-psx/hacha/hacha.glb --view 34 --box 0.4 0.3 0.6 0.5
+python -m forja --profile terror-psx demo
+python -m forja --profile terror-psx selftest
 
 # Lotes, revisión y estilo
 python -m forja --profile terror-psx batch lotes/ejemplo.toml

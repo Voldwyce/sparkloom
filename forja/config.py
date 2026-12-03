@@ -28,6 +28,7 @@ DEFAULTS = {
     "workflows": {
         "concept": "workflows/concept_api.json",
         "edit": "workflows/edit_api.json",
+        "inpaint": "workflows/inpaint_api.json",
         "trellis2": "workflows/trellis2_api.json",
         "trellis2_mv": "workflows/trellis2_mv_api.json",
         "rig_mia": "workflows/rig_mia_api.json",

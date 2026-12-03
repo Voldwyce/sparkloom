@@ -16,6 +16,7 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `FORJA_MESH` | nodo que carga la malla (Load 3D o similar) | rigging |
 | `FORJA_IMAGE_2` | segunda imagen de referencia | `edit` (opcional) |
 | `FORJA_LORA` | LoraLoader del estilo de tu juego | opcional: si el perfil no tiene LoRA, Forja lo pone a fuerza 0 |
+| `FORJA_MASK` | Load Image de la máscara | `inpaint` |
 | `FORJA_SEED` | nodo de semilla | opcional |
 | `FORJA_SIZE` | Empty Latent Image (width/height) | opcional |
 
@@ -34,6 +35,7 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `pixel_flux_api.json` | pixel art con FLUX.2 klein 4B | no |
 | `pixel_sdxl_api.json` | pixel art con SDXL + Pixel Art XL | recomendado |
 | `pixel_zimage_alt_api.json` | pixel art con Z-Image Turbo y otro LoRA (elusarca) | no |
+| `inpaint_api.json` | retoque de texturas con IA (`fix-texture`) | no (sin él, retoque local) |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
 | `rig_unirig_api.json` | rig automático de criaturas | para criaturas |
 
@@ -83,3 +85,8 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 
 ### LoRA de estilo de tu juego (opcional)
 Cuando entrenes uno con `forja train-style`, añade un *Load LoRA* titulado `FORJA_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Forja pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.
+
+### `inpaint_api.json` (retoque de texturas con IA, opcional)
+- Plantilla de inpainting de ComfyUI con un modelo que lo soporte (FLUX.2 klein 4B o SDXL inpaint).
+- *Load Image* de la textura (`FORJA_IMAGE`), *Load Image (as Mask)* canal rojo (`FORJA_MASK`), prompt (`FORJA_PROMPT`) > *Save Image*.
+- Sin este workflow, `fix-texture` rellena la zona difundiendo los colores del borde: vale para manchas y costuras pequeñas.

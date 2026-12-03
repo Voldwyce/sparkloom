@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, blender, cards, comfy, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, blender, cards, catalog, comfy, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -121,7 +121,7 @@ def gen_concepts(cfg, desc, kind, style, n, name, extra=None, refs: list | None 
                             prompt=prompt, negative=presets.CONCEPT_NEGATIVE)
     ranked = pixel.rank(files)
     contact = pixel.contact_sheet([p for p, _ in ranked], d / "_contact.png", cols=4, cell=320)
-    res = {"name": name, "kind": kind, "prompt": prompt, "ranking": [(str(p), s["score"]) for p, s in ranked],
+    res = {"name": name, "kind": kind, "desc": desc, "prompt": prompt, "ranking": [(str(p), s["score"]) for p, s in ranked],
            "best": str(ranked[0][0]), "contact_sheet": str(contact)}
     log(d.parent, "concept", res)
     return res
@@ -378,7 +378,8 @@ def gen_pixel(cfg, desc, name, view, style, n, engines, ps, extra=None) -> dict:
     outs = pixelize_paths(files, d / "px", ps)
     ranked = pixel.rank(outs)
     contact = pixel.contact_sheet([p for p, _ in ranked], d / "px" / "_contact.png", cols=4, cell=256)
-    res = {"name": name, "prompt": prompt, "engines": per_engine,
+    res = {"name": name, "kind": "icon" if view == "icon" else "sprite", "desc": desc, "prompt": prompt,
+           "engines": per_engine,
            "ranking": [(str(p), s["score"]) for p, s in ranked], "best": str(ranked[0][0]),
            "contact_sheet": str(contact)}
     log(d, "pixel", res)
@@ -617,6 +618,7 @@ def cmd_tileset(cfg, a):
         res_path = "res://" + "/".join([cfg.get("godot", "assets_subdir").strip("/"), "tilesets", name,
                                          f"{name}.png"])
     res = tileset.build(ta, tb, tile, d / f"{name}.png", name, res_path)
+    res.update({"desc": f"{a.terrain} on {a.on}", "kind": "tileset"})
     log(d, "tileset", res)
     say(res)
 
@@ -704,6 +706,7 @@ def cmd_material(cfg, a):
     res = materials.build(Image.open(src), d, name, a.size, psx, a.normal_strength, a.roughness,
                           a.metallic, res_base, a.uv_scale)
     res["seam_ratio_origen"] = round(pixel.seam_ratio(Image.open(src)), 2)
+    res.update({"desc": a.desc, "kind": "material"})
     if a.godot:
         res["godot"] = install(cfg, [Path(res["material"]), Path(res["albedo"]), Path(res["normal"]),
                                      Path(res["roughness"])], "materials", name)
@@ -760,6 +763,218 @@ def cmd_review(cfg, a):
         say(review.pending(cfg.out_dir))
         return
     review.serve(cfg.out_dir, a.port or int(cfg.get("review", "port")), cfg.profile)
+
+
+def fix_texture(cfg, glb: Path, view: str, box: list[float], hint: str = "", method: str = "auto") -> dict:
+    """Retoca la textura en la zona marcada (caja 0-1 sobre la vista de la revisión)."""
+    d = glb.parent
+    name = glb.stem
+    work = d / "_fix" / time.strftime("%Y%m%d-%H%M%S")
+    work.mkdir(parents=True, exist_ok=True)
+    exe = cfg.get("blender", "exe")
+    mk = blender.run(exe, "fix_texture.py", {"mode": "mask", "input": str(glb.resolve()), "out_dir": str(work),
+                                             "view": view, "box": box})
+    use_ai = method == "ia" or (method == "auto" and cfg.has_workflow("inpaint"))
+    desc = hint or (catalog._first_prompt(d / "forja_log.jsonl")[0] if (d / "forja_log.jsonl").is_file() else "")
+    fixed, how = {}, {}
+    for img_name, info in mk["images"].items():
+        base = Image.open(info["albedo"]).convert("RGBA")
+        mask = np.array(Image.open(info["mask"]).convert("L")) > 127
+        if use_ai:
+            c = comfy_client(cfg)
+            up_img, up_mask = c.upload_image(Path(info["albedo"])), c.upload_image(Path(info["mask"]))
+            got = run_wf(cfg, c, "inpaint", work, (".png", ".jpg", ".webp"), f"{img_name}_ia", image=up_img,
+                         images={"FORJA_MASK": up_mask},
+                         prompt=f"seamless continuous texture detail of {desc or 'the surrounding surface'}, "
+                                "matching colors and pattern of the surrounding area, no seams")
+            patch = Image.open(got[0])
+            how[img_name] = "ia (ComfyUI inpaint)"
+        else:
+            patch = pixel.inpaint_diffuse(base, mask)
+            how[img_name] = "local (difusión desde el borde)"
+        out = pixel.composite_masked(base, patch, mask)
+        p = work / f"{img_name}_fixed.png"
+        out.save(p)
+        fixed[img_name] = str(p)
+    backup = d / f"{name}.orig.glb"
+    if not backup.exists():
+        shutil.copy2(glb, backup)
+    res = blender.run(exe, "fix_texture.py", {"mode": "apply", "input": str(glb.resolve()), "output": str(glb.resolve()),
+                                              "images": fixed, "preview_dir": str(d / "preview"), "name": name})
+    for img_name, p in fixed.items():  # texturas sueltas (las usa el material PSX en Godot)
+        loose = d / f"{img_name}.png"
+        if loose.is_file():
+            Image.open(p).convert("RGB").resize(Image.open(loose).size, Image.NEAREST).save(loose)
+    prev = [Path(x) for x in res.get("previews", [])]
+    result = {"glb": str(glb), "copia_original": str(backup), "metodo": how,
+              "zona": {k: v["coverage"] for k, v in mk["images"].items()}, "trabajo": str(work)}
+    if prev:
+        result["contact_sheet"] = str(pixel.contact_sheet(prev, d / "preview" / "_contact.png", cols=5, cell=320,
+                                                          checker=False))
+    log(d, "fix_texture", result)
+    return result
+
+
+def cmd_fix_texture(cfg, a):
+    glb = Path(a.asset)
+    if glb.is_dir():
+        glb = glb / f"{glb.name}.glb"
+    if not glb.is_file():
+        raise SystemExit(f"No encuentro {glb}")
+    say(fix_texture(cfg, glb, a.view, a.box, a.hint or "", a.method))
+
+
+def root_out(cfg) -> Path:
+    return cfg.resolve(cfg.get("out_dir"))
+
+
+def cmd_catalog(cfg, a):
+    say(catalog.build(root_out(cfg)))
+
+
+def cmd_find(cfg, a):
+    res = catalog.search(root_out(cfg), " ".join(a.query), a.kind, a.top, a.only_ok)
+    thumbs = [Path(r["thumb"]) for r in res if r["thumb"]]
+    out = {"resultados": [{k: r[k] for k in ("id", "kind", "desc", "estado", "score", "final")} for r in res]}
+    if thumbs:
+        out["contact_sheet"] = str(pixel.contact_sheet(thumbs, root_out(cfg) / "_busqueda.png", cols=4, cell=256))
+    say(out)
+
+
+def cmd_reuse(cfg, a):
+    """Trae un asset de otro juego al perfil actual (copia o reprocesa con el estilo de este juego)."""
+    it = catalog.find(root_out(cfg), a.asset)
+    if not it:
+        raise SystemExit(f"No encuentro '{a.asset}' en el catálogo (prueba `forja find ...`)")
+    src = Path(it["path"])
+    name = a.name or it["name"]
+    dest = cfg.out_dir / name
+    if dest.resolve() == src.resolve():
+        raise SystemExit("Ese asset ya es de este perfil")
+    res = {"origen": it["id"], "destino": str(dest)}
+    raw = sorted((src / "raw").glob("raw_*.glb")) if (src / "raw").is_dir() else []
+    if a.reprocess and raw:
+        kind = it["kind"] if it["kind"] in presets.KINDS else "prop"
+        preset = resolve_preset(cfg, kind, cfg.get("style", "concept_style") or "hd", None)
+        shutil.copytree(src / "concept", dest / "concept", dirs_exist_ok=True) if (src / "concept").is_dir() else None
+        r = process(cfg, raw[0], name, preset, {})
+        res.update({"reprocesado_con": preset, "final": r["output"], "contact_sheet": r.get("contact_sheet")})
+        final = Path(r["output"])
+    else:
+        shutil.copytree(src, dest, dirs_exist_ok=True)
+        final = Path(review.best_final(dest)) if review.best_final(dest) else None
+        res["final"] = str(final) if final else None
+    log(dest, "reuse", res)
+    if a.godot and final:
+        kind_dir = "models" if final.suffix == ".glb" else "sprites"
+        res["godot"] = install(cfg, [final], kind_dir, name)
+    say(res)
+
+
+def cmd_demo(cfg, a):
+    proj = cfg.get("godot", "project")
+    if not proj:
+        raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
+    res = godot.demo_scene(Path(proj), cfg.get("godot", "assets_subdir").strip("/"),
+                           psx_post=bool(a.psx or cfg.get("godot", "psx")))
+    res["como_verla"] = ("Abre la escena en Godot y pulsa F6. Ratón para mirar, WASD/Q/E para moverte, "
+                         "Shift rápido, P activa/desactiva el post-proceso PSX, Esc suelta el ratón.")
+    say(res)
+
+
+SELFTEST_HINTS = [
+    ("No puedo conectar con ComfyUI", "Arranca ComfyUI y revisa [comfy] url en forja.toml."),
+    ("formato de interfaz", "Ese workflow está guardado con Save: vuelve a exportarlo con Workflow > Export (API)."),
+    ("No existe", "Falta exportar ese workflow: mira workflows/README.md."),
+    ("FORJA_PROMPT", "Pon el título FORJA_PROMPT al nodo de texto positivo y vuelve a exportar."),
+    ("FORJA_MESH", "Pon el título FORJA_MESH al nodo que carga la malla y vuelve a exportar."),
+    ("FORJA_MASK", "Pon el título FORJA_MASK al Load Image de la máscara en inpaint_api.json."),
+    ("no encontré archivos", "El workflow no guarda nada o lo guarda fuera: añade SaveImage/SaveGLB o configura [comfy] output_dir."),
+    ("out of memory", "Falta VRAM: cierra juegos/navegador con GPU o baja la resolución en el workflow."),
+    ("No encuentro Blender", "Pon la ruta completa de blender.exe en [blender] exe."),
+    ("No encuentro Aseprite", "Pon la ruta de Aseprite.exe en [aseprite] exe (opcional)."),
+    ("project.godot", "Revisa [godot] project: debe ser la carpeta que contiene project.godot."),
+    ("ComfyUI respondió 400", "Algún nodo del workflow tiene un error: ábrelo en ComfyUI y dale a Run para ver cuál."),
+]
+
+
+def hint_for(err: str) -> str:
+    return next((h for k, h in SELFTEST_HINTS if k.lower() in err.lower()), "Mira el error completo arriba.")
+
+
+def cmd_selftest(cfg, a):
+    """Recorre cada pieza con un asset mínimo y dice qué funciona y cómo arreglar lo que no."""
+    cfg.data["profile"] = "_selftest"
+    out = cfg.out_dir
+    steps, ctx = [], {}
+
+    def step(name, fn, needs=(), optional=False):
+        if any(n not in ctx for n in needs):
+            steps.append({"paso": name, "estado": "saltado", "motivo": f"depende de: {', '.join(needs)}"})
+            return
+        t0 = time.time()
+        try:
+            r = fn()
+            ctx[name] = r
+            steps.append({"paso": name, "estado": "ok", "seg": round(time.time() - t0, 1)})
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            msg = str(e)[:400]
+            steps.append({"paso": name, "estado": "opcional" if optional else "FALLO", "error": msg,
+                          "arreglo": hint_for(msg)})
+
+    ps = {"size": 32, "cell": "auto", "colors": 12, "palette": None, "outline": "141018", "canvas": None,
+          "orphans": True}
+    step("comfyui", lambda: comfy_client(cfg).ping())
+    step("blender", lambda: blender.run(cfg.get("blender", "exe"), "check_addons.py", {}))
+    step("concepto", lambda: gen_concepts(cfg, "small wooden crate", "prop", "hd", 1, "caja"), ("comfyui",))
+    step("pixel", lambda: gen_pixel(cfg, "red potion bottle", "pocion", "icon", None, 1, None, ps), ("comfyui",))
+    step("icono", lambda: pixel.icon_plate(Image.open(ctx["pixel"]["best"]), 24).save(out / "pocion_icon.png")
+         or str(out / "pocion_icon.png"), ("pixel",))
+    step("edicion", lambda: gen_refine(cfg, Path(ctx["concepto"]["best"]), "make it darker and older", "caja", 1),
+         ("concepto",), optional=True)
+    if not a.quick:
+        step("malla_3d", lambda: gen_mesh(cfg, Path(ctx["concepto"]["best"]), "caja", 1), ("concepto",))
+        step("procesado", lambda: process(cfg, ctx["malla_3d"][0], "caja", "prop", {"tris": 800, "tex": 512}),
+             ("malla_3d", "blender"))
+        step("pieza_kit", lambda: process(cfg, ctx["malla_3d"][0], "caja-modulo", "module",
+                                          {"tris": 300, "tex": 256, "fit_dims": [2, 0.2, 3]}), ("malla_3d", "blender"))
+        def quiet(fn):
+            import contextlib
+            import io
+            with contextlib.redirect_stdout(io.StringIO()):
+                return fn()
+        step("sprites_3d", lambda: quiet(lambda: cmd_sprites3d(cfg, argparse.Namespace(
+            model=ctx["procesado"]["output"], name="caja-sprites", dirs=4, size=32, render=256, elev=30, iso=False,
+            normals=True, step=2, max_frames=4, actions=None, colors=12, palette=None, outline=None, fps=8,
+            lit=False))), ("procesado",))
+        step("retoque_textura", lambda: fix_texture(cfg, Path(ctx["procesado"]["output"]), "34",
+                                                    [0.4, 0.4, 0.6, 0.6], method="local"), ("procesado",),
+             optional=True)
+    step("material", lambda: materials.build(Image.open(ctx["concepto"]["best"]), out / "material", "prueba", 256),
+         ("concepto",))
+    step("tileset", lambda: tileset.build(tileset.texture_from_image(Image.open(ctx["concepto"]["best"]), 16, 6),
+                                          tileset.texture_from_image(Image.open(ctx["pixel"]["best"]), 16, 6),
+                                          16, out / "tileset" / "prueba.png"), ("concepto", "pixel"))
+    step("aseprite", lambda: aseprite.pack(cfg.get("aseprite", "exe"), out / "caja-sprites" / "frames",
+                                           out / "caja-sprites" / "frames.aseprite"), ("sprites_3d",), optional=True)
+    step("revision_movil", lambda: review.pending(out))
+    if cfg.get("godot", "project"):
+        def to_godot():
+            done = []
+            if "procesado" in ctx:
+                done += install(cfg, [Path(ctx["procesado"]["output"])], "_selftest", "caja")
+            done += install(cfg, [out / "pocion_icon.png"], "_selftest", "pocion")
+            return godot.demo_scene(Path(cfg.get("godot", "project")), cfg.get("godot", "assets_subdir").strip("/"),
+                                    psx_post=bool(cfg.get("godot", "psx")))
+        step("godot", to_godot, ("pixel",))
+    else:
+        steps.append({"paso": "godot", "estado": "saltado", "motivo": "sin [godot] project"})
+    ok = sum(1 for s_ in steps if s_["estado"] == "ok")
+    fails = [s_ for s_ in steps if s_["estado"] == "FALLO"]
+    report = {"ok": ok, "fallos": len(fails), "pasos": steps, "salida": str(out)}
+    (out / "selftest.json").write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    say(report)
+    return 0 if not fails else 1
 
 
 def cmd_aseprite(cfg, a):
@@ -1138,6 +1353,40 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=int)
     s.add_argument("--pending", action="store_true", help="muestra decisiones pendientes y sale")
     s.set_defaults(fn=cmd_review)
+
+    s = sp.add_parser("fix-texture", help="retoca la textura en una zona marcada sobre una vista de la revisión")
+    s.add_argument("asset", help="GLB o carpeta del asset")
+    s.add_argument("--view", default="34", choices=["front", "34", "side", "back"])
+    s.add_argument("--box", type=float, nargs=4, required=True, metavar=("X0", "Y0", "X1", "Y1"),
+                   help="caja en coordenadas 0-1 de preview/<n>_<vista>.png (izquierda, arriba, derecha, abajo)")
+    s.add_argument("--hint", help="qué debería haber ahí (en inglés), p. ej. 'rusty metal'")
+    s.add_argument("--method", default="auto", choices=["auto", "ia", "local"])
+    s.set_defaults(fn=cmd_fix_texture)
+
+    s = sp.add_parser("catalog", help="actualiza el catálogo de todos los assets de todos los juegos")
+    s.set_defaults(fn=cmd_catalog)
+
+    s = sp.add_parser("find", help="busca en el catálogo (en todos los juegos)")
+    s.add_argument("query", nargs="+")
+    s.add_argument("--kind")
+    s.add_argument("--top", type=int, default=12)
+    s.add_argument("--only-ok", action="store_true", help="excluye lo marcado para rehacer")
+    s.set_defaults(fn=cmd_find)
+
+    s = sp.add_parser("reuse", help="trae un asset de otro juego al perfil actual")
+    s.add_argument("asset", help="id del catálogo (perfil/nombre)")
+    s.add_argument("--reprocess", action="store_true", help="vuelve a procesarlo con los presets de este juego")
+    s.add_argument("--godot", action="store_true")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_reuse)
+
+    s = sp.add_parser("demo", help="escena de prueba en Godot con todo lo instalado")
+    s.add_argument("--psx", action="store_true", help="añade el post-proceso PSX")
+    s.set_defaults(fn=cmd_demo)
+
+    s = sp.add_parser("selftest", help="prueba de arranque: recorre cada pieza y dice cómo arreglar lo que falle")
+    s.add_argument("--quick", action="store_true", help="sin la parte 3D (más rápido)")
+    s.set_defaults(fn=cmd_selftest)
 
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")

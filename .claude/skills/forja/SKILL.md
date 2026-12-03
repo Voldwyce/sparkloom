@@ -13,6 +13,10 @@ Generar cuesta minutos de GPU; una pregunta bien hecha cuesta segundos. Pero el 
 - Si la petición o la conversación deja claro el juego, usa ese perfil sin preguntar.
 - Si no, pregunta con **AskUserQuestion**: una opción por perfil existente + "Ninguno (genérico)". Si quiere uno nuevo, ve al paso 5.
 
+## 1b. ¿Ya existe?
+
+Antes de generar un asset concreto, búscalo: `python -m forja find <palabras en inglés y en español>`. Si hay algo parecido (sobre todo `aprobado`), enséñale la miniatura y ofrece con AskUserQuestion: "Reutilizar" / "Reutilizar adaptado a este juego" / "Generar uno nuevo". Reutilizar: `reuse <id> --godot` (adaptado: `--reprocess`, que lo vuelve a procesar con los presets del perfil). Si no hay nada parecido, sigue sin decir nada.
+
 ## 2. Qué es (ruta)
 
 Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un juego que mezcla 3D y 2D).
@@ -28,6 +32,8 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | "Así no, más X" sobre un concepto | `forja-3d` → `refine` |
 | Tiene una imagen de referencia | `--ref imagen` en `make3d`/`concept` |
 | Revisar lo generado / desde el móvil | `review` (ver abajo) |
+| "Quiero verlo en Godot" | `demo` (escena con todo lo instalado) |
+| Una mancha o zona fea en la textura | `forja-3d` → `fix-texture` |
 | "Que todo tenga el mismo estilo" | LoRA de estilo (ver abajo) |
 
 ## 3. Lo que falta, en UNA pregunta con opciones

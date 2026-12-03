@@ -110,3 +110,103 @@ def install_kit_script(project: Path, subdir: str, kit: str) -> str:
     out = dest / "forja_meshlibrary.gd"
     out.write_text(text, encoding="utf-8")
     return str(out)
+
+
+# ------------------------------------------------------------ escena de prueba
+def _xform(x=0.0, y=0.0, z=0.0, yaw=0.0, pitch=0.0) -> str:
+    import math
+    cy, sy, cp, sp = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch)
+    # base = Ry(yaw) * Rx(pitch), por columnas como en Transform3D(xx, xy, xz, yx, yy, yz, zx, zy, zz, ox, oy, oz)
+    bx = (cy, 0.0, -sy)
+    by = (sy * sp, cp, cy * sp)
+    bz = (sy * cp, -sp, cy * cp)
+    v = [*bx, *by, *bz, x, y, z]
+    return "Transform3D(" + ", ".join(f"{n:.6g}" for n in v) + ")"
+
+
+def _first_anim(tres: Path) -> str | None:
+    m = re.search(r'"name": &"([^"]+)"', tres.read_text(encoding="utf-8"))
+    return m.group(1) if m else None
+
+
+def demo_scene(project: Path, subdir: str, psx_post: bool = False, spacing: float = 4.0) -> dict:
+    """Escena con todo lo instalado por Forja: modelos, sprites, materiales y previews 2D."""
+    root = project / subdir
+    dest = root / "_demo"
+    dest.mkdir(parents=True, exist_ok=True)
+    cam_script = dest / "forja_fly_camera.gd"
+    cam_script.write_text((GODOT_FILES / "forja_fly_camera.gd").read_text(encoding="utf-8"), encoding="utf-8")
+    ext, nodes, subs = [], [], []
+
+    def add_ext(kind: str, path: Path) -> str:
+        rid = f"{len(ext) + 1}_r"
+        ext.append(f'[ext_resource type="{kind}" path="{res_path(project, path)}" id="{rid}"]')
+        return rid
+
+    scenes = sorted(p for p in root.rglob("*.tscn") if "_demo" not in p.parts)
+    frames = sorted(p for p in root.rglob("*_sheet.tres") if "_demo" not in p.parts)
+    mats = sorted(p for p in root.rglob("*.tres") if "materials" in p.parts and "_demo" not in p.parts)
+    flat = sorted(p for p in root.rglob("*.png") if "_demo" not in p.parts and
+                  (p.stem.endswith(("_icon", "_preview")) or "cards" in p.parts) and "_psx" not in p.parts)
+    per_row = 6
+    items = [("scene", p) for p in scenes] + [("frames", p) for p in frames] +             [("mat", p) for p in mats] + [("png", p) for p in flat]
+    for i, (kind, p) in enumerate(items):
+        x, z = (i % per_row) * spacing, -(i // per_row) * spacing
+        label = re.sub(r"[^A-Za-z0-9_]", "_", p.stem)[:40] or f"item{i}"
+        nname = f"{label}_{i}"
+        if kind == "scene":
+            rid = add_ext("PackedScene", p)
+            nodes.append(f'[node name="{nname}" parent="." instance=ExtResource("{rid}")]\ntransform = {_xform(x, 0, z)}')
+        elif kind == "frames":
+            rid = add_ext("SpriteFrames", p)
+            anim = _first_anim(p)
+            body = [f'[node name="{nname}" type="AnimatedSprite3D" parent="."]', f"transform = {_xform(x, 1.0, z)}",
+                    "billboard = 1", "texture_filter = 0", "pixel_size = 0.03", f'sprite_frames = ExtResource("{rid}")']
+            if anim:
+                body += [f'animation = &"{anim}"', f'autoplay = "{anim}"']
+            nodes.append("\n".join(body))
+        elif kind == "mat":
+            rid = add_ext("Material", p)
+            sid = f"SphereMesh_{i}"
+            subs.append(f'[sub_resource type="SphereMesh" id="{sid}"]')
+            nodes.append(f'[node name="{nname}" type="MeshInstance3D" parent="."]\ntransform = {_xform(x, 1.0, z)}\n'
+                         f'mesh = SubResource("{sid}")\nmaterial_override = ExtResource("{rid}")')
+        else:
+            rid = add_ext("Texture2D", p)
+            nodes.append(f'[node name="{nname}" type="Sprite3D" parent="."]\ntransform = {_xform(x, 1.2, z)}\n'
+                         f'billboard = 1\ntexture_filter = 0\npixel_size = 0.01\ntexture = ExtResource("{rid}")')
+        nodes.append(f'[node name="{nname}_label" type="Label3D" parent="."]\ntransform = {_xform(x, 2.6, z)}\n'
+                     f'billboard = 1\ntext = "{p.stem}"\nfont_size = 48\npixel_size = 0.004')
+    cam_id = add_ext("Script", cam_script)
+    post = ""
+    if psx_post and (root / "_psx" / "psx_post.gdshader").is_file():
+        sh = add_ext("Shader", root / "_psx" / "psx_post.gdshader")
+        subs.append(f'[sub_resource type="ShaderMaterial" id="PostMat"]\nshader = ExtResource("{sh}")')
+        post = ('[node name="PSX" type="CanvasLayer" parent="."]\n\n'
+                '[node name="Post" type="ColorRect" parent="PSX"]\nanchors_preset = 15\nanchor_right = 1.0\n'
+                'anchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nmouse_filter = 2\n'
+                'material = SubResource("PostMat")')
+    subs += ['[sub_resource type="Environment" id="Env"]\nbackground_mode = 1\n'
+             'background_color = Color(0.06, 0.06, 0.08, 1)\nambient_light_source = 2\n'
+             'ambient_light_color = Color(0.55, 0.55, 0.6, 1)\nambient_light_energy = 0.6\n'
+             'fog_enabled = true\nfog_light_color = Color(0.08, 0.08, 0.1, 1)\nfog_density = 0.015',
+             '[sub_resource type="PlaneMesh" id="Floor"]\nsize = Vector2(200, 200)',
+             '[sub_resource type="StandardMaterial3D" id="FloorMat"]\nalbedo_color = Color(0.22, 0.22, 0.24, 1)']
+    rows = max(1, (len(items) + per_row - 1) // per_row)
+    cx = (min(len(items), per_row) - 1) * spacing / 2
+    head = [f"[gd_scene load_steps={len(ext) + len(subs) + 1} format=3]", "", *ext, "", *(s + "\n" for s in subs)]
+    base_nodes = [
+        '[node name="ForjaDemo" type="Node3D"]',
+        '[node name="WorldEnvironment" type="WorldEnvironment" parent="."]\nenvironment = SubResource("Env")',
+        f'[node name="Sun" type="DirectionalLight3D" parent="."]\ntransform = {_xform(0, 10, 0, 0.6, -0.9)}\n'
+        'shadow_enabled = true',
+        '[node name="Floor" type="MeshInstance3D" parent="."]\nmesh = SubResource("Floor")\n'
+        'material_override = SubResource("FloorMat")',
+        f'[node name="Camera" type="Camera3D" parent="."]\ntransform = {_xform(cx, 2.2, spacing * 1.5, 0, -0.15)}\n'
+        f'current = true\nscript = ExtResource("{cam_id}")',
+    ]
+    text = "\n".join(head) + "\n" + "\n\n".join(base_nodes + nodes + ([post] if post else [])) + "\n"
+    out = dest / "forja_demo.tscn"
+    out.write_text(text, encoding="utf-8")
+    return {"escena": str(out), "res": res_path(project, out), "modelos": len(scenes), "sprites": len(frames),
+            "materiales": len(mats), "imagenes": len(flat), "filas": rows}

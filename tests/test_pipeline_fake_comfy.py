@@ -145,3 +145,33 @@ def test_refine_ref_and_material(env, capsys):
     assert cli.main(["--config", str(cfg), "material", "rusty metal", "--size", "64", "--name", "metal"]) == 0
     m = json.loads(capsys.readouterr().out)
     assert Path(m["normal"]).is_file() and Path(m["material"]).is_file()
+
+
+def test_selftest_quick(env, capsys, monkeypatch):
+    tmp, cfg = env
+    proj = tmp / "juego"
+    proj.mkdir()
+    (proj / "project.godot").write_text("")
+    cfg.write_text(cfg.read_text() + f'\n[godot]\nproject = "{proj.as_posix()}"\n')
+    from forja import blender
+    monkeypatch.setattr(blender, "run", lambda exe, script, args, timeout=0: {"blender": "test"})
+    rc = cli.main(["--config", str(cfg), "selftest", "--quick"])
+    rep = json.loads(capsys.readouterr().out)
+    estados = {s["paso"]: s["estado"] for s in rep["pasos"]}
+    assert rc == 0, rep
+    assert estados["concepto"] == "ok" and estados["pixel"] == "ok" and estados["godot"] == "ok"
+    assert (proj / "assets/forja/_demo/forja_demo.tscn").is_file()
+
+
+def test_catalog_find_reuse(env, capsys):
+    tmp, cfg = env
+    assert cli.main(["--config", str(cfg), "pixel", "red potion bottle", "--n", "1", "--name", "pocion"]) == 0
+    capsys.readouterr()
+    assert cli.main(["--config", str(cfg), "catalog"]) == 0
+    assert json.loads(capsys.readouterr().out)["assets"] >= 1
+    assert cli.main(["--config", str(cfg), "find", "potion"]) == 0
+    r = json.loads(capsys.readouterr().out)["resultados"]
+    assert r and r[0]["id"] == "pocion"
+    assert cli.main(["--config", str(cfg), "--profile", "_ejemplo", "reuse", "pocion"]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert Path(res["destino"]).is_dir() and "_ejemplo" in res["destino"]

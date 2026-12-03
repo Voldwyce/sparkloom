@@ -27,6 +27,8 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
 8. **ai-toolkit** (opcional, para el LoRA de estilo): clónalo de github.com/ostris/ai-toolkit, sigue su instalación de Windows y pon la carpeta en `[training] ai_toolkit` y la de LoRAs de ComfyUI en `comfy_loras_dir`.
 9. **Godot**: `[godot] project` en `forja.toml` o, mejor, en cada perfil de `profiles/` (uno por juego).
 10. `python -m forja doctor` hasta `"listo": true`.
+11. **Prueba de arranque**: `python -m forja --profile <juego> selftest` (o `--quick` sin 3D). Genera un asset mínimo de cada tipo, lo instala en Godot y crea la escena de prueba. Lee `pasos`: para cada `FALLO` aplica el `arreglo` indicado y repite hasta que no quede ninguno. Los `opcional` no bloquean.
+12. Dile al usuario que abra `assets/forja/_demo/forja_demo.tscn` en Godot y pulse F6 para verlo todo (ratón + WASD, P para el filtro PSX).
 
 La lista de la compra con precios está en `COMPRAS.md`.
 

@@ -187,3 +187,29 @@ def test_module_fit_to_grid(tmp_path):
                                           "tex": 64, "fit_dims": [2.0, 0.2, 3.0], "collision": "trimesh",
                                           "normal_bake": False, "preview": False, "min_island": 0.01}, tmp_path)
     assert res["result"]["dims_m"] == [2.0, 0.2, 3.0] and res["snapped_verts"] > 0
+
+
+def test_fix_texture_mask_and_apply(tmp_path):
+    import numpy as np
+    from PIL import Image
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    run_script("process_mesh.py", {"input": str(src), "output": str(tmp_path / "m" / "m.glb"), "tris": 800,
+                                    "tex": 128, "normal_bake": False, "preview": False, "min_island": 0.01}, tmp_path)
+    glb = tmp_path / "m" / "m.glb"
+    mk = run_script("fix_texture.py", {"mode": "mask", "input": str(glb), "out_dir": str(tmp_path),
+                                        "view": "front", "box": [0.35, 0.25, 0.65, 0.5]}, tmp_path)
+    info = mk["images"]["m_albedo"]
+    assert 0.01 < info["coverage"] < 0.6
+    a = np.array(Image.open(info["albedo"]).convert("RGBA"))
+    m = np.array(Image.open(info["mask"]).convert("L")) > 127
+    a[m, :3] = [255, 0, 255]
+    fixed = tmp_path / "fixed.png"
+    Image.fromarray(a).save(fixed)
+    run_script("fix_texture.py", {"mode": "apply", "input": str(glb), "output": str(glb),
+                                   "images": {"m_albedo": str(fixed)}}, tmp_path)
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(glb))
+    img = next(i for i in bpy.data.images if i.size[0] == 128)
+    px = np.array(img.pixels[:]).reshape(-1, 4)
+    assert ((px[:, 0] > 0.9) & (px[:, 1] < 0.1) & (px[:, 2] > 0.9)).mean() > 0.01

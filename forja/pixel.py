@@ -478,3 +478,45 @@ def best_match(renders: list[Path], concept: Path) -> dict:
     per = {str(r): similarity(Image.open(r), con) for r in renders if Path(r).is_file()}
     best = max(per.items(), key=lambda kv: kv[1]["score"]) if per else (None, {"score": 0.0})
     return {"score": best[1]["score"], "vista": best[0], "detalle": per}
+
+
+# --------------------------------------------------------- relleno de zonas
+def inpaint_diffuse(img: Image.Image, mask: np.ndarray, iters: int = 400, noise: float = 0.0) -> Image.Image:
+    """Rellena la zona de la máscara difundiendo los colores del borde (sin IA).
+    Sirve para manchas, costuras y zonas estiradas pequeñas; para zonas grandes, usa el
+    workflow de inpainting de ComfyUI."""
+    a = np.array(img.convert("RGBA")).astype(np.float64)
+    m = mask.astype(bool)
+    known = ~m
+    out = a.copy()
+    out[m, :3] = 0
+    w = known.astype(np.float64)
+    acc = out[..., :3] * w[..., None]
+    k = np.array([[0.5, 1, 0.5], [1, 0, 1], [0.5, 1, 0.5]])
+    for _ in range(iters):
+        num = np.stack([ndimage.convolve(acc[..., c], k, mode="wrap") for c in range(3)], -1)
+        den = ndimage.convolve(w, k, mode="wrap")
+        fill = m & (den > 0)
+        new = num[fill] / den[fill][:, None]
+        acc[fill] = new
+        w = np.where(fill, 1.0, w)
+        out[fill, :3] = new
+        if fill.sum() == m.sum() and _ > 50:
+            break
+    if noise:
+        rng = np.random.default_rng(0)
+        out[m, :3] += rng.normal(0, noise, (int(m.sum()), 3))
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    out[..., 3] = a[..., 3].astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
+
+
+def composite_masked(base: Image.Image, patch: Image.Image, mask: np.ndarray, feather: float = 1.5) -> Image.Image:
+    """Pega el parche solo dentro de la máscara, con un borde suave."""
+    b = np.array(base.convert("RGBA")).astype(np.float64)
+    p = np.array(patch.convert("RGBA").resize(base.size, Image.LANCZOS)).astype(np.float64)
+    w = ndimage.gaussian_filter(mask.astype(np.float64), feather) if feather else mask.astype(np.float64)
+    w = np.clip(np.maximum(w, mask), 0, 1)[..., None]
+    out = b * (1 - w) + p * w
+    out[..., 3] = b[..., 3]
+    return Image.fromarray(out.astype(np.uint8), "RGBA")
