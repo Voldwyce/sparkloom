@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, engines, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, engines, newgame, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -1478,34 +1478,94 @@ def cmd_publish_check(cfg, a):
     return 0 if res["resumen"].startswith("LISTO") else 1
 
 
-def cmd_link(cfg, a):
-    root = Path(a.project).resolve()
+def link_project(root: Path, name: str | None = None, engine: str | None = None, force: bool = False,
+                 web_start: str = "", web_url: str = "") -> dict:
+    root = root.resolve()
     if not root.is_dir():
         raise SystemExit(f"No existe {root}")
-    name = a.name or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")
+    name = name or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")
+    here = Path(__file__).resolve().parent.parent
+    prof = here / "profiles" / f"{name}.toml"
+    if prof.exists() and not force:
+        raise SystemExit(f"Ya existe {prof} (usa --force para rehacerlo)")
     pal_file = None
     cols = ccgs.palette_from_art_bible(root)
     if len(cols) >= 2:
-        pal_file = Path(__file__).resolve().parent.parent / "palettes" / f"{name}.hex"
+        pal_file = here / "palettes" / f"{name}.hex"
         pal_file.write_text("\n".join(cols) + "\n", encoding="utf-8")
-    prof = Path(__file__).resolve().parent.parent / "profiles" / f"{name}.toml"
-    if prof.exists() and not a.force:
-        raise SystemExit(f"Ya existe {prof} (usa --force para rehacerlo)")
     eng, fw = (ccgs.engine(root), None) if ccgs.is_ccgs(root) else engines.detect(root)
-    if a.engine:
-        eng, fw = engines.get(a.engine).id, (a.engine if engines.get(a.engine).id == "web" and a.engine != "web"
-                                             else fw)
-    prof.write_text(ccgs.profile_toml(root, name, pal_file, eng, fw), encoding="utf-8")
+    if eng == "web" and not fw:
+        fw = engines.detect(root)[1]
+    if engine:
+        e = engines.get(engine)
+        eng, fw = e.id, (engine if e.id == "web" and engine not in ("web", "vanilla") else fw)
+    text = ccgs.profile_toml(root, name, pal_file, eng, fw)
+    if web_start:
+        text = text.replace('start = ""', f'start = "{web_start}"')
+    if web_url:
+        text = text.replace('url = ""', f'url = "{web_url}"')
+    prof.write_text(text, encoding="utf-8")
     res = {"perfil": name, "archivo": str(prof), "motor": engines.get(eng).label, "framework": fw,
-           "ccgs": ccgs.is_ccgs(root),
-           "paleta": str(pal_file) if pal_file else None,
+           "ccgs": ccgs.is_ccgs(root), "paleta": str(pal_file) if pal_file else None,
            "art_bible": str(root / "design/art/art-bible.md") if (root / "design/art/art-bible.md").is_file()
            else None,
-           "siguiente": f"usa --profile {name}; Claude rellena [style] leyendo el art bible"}
+           "siguiente": f"dentro de la carpeta, `forja` usa el perfil {name} solo; Claude rellena [style]"}
     if eng == "godot" and (root / "project.godot").is_file():
         playtest.install(root)
         res["playtest"] = "autoload ForjaPlaytest instalado (no hace nada si no se lanza con --forja-playtest)"
-    say(res)
+    return res
+
+
+def cmd_link(cfg, a):
+    say(link_project(Path(a.project), a.name, a.engine, a.force))
+
+
+def cmd_new(cfg, a):
+    """Juego nuevo: plantilla CCGS (o esqueleto propio) + plugin de Forja + perfil, en un paso."""
+    title = a.name
+    slug = newgame.slug(title)
+    dest = (Path(a.dir) if a.dir else Path.cwd()) / slug
+    template = None if a.template in ("ninguna", "none", "no") else (a.template or newgame.CCGS_URL)
+    if template is None and not a.engine:
+        raise SystemExit("Sin plantilla hace falta el motor: --engine godot | three | phaser | pixi | babylon | web | "
+                         "unity | unreal | bevy | love2d | raylib | monogame | defold | pygame")
+    steps = []
+    if template:
+        newgame.clone_template(template, dest)
+        steps.append(f"plantilla copiada ({template})")
+    else:
+        dest.mkdir(parents=True, exist_ok=True)
+        if any(dest.iterdir()):
+            raise SystemExit(f"{dest} ya existe y no está vacía")
+    eng = engines.get(a.engine or "web")
+    fw = a.engine if eng.id == "web" and a.engine not in (None, "web") else ("vanilla" if eng.id == "web" else None)
+    if not template:
+        if eng.id == "godot":
+            steps.append("esqueleto de Godot: " + ", ".join(newgame.scaffold_godot(dest, title, a.dim)))
+        elif eng.id == "web":
+            steps.append(f"esqueleto web ({fw}, Vite): " + ", ".join(newgame.scaffold_web(dest, title, fw)))
+        else:
+            newgame.scaffold_note(dest, eng.label)
+            steps.append(f"carpeta preparada: crea el proyecto con {eng.label} dentro")
+    if newgame.git_init(dest):
+        steps.append("repositorio git nuevo (sin commits)")
+    steps.append(f"plugin de Forja activado para este proyecto en {newgame.enable_plugin(dest).name}")
+    web = eng.id == "web"
+    link = link_project(dest, slug, a.engine or ("web" if template else None), force=a.force,
+                        web_start="npm run dev" if web else "", web_url="http://localhost:5173" if web else "")
+    nxt = [f"cd {dest}", "claude   (acepta el plugin de Forja cuando lo pregunte)"]
+    if template:
+        engine_arg = {"godot": "godot", "unity": "unity", "unreal": "unreal"}.get(eng.id, "web")
+        nxt += [f"/setup-engine {engine_arg}" + (f"  (y elige {fw})" if web and fw not in (None, "vanilla") else ""),
+                "/start   (o /prototype con tu idea)",
+                "si cambias de motor con /setup-engine: forja link . --force"]
+    elif web:
+        nxt.insert(1, "npm install")
+        nxt.append("forja playtest --seconds 3   (arranca npm run dev y comprueba que va)")
+    elif eng.id == "godot":
+        nxt.append("abre la carpeta en Godot una vez para que importe el proyecto")
+    say({"juego": title, "carpeta": str(dest), "motor": eng.label, "framework": fw, "pasos": steps,
+         "perfil": link, "siguiente": nxt})
 
 
 def ccgs_root(cfg, a) -> Path:
@@ -1913,6 +1973,16 @@ def build_parser() -> argparse.ArgumentParser:
                    " (o three, babylon, phaser, pixi...); por defecto se detecta")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_link)
+
+    s = sp.add_parser("new", help="juego nuevo: plantilla Claude-Code-Game-Studios (o esqueleto) + Forja enlazada")
+    s.add_argument("name", help='nombre del juego, p. ej. "Mi juego"')
+    s.add_argument("--engine", help="godot | three | phaser | pixi | babylon | web | unity | unreal | bevy | love2d | "
+                                    "raylib | monogame | defold | pygame (con plantilla, por defecto web)")
+    s.add_argument("--template", help="URL o carpeta de la plantilla (por defecto CCGS); 'ninguna' = esqueleto propio")
+    s.add_argument("--dir", help="carpeta donde crearlo (por defecto, la actual)")
+    s.add_argument("--dim", choices=["2d", "3d"], default="3d", help="Godot sin plantilla: escena 2D o 3D")
+    s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
+    s.set_defaults(fn=cmd_new)
 
     s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios: ver, pasar a lote y marcar estado")
     s.add_argument("action", choices=["specs", "batch", "status"])

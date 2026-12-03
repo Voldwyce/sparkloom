@@ -40,6 +40,7 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Probar el juego, ver si arranca, grabar, tráiler, vídeo corto | `forja-jugar` |
 | Publicar, créditos, declaración de IA, secretos | `forja-publicar` |
 | Proyecto de Claude-Code-Game-Studios, fichas de `/asset-spec` | `forja-ccgs` |
+| Empezar un juego nuevo | `forja new "Nombre" --engine <motor>` (plantilla CCGS + Forja; `--template ninguna` para un esqueleto mínimo). Si no dice motor, pregúntalo con AskUserQuestion; si no sabe si quiere CCGS, recomiéndalo para juegos con diseño y fases, y el esqueleto para prototipos rápidos |
 | Usar en el juego algo ya generado | `forja install <archivo>` (formato del motor del perfil) |
 | "¿Cómo lo cargo en mi código?" | lee `forja_manifest.json` de la carpeta de assets y el ayudante de `_forja/` (JS web, C# Unity, Python Unreal) y escribe el código de carga en el lenguaje del juego |
 

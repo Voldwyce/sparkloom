@@ -8,7 +8,9 @@ Se recogen errores de la consola y excepciones de la página, y los FPS reales d
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import socket
 import subprocess
 import time
@@ -60,10 +62,11 @@ def start_server(project: Path, start: str | None, url: str | None, port: int = 
     if url and _port_open(url):
         return url, None
     if start:
-        proc = subprocess.Popen(start, shell=True, cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        proc = subprocess.Popen(start, shell=True, cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                **_new_group())
         target = url or "http://localhost:5173"
         if not wait_url(target, 90):
-            proc.terminate()
+            stop(proc)
             raise SystemExit(f"El servidor ('{start}') no respondió en {target}. Pon [web] url con la dirección buena")
         return target, proc
     root = project / "dist" if (project / "dist" / "index.html").is_file() else project
@@ -73,12 +76,33 @@ def start_server(project: Path, start: str | None, url: str | None, port: int = 
     port = port or _free_port()
     import sys
     proc = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"], cwd=root,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_new_group())
     target = f"http://127.0.0.1:{port}/"
     if not wait_url(target, 20):
         proc.terminate()
         raise SystemExit("No pude servir la carpeta del juego")
     return target, proc
+
+
+def _new_group() -> dict:
+    return ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+            else {"start_new_session": True})
+
+
+def stop(proc) -> None:
+    """Para el servidor y sus hijos (npm lanza node/vite por debajo)."""
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        elif os.getpgid(proc.pid) != os.getpgrp():   # nunca nuestro propio grupo
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        else:
+            proc.terminate()
+        proc.wait(timeout=10)
+    except Exception:  # noqa: BLE001
+        proc.kill()
 
 
 def _free_port() -> int:
@@ -196,8 +220,7 @@ def run(project: Path, scenario: dict, out: Path, url: str | None = None, start:
                 video = Path(page.video.path())
             browser.close()
     finally:
-        if proc:
-            proc.terminate()
+        stop(proc)
     report = {"screenshots": shots, "failures": failures, "fps": fps, "steps": steps_log,
               "seconds": round(time.time() - t0, 1)}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")

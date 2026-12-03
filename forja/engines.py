@@ -262,11 +262,17 @@ def ensure_helpers(project: Path, eng: Engine, assets_rel: str) -> list[str]:
                 continue
             rel = f.relative_to(src)
             dest = project / assets_rel / "_forja" / rel
-            dest.parent.mkdir(parents=True, exist_ok=True)
             text = f.read_text(encoding="utf-8").replace("__FORJA_ASSETS__", assets_rel)
-            if not dest.is_file() or dest.read_text(encoding="utf-8") != text:
-                dest.write_text(text, encoding="utf-8")
-                out.append(str(dest))
+            targets = [dest]
+            # proyectos web con bundler (Vite...): una copia en src/ para importarla normalmente;
+            # los archivos de public/ no se pueden importar desde el código
+            if h == "web" and (project / "package.json").is_file() and (project / "src").is_dir():
+                targets.append(project / "src" / "forja" / rel)
+            for t in targets:
+                t.parent.mkdir(parents=True, exist_ok=True)
+                if not t.is_file() or t.read_text(encoding="utf-8") != text:
+                    t.write_text(text, encoding="utf-8")
+                    out.append(str(t))
     return out
 
 

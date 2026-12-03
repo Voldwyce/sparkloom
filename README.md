@@ -82,6 +82,18 @@ Abre Claude Code aquí (o en tu proyecto con el plugin) y pide:
 
 La skill `forja` entiende la petición, te pregunta con opciones solo lo que falta (juego, tipo, tamaño, extras) y pasa a la skill que toca: `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote` o `forja-ccgs`.
 
+## Empezar un juego nuevo
+
+```bash
+forja new "Mi juego" --engine godot          # plantilla Claude-Code-Game-Studios + Forja enlazada
+forja new "Mi juego" --engine three          # (o phaser, pixi, babylon, unity, unreal, bevy...)
+forja new "Prototipo" --template ninguna --engine phaser   # sin plantilla: esqueleto mínimo que ya arranca
+```
+
+Con plantilla (por defecto, [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)): la clona sin su historial y empieza un repositorio nuevo, activa el plugin de Forja solo en tu máquina (`.claude/settings.local.json`; Claude Code te pide confirmarlo al abrir el proyecto) y crea el perfil del juego. Después: `claude`, `/setup-engine <motor>` y `/start`. `--template` acepta otra URL o carpeta.
+
+Sin plantilla (`--template ninguna`): Godot (proyecto con escena 2D o 3D, `--dim`) o web con Vite (Three.js, Phaser, PixiJS, Babylon o canvas) que ya se ve y se prueba con `forja playtest`; en el resto de motores prepara la carpeta y el perfil para que crees el proyecto con su editor.
+
 ## Motores y frameworks
 
 `forja link <carpeta>` detecta el motor (project.godot, package.json con three/phaser/pixi..., .uproject, Cargo.toml con bevy, main.lua, game.project...) y crea el perfil; `--engine` lo fuerza. Luego `--godot`/`--instalar` en cualquier comando deja el asset en el proyecto así:

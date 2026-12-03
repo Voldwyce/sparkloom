@@ -229,3 +229,65 @@ function f(){ if(gl){gl.clearColor(0.1,0.5,0.2,1);gl.clear(gl.COLOR_BUFFER_BIT);
     px = Image.open(res["capturas"][0]).convert("RGB").getpixel((320, 180))
     assert px[1] > 100 and px[0] < 60          # WebGL dibujó el verde
     assert res["video"].endswith(".mp4") and Path(res["video"]).is_file()
+
+
+@pytest.fixture()
+def repo_tmp(tmp_path, monkeypatch):
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "palettes").mkdir()
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "forja" / "cli.py"))
+    return tmp_path
+
+
+def test_new_from_template(repo_tmp, capsys):
+    tpl = repo_tmp / "plantilla"
+    (tpl / ".claude").mkdir(parents=True)
+    (tpl / "project.yaml").write_text("schema_version: 1\n")
+    (tpl / "CLAUDE.md").write_text("# CCGS\n")
+    (tpl / ".claude/settings.json").write_text('{"hooks": {}}')
+    (tpl / ".gitignore").write_text(".claude/settings.local.json\n")
+    cli.main(["new", "Mi Juego", "--template", str(tpl), "--engine", "phaser", "--dir", str(repo_tmp / "juegos")])
+    res = json.loads(capsys.readouterr().out)
+    dest = repo_tmp / "juegos" / "mi-juego"
+    assert (dest / "CLAUDE.md").is_file() and res["perfil"]["ccgs"]
+    loc = json.loads((dest / ".claude/settings.local.json").read_text())
+    assert loc["enabledPlugins"] == {"forja@forja": True}
+    assert loc["extraKnownMarketplaces"]["forja"]["source"]["source"] == "directory"
+    assert json.loads((dest / ".claude/settings.json").read_text()) == {"hooks": {}}   # la de CCGS intacta
+    p = tomllib.loads((repo_tmp / "profiles/mi-juego.toml").read_text())
+    assert p["project"]["engine"] == "web" and p["project"]["framework"] == "phaser"
+    assert p["ccgs"]["root"].endswith("mi-juego") and p["web"]["start"] == "npm run dev"
+    assert any("/setup-engine web" in s for s in res["siguiente"])
+    with pytest.raises(SystemExit):   # no pisa una carpeta con cosas
+        cli.main(["new", "Mi Juego", "--template", str(tpl), "--dir", str(repo_tmp / "juegos")])
+
+
+@pytest.mark.parametrize("engine,expect", [
+    ("godot", ["project.godot", "main.tscn"]),
+    ("three", ["package.json", "index.html", "src/main.js", "src/forja/forja.js",
+               "public/assets/forja/_forja/forja.js"]),
+    ("pixi", ["src/main.js"]),
+    ("bevy", ["LEEME_FORJA.md"]),
+])
+def test_new_without_template(repo_tmp, capsys, engine, expect):
+    cli.main(["new", f"Prueba {engine}", "--template", "ninguna", "--engine", engine, "--dir", str(repo_tmp)])
+    res = json.loads(capsys.readouterr().out)
+    dest = repo_tmp / f"prueba-{engine}"
+    for rel in expect:
+        assert (dest / rel).is_file(), rel
+    p = tomllib.loads((repo_tmp / f"profiles/prueba-{engine}.toml").read_text())
+    assert p["project"]["engine"] == engines.get(engine).id
+    if engine == "godot":
+        assert "ForjaPlaytest=" in (dest / "project.godot").read_text()
+    if engine == "three":
+        pkg = json.loads((dest / "package.json").read_text())
+        assert "three" in pkg["dependencies"] and pkg["scripts"]["dev"] == "vite"
+        if shutil.which("node"):
+            for js in ("src/main.js", "src/forja/forja.js"):
+                assert subprocess.run(["node", "--check", str(dest / js)]).returncode == 0
+    assert res["perfil"]["perfil"] == f"prueba-{engine}"
+
+
+def test_new_needs_engine_without_template(repo_tmp):
+    with pytest.raises(SystemExit):
+        cli.main(["new", "X", "--template", "ninguna", "--dir", str(repo_tmp)])

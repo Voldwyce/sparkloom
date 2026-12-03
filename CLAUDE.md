@@ -6,6 +6,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 
 - CLI: `forja <comando>` (o `python -m forja` desde esta carpeta). Todo devuelve JSON con rutas.
 - Skills: empieza por `forja` (entiende la petición y pregunta con opciones); luego `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote`, `forja-ccgs`, `forja-setup` (en `.claude/skills/`; también como plugin vía `.claude-plugin/`).
+- Juego nuevo: `forja new "Nombre" --engine <motor>` (plantilla CCGS + plugin + perfil; `--template ninguna` = esqueleto Godot o web con Vite).
 - Perfiles en `profiles/` (`--profile`, personales: no se suben a git; plantilla `_ejemplo.toml`; `forja link <carpeta>` crea uno). Dentro de un proyecto enlazado se elige solo.
 - Motor: cualquiera (`forja/engines.py`): Godot recibe escenas y recursos; web, Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame reciben sus formatos (FBX/GLB, atlas, .meta, Paper2D, Tiled, WAV/M4A) y `forja_manifest.json`. `forja link` detecta el motor. Nombres: `[project] naming` kebab | snake | pascal.
 - Playtest/grabación: Godot (autoload) y web (Playwright). Unity/Unreal: aún no.

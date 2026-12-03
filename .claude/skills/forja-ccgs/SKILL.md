@@ -9,7 +9,11 @@ CCGS diseña (art bible, fichas de assets, manifiesto); Forja produce. Esta skil
 
 Requiere el comando `forja` en el PATH (lo instala `scripts/setup.ps1` de Forja). Si no responde, pide al usuario que instale Forja (skill `forja-setup` en su repo) y para.
 
-## 1. Enlazar (una vez por proyecto)
+## 0. Juego nuevo
+
+`forja new "Nombre" --engine <motor>` clona CCGS, activa este plugin y crea el perfil de una vez. Luego, en el proyecto: `/setup-engine` y `/start`. Si `/setup-engine` acaba en otro motor del que se dijo, `forja link . --force`.
+
+## 1. Enlazar (proyecto CCGS que ya existe)
 
 `forja link .` en la raíz del proyecto:
 - Crea el perfil (motor desde `project.yaml`: Godot, Web, Unity o Unreal; carpeta `assets/`, `Assets/Forja` o `Content/Forja`; nombres `snake` o `pascal`; en Web detecta Three.js, Phaser, PixiJS... por `package.json`), saca la paleta de `design/art/art-bible.md` y, en Godot, instala el autoload de playtest.
