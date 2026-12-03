@@ -59,5 +59,6 @@ if (-not (Get-Command ktx -ErrorAction SilentlyContinue)) {
 }
 
 & .\.venv\Scripts\python.exe -m pytest -q
+Write-Host "Gratis: retopología en quads con 'forja herramienta qremeshify' y Aseprite compilado con 'forja herramienta aseprite --deps' (10-30 min)." -ForegroundColor Yellow
 Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
 Write-Host "  forja doctor"

@@ -21,7 +21,7 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - Modelo de edición para `edit_api.json` (referencias, refinado y vistas): FLUX.2 klein 4B con referencia.
    - **Sonido** (sección *Sonido* de `workflows/README.md`): ACE-Step 1.5 (música, plantilla oficial), Stable Audio 3 Small SFX (efectos; licencia comunitaria con registro), y un nodo de voz: Qwen3-TTS (diseña voces con texto) o Chatterbox (clona) o Kokoro (rápido, voces fijas).
 3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
-4. **Blender** 4.2+ (ruta en `forja.toml`) + addon **Quad Remesher** (licencia de pago; ver `COMPRAS.md`).
+4. **Blender** 4.2+ (ruta en `forja.toml`). Retopología gratis: `forja herramienta qremeshify`. Aseprite gratis: `forja herramienta aseprite` (en Windows añade `--deps` la primera vez; tarda 10-30 min). Quad Remesher es opcional (ver `COMPRAS.md`).
 5. **MCP** (ya declarados en `.mcp.json`; Claude Code pedirá aprobarlos):
    - `blender`: `uvx blender-mcp` + addon de blender-mcp en Blender (panel N > BlenderMCP > Connect).
    - `aseprite`: `uvx aseprite-live-mcp` (funciona sin abrir Aseprite; para el modo en vivo, su README explica el script puente).
@@ -46,7 +46,8 @@ La lista de la compra con precios está en `COMPRAS.md`.
 - *Playtest sin capturas*: Godot necesita ventana (no `--headless`); revisa `[godot] exe`.
 - *Playtest web: "No sé cómo arrancar el juego"*: pon `[web] url` (si ya está arrancado) o `[web] start` en el perfil.
 - *Unity/Unreal: modelos sin convertir*: la conversión a FBX usa Blender; revisa `[blender] exe`.
-- *QuadriFlow falló*: Forja usa decimate automáticamente; para personajes, Quad Remesher en vivo (skill forja-3d, paso 4).
+- *QuadriFlow falló*: Forja usa decimate automáticamente; para personajes instala QRemeshify (`forja herramienta qremeshify`), o Quad Remesher en vivo si lo tienes (skill forja-3d).
+- *Compilar Aseprite falla*: revisa que `forja doctor` no marque faltas; en Windows, `forja herramienta aseprite --deps` y vuelve a lanzarlo en una terminal nueva. Nunca subas ni compartas el ejecutable (EULA).
 - *El rig sale raro*: la malla debe estar en A-pose o T-pose y de pie; repite el concepto con esa pose.
 - *Animaciones desplazadas o gigantes*: revisa `escala_cadera` en el JSON de `animate`; baja las animaciones de Mixamo con el mismo personaje y en 30 fps.
 - **Nunca** instales Hunyuan3D: su licencia no es válida en la UE.

@@ -95,7 +95,8 @@ forja godot out/<n>/<n>.glb
 
 - `character`: Make-It-Animatable (esqueleto Mixamo) + biblioteca Mixamo del usuario → `<n>_animated.glb`. Revisa en el JSON de `animate` que `huesos_sin_pareja` esté vacío y `escala_cadera` esté entre 0,5 y 2.
 - `creature`: UniRig. No hay animaciones automáticas: avisa al usuario de que hay que animarla aparte (o usar la ruta de sprites si es 2D).
-- Si quiere topología aún mejor y tiene Quad Remesher, usa Blender abierto vía MCP `blender`:
+- Topología: `character` y `creature` usan `--retopo auto` = **QRemeshify** (quads, gratis) si está instalado (`forja herramienta qremeshify`); si no, QuadriFlow. El JSON de `process` dice cuál se usó en `retopo` y cuántas pasadas hizo en `qremeshify.intentos`. Si los quads salen retorcidos (formas en espiral), prueba `--retopo quadriflow` y compara las vistas previas.
+- Solo si el usuario tiene Quad Remesher y lo anterior no basta, usa Blender abierto vía MCP `blender`:
 ```python
 exec(open(r"<repo>/blender_scripts/qr_live.py", encoding="utf-8").read())
 forja_qr_set_dir(r"<repo>/blender_scripts")

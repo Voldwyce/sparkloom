@@ -4,18 +4,19 @@ Precios de diciembre de 2026, en euros con IVA. Pueden cambiar.
 
 ## Imprescindible
 
-| Qué | Para qué | Precio |
-|---|---|---|
-| **Quad Remesher "For ALL softwares"**, licencia Pro perpetua (exoside.com) | Retopología de calidad (Claude la maneja vía blender-mcp) | **~155 €** (~146 € si pagas en dólares con Revolut) |
-| **Aseprite** (Steam) | Claude lo maneja por CLI y MCP: empaqueta animaciones, retoca y exporta | **16,79 €** |
+**Nada: 0 €.** Lo que antes era de pago tiene sustituto gratis que Forja instala o compila por ti:
 
-**Total: ~172 €**
+| Antes (de pago) | Ahora (gratis) | Cómo | Diferencia |
+|---|---|---|---|
+| Quad Remesher (~155 €) | **QRemeshify** (GPL-3, QuadWild Bi-MDF) | `forja herramienta qremeshify`; desde entonces `--kind character/creature` lo usa solo (`--retopo auto`) | Parecida. Mejor en piezas con agujeros y aristas duras; peor en formas en espiral. Si falla, Forja cae a QuadriFlow |
+| Aseprite (16,79 €) | **Aseprite compilado** desde su código oficial | `forja herramienta aseprite` (en Windows, `--deps` instala Git, CMake, Ninja y VS Build Tools con winget) | Ninguna: es el mismo programa. Su EULA permite compilarlo para ti y vender lo que hagas; **no** permite pasar el ejecutable a nadie |
+| UVPackmaster | Empaquetador moderno de Blender (forma cóncava exacta + rotación libre), ya usado por `forja process` y `forja lightmap` | Automático | Algo menos denso. Para apurar a mano: **Packer-IO** (gratis, uso comercial) con **UnwrellaConnect** (MIT, Blender 4.2+) |
 
-Las licencias *Indie* de Quad Remesher son más baratas pero **no permiten uso comercial**.
+Compra solo si notas la diferencia con tus modelos: **Quad Remesher Pro perpetua (~155 €)** para personajes que QRemeshify no deje bien (las licencias *Indie* no permiten uso comercial), o **Aseprite en Steam (16,79 €)** si prefieres actualizaciones automáticas y apoyar a sus autores.
 
 ## Opcional: 3D de alto nivel
 
-Nada de esto es necesario (Forja ya hornea lightmaps y hace efectos sin ellos), pero ahorra mucho tiempo si vas a por gráficos "AAA":
+No hace falta: `forja lightmap` ya hornea sin ruido (OIDN) y `forja vfx --motor blender` hace fuego, humo y explosiones. Solo si un juego concreto lo pide:
 
 | Qué | Para qué | Precio |
 |---|---|---|
@@ -39,6 +40,7 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 - LoRAs de pixel art: `tarn59/pixel_art_style_lora_z_image_turbo`, `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo`, `nerijs/pixel-art-xl`, `Limbicnation/pixel-art-lora` (revisa la licencia de cada una antes de vender)
 - ComfyUI-BrainDead (Make-It-Animatable)
 - Blender, blender-mcp, aseprite-live-mcp, Godot 4
+- QRemeshify (GPL-3; Forja lo usa como programa aparte, no lo incluye), Packer-IO y UnwrellaConnect (MIT)
 - Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
 - 3D de alto nivel: three.js WebGPU (MIT), Spark (MIT, Gaussian splats en three.js), TripoSplat (MIT), Qwen 360 Diffusion (MIT), gltf-transform y KTX-Software (KTX2), Steam Audio (Apache 2.0, sonido espacial con oclusión; para Godot, godot-steam-audio, MIT)
 - Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), MOSS-SoundEffect v2.0 (Apache 2.0, efectos y ambientes), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)

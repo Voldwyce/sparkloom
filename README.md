@@ -21,7 +21,7 @@ Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md +
 | Problema | Qué hace Forja |
 |---|---|
 | Mallas sucias, escala aleatoria | Limpieza, escala real en metros, origen en la base |
-| Topología caótica | Decimate, vóxel + QuadriFlow o Quad Remesher en vivo |
+| Topología caótica | Decimate, QRemeshify (quads gratis), vóxel + QuadriFlow o Quad Remesher en vivo |
 | Texturas pegadas a la malla densa | UVs nuevas + bake de color y normales |
 | Colisiones a mano | Colisión convexa o exacta que Godot crea al importar |
 | Ruedas y puertas pegadas | Piezas separadas, cada una con su pivote |
@@ -61,7 +61,7 @@ Forja no reinventa lo que ya existe y es bueno: lo integra. Todo local y con lic
 | Parte | Qué usa |
 |---|---|
 | Imágenes y pixel art | Z-Image Turbo, FLUX.2 klein 4B, SDXL + LoRAs de pixel art (ComfyUI) |
-| 3D | TRELLIS.2, Make-It-Animatable, UniRig, Blender, Quad Remesher |
+| 3D | TRELLIS.2, Make-It-Animatable, UniRig, Blender, QRemeshify |
 | Efectos visuales | [spritefx](https://github.com/HoangLong256/spritefx) (MIT); Wan 2.2 imagen a vídeo (Apache 2.0); procedural propio |
 | Interfaz | el modelo de imagen del perfil + recorte y 9-slice automáticos; procedural propio |
 | Sonido | ACE-Step 1.5, MOSS-SoundEffect v2.0 (o Stable Audio), Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |

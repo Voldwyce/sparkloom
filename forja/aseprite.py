@@ -19,8 +19,12 @@ def find_exe(configured: str) -> str:
     found = shutil.which(configured or "aseprite")
     if found:
         return found
+    from .herramientas import aseprite_exe  # compilado por `forja herramienta aseprite`
+    if aseprite_exe().is_file():
+        return str(aseprite_exe())
     raise AsepriteError(
-        "No encuentro Aseprite. Pon la ruta a Aseprite.exe en forja.toml > [aseprite] exe "
+        "No encuentro Aseprite. Compílalo gratis con `forja herramienta aseprite`, o pon la ruta "
+        "a Aseprite.exe en forja.toml > [aseprite] exe "
         "(en Steam suele ser C:/Program Files (x86)/Steam/steamapps/common/Aseprite/Aseprite.exe).")
 
 

@@ -19,6 +19,7 @@ jobs:
           pip install -r requirements.txt pyflakes
           pip install bpy || echo "bpy no disponible para esta versión de Python: se saltan las pruebas de Blender"
           python -m playwright install --with-deps chromium
+          python -m forja herramienta qremeshify || echo "QRemeshify no descargado: se salta su prueba"
       - name: Godot (sin ventana)
         run: |
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"

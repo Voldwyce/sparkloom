@@ -2,7 +2,8 @@
 
 Uso (lo lanza forja):  blender -b --python process_mesh.py -- args.json
 
-args: input, output, name, height, tris, tex, retopo (decimate|voxel|quadriflow|none),
+args: input, output, name, height, tris, tex,
+      retopo (auto|qremeshify|quadriflow|decimate|voxel|none), qremeshify_path,
       voxel_res, normal_bake, psx_tex, min_island, preview, preview_dir,
       collision (none|convex|trimesh), origin (base|center|grip),
       keep_parts (bool), part_names (lista), min_part (fracción de caras para ser pieza)
@@ -149,6 +150,80 @@ def quadriflow(obj, target_tris) -> bool:
         return False
 
 
+def has_qremeshify(path=None) -> bool:
+    """QRemeshify (GPL-3, gratis) instalado como extensión; o cargado desde una carpeta."""
+    try:
+        bpy.ops.qremeshify.remesh.get_rna_type()
+        return True
+    except (AttributeError, KeyError, RuntimeError):
+        pass
+    if path and os.path.isdir(os.path.join(path, "QRemeshify")):
+        sys.path.insert(0, path)
+        try:
+            import QRemeshify  # noqa: PLC0415
+            QRemeshify.register()
+            bpy.ops.qremeshify.remesh.get_rna_type()
+            return True
+        except Exception as e:  # noqa: BLE001
+            print("No se pudo cargar QRemeshify:", e)
+    return False
+
+
+def _qremesh_once(obj, scale, sharp_angle):
+    sc = bpy.context.scene
+    sc.quadwild_props.enableSharp = True
+    sc.quadwild_props.sharpAngle = sharp_angle
+    sc.quadwild_props.enableSmoothing = True
+    sc.quadpatches_props.scaleFact = scale
+    obj.hide_set(False)
+    select_only(obj)
+    before = set(bpy.data.objects)
+    r = bpy.ops.qremeshify.remesh()
+    new = [o for o in bpy.data.objects if o not in before and o.type == "MESH"]
+    obj.hide_set(False)
+    if "FINISHED" not in r or not new:
+        return None
+    return new[-1]
+
+
+def qremeshify(obj, target_tris, sharp_angle=35) -> dict | None:
+    """Retopología en quads con QRemeshify. Ajusta la escala de los quads hasta acercarse
+    al presupuesto (caras ~ escala^-1.5, medido) y sustituye la malla de obj."""
+    target = max(40, int(target_tris // 2))
+    decimate(obj, max(target_tris * 8, 20000))  # más rápido y estable sobre mallas muy densas
+    scale, exp, tries, best = 1.0, 1.5, [], None
+    for _ in range(3):
+        new = _qremesh_once(obj, scale, sharp_angle)
+        if new is None:
+            break
+        n = face_count(new)
+        tries.append({"escala": round(scale, 3), "caras": n})
+        if best is None or abs(n - target) < abs(face_count(best) - target):
+            if best is not None:
+                bpy.data.objects.remove(best, do_unlink=True)
+            best = new
+        else:
+            bpy.data.objects.remove(new, do_unlink=True)
+        if 0.75 * target <= n <= 1.3 * target:
+            break
+        if len(tries) >= 2:  # exponente medido con las dos últimas pasadas
+            (s1, n1), (s2, n2) = [(t["escala"], t["caras"]) for t in tries[-2:]]
+            if s1 != s2 and n1 > 0 and n2 > 0 and n1 != n2:
+                exp = max(0.5, min(3.0, -math.log(n2 / n1) / math.log(s2 / s1)))
+        scale = max(0.05, min(10.0, scale * (n / target) ** (1 / exp)))
+    if best is None:
+        return None
+    old = obj.data
+    obj.data = best.data.copy()
+    for m in list(best.modifiers):  # simetría opcional
+        best.modifiers.remove(m)
+    bpy.data.objects.remove(best, do_unlink=True)
+    bpy.data.meshes.remove(old)
+    quads = sum(1 for p in obj.data.polygons if len(p.vertices) == 4)
+    return {"intentos": tries, "caras": face_count(obj),
+            "quads_pct": round(100 * quads / max(1, face_count(obj)))}
+
+
 def smooth_shading(obj, angle_deg=40):
     me = obj.data
     for p in me.polygons:
@@ -168,10 +243,7 @@ def uv_unwrap(obj, margin):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin)
-    try:
-        bpy.ops.uv.pack_islands(margin=margin)
-    except RuntimeError:
-        pass
+    fc.pack_uvs(margin)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -449,6 +521,16 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
     scene.collection.objects.link(low)
     mn, mx = fc.world_bbox([high])
     used = retopo
+    if retopo == "auto":
+        retopo = "qremeshify" if has_qremeshify(a.get("qremeshify_path")) else "quadriflow"
+        used = retopo
+    if retopo == "qremeshify":
+        info = qremeshify(low, target, a.get("qr_sharp", 35)) if has_qremeshify(a.get("qremeshify_path")) else None
+        if info:
+            used = "qremeshify"
+            a.setdefault("_qremeshify", []).append({"pieza": name, **info})
+        else:
+            used, retopo = "quadriflow (QRemeshify no disponible o falló)", "quadriflow"
     if retopo in ("voxel", "quadriflow"):
         voxel(low, max((mx - mn).z, (mx - mn).length * 0.5), a.get("voxel_res", 256))
     if retopo == "quadriflow":
@@ -551,7 +633,8 @@ def run(a):
             "source_had_textures": has_source_tex, "parts": [lo.name for lo in lows],
             "collision": a.get("collision", "none"), "origin": a.get("origin", "base"),
             "fit_dims": fit_dims, "snapped_verts": snapped,
-            "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev}
+            "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev,
+            "qremeshify": a.get("_qremeshify")}
 
 
 if __name__ == "__main__":

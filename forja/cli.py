@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, engines, newgame, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, audio, herramientas, blender, cards, catalog, ccgs, comfy, engines, newgame, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -200,7 +200,8 @@ def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool =
     d = workdir(cfg, name)
     out = d / f"{name}.glb"
     args = {"input": str(Path(mesh).resolve()), "output": str(out), "name": name,
-            "preview": preview, "preview_dir": str(d / "preview"), **p}
+            "preview": preview, "preview_dir": str(d / "preview"),
+            "qremeshify_path": cfg.get("blender", "qremeshify") or str(herramientas.qremeshify_dir()), **p}
     res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args)
     if res.get("previews"):
         res["contact_sheet"] = str(pixel.contact_sheet([Path(x) for x in res["previews"]],
@@ -475,6 +476,8 @@ def cmd_doctor(cfg, a):
         rep["aseprite"] = f"OK ({aseprite.find_exe(cfg.get('aseprite', 'exe'))})"
     except aseprite.AsepriteError as e:
         rep["aseprite"] = f"opcional: {e}"
+    rep["qremeshify"] = ("OK (retopología en quads gratis)" if herramientas.qremeshify_installed()
+                         else "opcional: forja herramienta qremeshify")
     lib = cfg.get("animations", "library")
     rep["animaciones"] = (f"OK, {len(list(Path(lib).glob('*.fbx')))} FBX" if lib and Path(lib).is_dir()
                           else "opcional: sin biblioteca Mixamo configurada")
@@ -1688,7 +1691,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--tris", type=int)
     s.add_argument("--tex", type=int)
     s.add_argument("--psx-tex", type=int)
-    s.add_argument("--retopo", choices=["decimate", "voxel", "quadriflow", "none"])
+    s.add_argument("--retopo", choices=["auto", "qremeshify", "quadriflow", "decimate", "voxel", "none"],
+                   help="auto: QRemeshify si está instalado, si no QuadriFlow")
     s.add_argument("--collision", choices=["none", "convex", "trimesh"])
     s.add_argument("--origin", choices=["base", "center", "grip"])
     s.add_argument("--parts", action="store_true", help="separa piezas con su pivote (ruedas, puertas)")

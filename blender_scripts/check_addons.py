@@ -21,6 +21,14 @@ def qr_available() -> bool:
         return False
 
 
+def qremeshify_available() -> bool:
+    try:
+        bpy.ops.qremeshify.remesh.get_rna_type()
+        return True
+    except (AttributeError, KeyError, RuntimeError):
+        return False
+
+
 def run(_a):
     found = {}
     for mod in addon_utils.modules():
@@ -31,7 +39,8 @@ def run(_a):
                 found[nice] = "activado" if addon_utils.check(mod.__name__)[1] else "instalado, sin activar"
     return {"blender": bpy.app.version_string,
             "addons": {nice: found.get(nice, "no encontrado") for nice in WANTED.values()},
-            "quad_remesher_operador": qr_available()}
+            "quad_remesher_operador": qr_available(),
+            "qremeshify_extension": qremeshify_available()}
 
 
 if __name__ == "__main__":

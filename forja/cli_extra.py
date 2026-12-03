@@ -16,7 +16,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import anim, ccgs, engines, explore, extras, i18n, levels, music_layers, optimize, pixel, play, playtest
-from . import release, review, sheet, sim, speech, trailer, ui, ui_ai, verify, vfx, vfx_engines, webplay
+from . import herramientas, release, review, sheet, sim, speech, trailer, ui, ui_ai, verify, vfx, vfx_engines, webplay
 
 
 def C():
@@ -994,7 +994,29 @@ def cmd_servir(cfg, a):
         srv.shutdown()
 
 
+def cmd_herramienta(cfg, a):
+    try:
+        if a.nombre == "qremeshify":
+            res = herramientas.install_qremeshify(cfg.get("blender", "exe"),
+                                                  Path(a.zip) if a.zip else None, en_blender=a.en_blender)
+            res["uso"] = "forja process modelo.glb --kind character  (retopo auto ya lo usa)"
+        else:
+            res = herramientas.compile_aseprite(tag=a.version, instalar_deps=a.deps)
+            res["uso"] = "Forja lo encuentra solo en externos/aseprite; forja doctor lo muestra"
+    except herramientas.HerramientaError as e:
+        raise SystemExit(str(e)) from e
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
 def add_parsers(sp):
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite")
+    s.add_argument("nombre", choices=["qremeshify", "aseprite"])
+    s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
+    s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")
+    s.add_argument("--version", help="aseprite: etiqueta a compilar (por defecto la última estable)")
+    s.add_argument("--deps", action="store_true", help="aseprite (Windows): instala Git, CMake, Ninja y VS Build Tools con winget")
+    s.set_defaults(fn=cmd_herramienta)
+
     s = sp.add_parser("verify", help="comprueba que lo instalado se abre de verdad (y con Godot, si está)")
     s.add_argument("--project")
     s.add_argument("--engine")

@@ -109,3 +109,17 @@ def add_light_rig(scene, strength: float = 3.0, world_gray: float = 0.45):
     sun.rotation_euler = (math.radians(50), 0, math.radians(35))
     scene.collection.objects.link(sun)
     return sun
+
+
+def pack_uvs(margin=0.01):
+    """Empaqueta islas UV (en modo edición) con el empaquetador moderno de Blender:
+    forma cóncava exacta y cualquier rotación. Cae al empaquetado clásico en Blender viejo."""
+    for kw in ({"shape_method": "CONCAVE", "rotate": True, "rotate_method": "ANY",
+                "margin_method": "FRACTION", "margin": margin},
+               {"rotate": True, "margin": margin}):
+        try:
+            bpy.ops.uv.pack_islands(**kw)
+            return kw.get("shape_method", "clasico")
+        except (TypeError, RuntimeError):
+            continue
+    return None

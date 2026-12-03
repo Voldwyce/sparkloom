@@ -43,7 +43,7 @@ def _prepare_uvs(meshes):
     bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02, area_weight=1.0, correct_aspect=True,
                              scale_to_bounds=False)
     # todas las mallas comparten el mismo atlas 0-1
-    bpy.ops.uv.pack_islands(margin=0.01, rotate=True)
+    fc.pack_uvs(0.01)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 

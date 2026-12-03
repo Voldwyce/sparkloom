@@ -57,6 +57,24 @@ def test_process_mesh(tmp_path, retopo, tris):
         assert res["retopo"] == "quadriflow" and res["result"]["quads_pct"] > 90
 
 
+QR = Path(__file__).resolve().parent.parent / "externos" / "qremeshify"
+
+
+@pytest.mark.skipif(not (QR / "QRemeshify" / "__init__.py").exists(),
+                    reason="sin QRemeshify (forja herramienta qremeshify)")
+def test_process_mesh_qremeshify(tmp_path):
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    res = run_script("process_mesh.py", {"input": str(src), "output": str(tmp_path / "o" / "m.glb"),
+                                          "height": 1.0, "tris": 2000, "tex": 128, "retopo": "auto",
+                                          "qremeshify_path": str(QR), "preview": False,
+                                          "min_island": 0.01}, tmp_path)
+    assert "error" not in res, res
+    assert res["retopo"] == "qremeshify", res
+    assert res["result"]["quads_pct"] > 90
+    assert 0.5 * 2000 <= res["result"]["tris"] <= 1.5 * 2000, res["qremeshify"]
+
+
 def test_render_sprites(tmp_path):
     src = tmp_path / "raw.glb"
     make_glb(src)
