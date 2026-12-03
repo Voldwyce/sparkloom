@@ -144,3 +144,45 @@ VFX_PROMPT = ("{desc}, single game visual effect, centered, isolated on pure bla
               "vibrant, 2D game effect, {style}")
 VFX_VIDEO_PROMPT = ("{desc} animation: the effect starts small, bursts and fades out to black, "
                     "static camera, pure black background, no camera movement")
+
+
+def import_frames(src: Path, out: Path, size: int, grid: str | None = None, n: int | None = None,
+                  pixel_art: bool = False, palette: np.ndarray | None = None) -> list[Path]:
+    """Frames hechos fuera (EmberGen, Houdini, After Effects, JangaFX...): carpeta de PNG, hoja con rejilla
+    (`grid` "8x8", orden de lectura) o vídeo. Fondo negro -> transparente si no trae alfa."""
+    src = Path(src)
+    out.mkdir(parents=True, exist_ok=True)
+    if src.is_file() and src.suffix.lower() in (".mp4", ".webm", ".mov", ".gif", ".avi"):
+        return video_frames(src, out, n or 16, size, palette, pixel_art)
+    if src.is_dir():
+        imgs = [Image.open(p) for p in sorted(src.glob("*.png"))]
+    else:
+        if not grid:
+            raise SystemExit("Para una hoja de frames indica la rejilla: --grid 8x8 (columnas x filas)")
+        cols, rows = (int(x) for x in grid.lower().split("x"))
+        sheet = Image.open(src)
+        fw, fh = sheet.width // cols, sheet.height // rows
+        imgs = [sheet.crop((c * fw, r * fh, (c + 1) * fw, (r + 1) * fh)) for r in range(rows) for c in range(cols)]
+        def empty(im):
+            ch = im.getchannel("A") if "A" in im.getbands() else im.convert("L")
+            return ch.point(lambda v: 255 if v > 8 else 0).getbbox() is None
+        imgs = [im for im in imgs if not empty(im)]  # celdas vacías del final
+    if not imgs:
+        raise SystemExit(f"No hay frames en {src}")
+    if n and len(imgs) > n:
+        idx = np.linspace(0, len(imgs) - 1, n).round().astype(int)
+        imgs = [imgs[i] for i in idx]
+    paths = []
+    for i, im in enumerate(imgs):
+        rgba = im.convert("RGBA")
+        if np.asarray(rgba)[..., 3].min() == 255:  # sin alfa: el negro es el fondo (render aditivo)
+            rgba = black_to_alpha(rgba.convert("RGB"))
+        rgba = rgba.resize((size, size), Image.Resampling.BOX if pixel_art else Image.Resampling.LANCZOS)
+        if pixel_art:
+            rgba = pixel.binarize_alpha(rgba, 100)
+            if palette is not None:
+                rgba = pixel.map_to_palette(rgba, palette)
+        p = out / f"{i:03d}.png"
+        rgba.save(p)
+        paths.append(p)
+    return paths

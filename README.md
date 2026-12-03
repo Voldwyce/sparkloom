@@ -137,7 +137,7 @@ forja status ; forja radar                               # cómo va el juego; mo
 | Motor | Modelos 3D | Sprites animados | Tilesets | Audio | Extra |
 |---|---|---|---|---|---|
 | Godot 4 | GLB + `.tscn`, colisiones al importar | `SpriteFrames .tres` | `TileSet .tres` con terreno | OGG + `AudioStreamRandomizer` | PSX, demo, MeshLibrary, playtest |
-| Web (Three.js, Babylon, PlayCanvas, Phaser, PixiJS, Kaplay, Excalibur) | GLB + `_collision.glb` para la física | atlas TexturePacker JSON con animaciones | Tiled `.tsx` | OGG + M4A (Safari) | `_forja/forja.js`: carga modelos (Three, Babylon), atlas, animaciones y sonidos (Phaser, Pixi); playtest y grabación |
+| Web (Three.js, Babylon, PlayCanvas, Phaser, PixiJS, Kaplay, Excalibur) | GLB optimizado (meshopt, KTX2/WebP) + LODs + `_collision.glb` para la física | atlas TexturePacker JSON con animaciones | Tiled `.tsx` | OGG + M4A (Safari) | `_forja/forja.js`: carga modelos (Three, Babylon), atlas, animaciones y sonidos (Phaser, Pixi); playtest y grabación |
 | Unity | FBX con ejes de Unity + `_collision.fbx` | `.meta` con la hoja ya cortada | Tiled `.tsx` (SuperTiled2Unity) | OGG | menú *Forja > Crear animaciones de sprites* |
 | Unreal 5 | FBX con colisiones `UCX_` | `.paper2dsprites` (Paper2D) | Tiled `.tsx` | WAV | `forja_unreal_import.py` (importa todo con filtro de píxel) |
 | Bevy · raylib · Defold · otros | GLB + `_collision.glb` | TexturePacker JSON (Defold: `.atlas`) | Tiled `.tsx` | OGG (raylib: + WAV) | |
@@ -147,6 +147,21 @@ forja status ; forja radar                               # cómo va el juego; mo
 Todo lo instalado queda listado en `forja_manifest.json` (rutas, animaciones, fps, variaciones de sonido, bucles, colisiones) para que el código del juego, o Claude, lo cargue sin adivinar. Los nombres siguen la convención del motor (snake, kebab o PascalCase).
 
 Playtest y grabación: Godot (dentro del motor) y web (navegador real con Playwright: arranca `npm run dev` o sirve la carpeta, pulsa teclas, hace capturas, recoge errores de consola y FPS). Unity y Unreal todavía no: sus assets sí, y `forja trailer` monta vídeos grabados con OBS.
+
+## Gráficos de alto nivel en 3D
+
+| Qué | Comando | Con qué |
+|---|---|---|
+| Plantilla web con post-procesado de cine y calidad adaptativa | `forja new "X" --engine three-aaa` | three.js WebGPU (GTAO, bloom, TRAA, grano, viñeta, sombras VSM), respaldo WebGL2 |
+| Cielo/entorno 360° HDR | `forja hdri "descripción"` o `--from panorama.png` | ComfyUI (plantilla de cielo HDR o Qwen-Image + Qwen 360 Diffusion, MIT) |
+| Luz horneada | `forja lightmap escena.glb` | Blender/Cycles; segundo juego de UV para three.js, Godot, Unity, Unreal |
+| Modelos web ligeros | automático al instalar en web | gltf-transform: meshopt, KTX2 (o WebP) y LODs |
+| Fondos fotográficos | `forja splat imagen.png` | TripoSplat (MIT) en ComfyUI; Spark (MIT) en three.js |
+| Rendimiento | `forja explore --perf` | FPS reales por nivel de calidad en Chromium |
+| Efectos 3D | `forja vfx ... --godot` (+ `--from-frames` para EmberGen) | GPUParticles3D con flipbook; `threeFlipbook`/`threeBurst` |
+| Sonido 3D | `forja sfx "..." --3d --godot` | mono + `AudioStreamPlayer3D`; `threePositionalSound` en web |
+
+La interfaz (`forja ui`) sirve igual para un HUD de juego 3D: es una capa 2D encima de la escena (CanvasLayer en Godot, HTML/CSS o un overlay en web).
 
 ## Como plugin en cualquier proyecto (y con Claude-Code-Game-Studios)
 

@@ -240,3 +240,19 @@ def install_plain(dest: Path, files: list[Path]) -> list[str]:
                 shutil.copy2(c, dest / c.name)
                 out.append(str(dest / c.name))
     return out
+
+
+def audio_player_3d(name: str, stream_res: str, unit_size: float = 4.0, max_distance: float = 40.0) -> str:
+    """Escena con un AudioStreamPlayer3D listo para colgar de un objeto (atenuación por distancia y Doppler)."""
+    kind = "AudioStreamRandomizer" if stream_res.endswith(".tres") else "AudioStream"
+    return f"""[gd_scene load_steps=2 format=3]
+
+[ext_resource type="{kind}" path="{stream_res}" id="1_snd"]
+
+[node name="{name}" type="AudioStreamPlayer3D"]
+stream = ExtResource("1_snd")
+attenuation_model = 0
+unit_size = {unit_size}
+max_distance = {max_distance}
+doppler_tracking = 2
+"""

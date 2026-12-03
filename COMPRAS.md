@@ -13,6 +13,17 @@ Precios de diciembre de 2026, en euros con IVA. Pueden cambiar.
 
 Las licencias *Indie* de Quad Remesher son más baratas pero **no permiten uso comercial**.
 
+## Opcional: 3D de alto nivel
+
+Nada de esto es necesario (Forja ya hornea lightmaps y hace efectos sin ellos), pero ahorra mucho tiempo si vas a por gráficos "AAA":
+
+| Qué | Para qué | Precio |
+|---|---|---|
+| **EmberGen** (JangaFX), licencia permanente indie | Fuego, humo y explosiones simulados en tiempo real y exportados como hojas de frames (flipbooks): `forja vfx --from-frames` los instala igual que los de Forja. Windows y Linux | **~300 $** pago único con 12 meses de actualizaciones (mantenimiento opcional después). Ingresos < 1 M$ |
+| **Light Bake** (Superhive / Blender Market) | Lightmaps y probes con eliminación de ruido y exportación glTF; complementa `forja lightmap` en escenas grandes | **25 $**, GPL |
+
+Gratis y en la misma línea: **The Lightmapper** (addon de Blender, lightmaps HDR con eliminación de ruido; sirve para three.js, Godot y Unity) y **three.quarks** (MIT, editor visual de partículas para three.js).
+
 ## Ya no hace falta
 
 - **Retro Diffusion**: su modelo local es de la generación SD 1.5 y nadie ha demostrado que supere a los motores gratis con el postprocesado de Forja. Lo sustituyen Z-Image Turbo y SDXL con LoRAs de pixel art.
@@ -27,6 +38,7 @@ Las licencias *Indie* de Quad Remesher son más baratas pero **no permiten uso c
 - ComfyUI-BrainDead (Make-It-Animatable)
 - Blender, blender-mcp, aseprite-live-mcp, Godot 4
 - Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
+- 3D de alto nivel: three.js WebGPU (MIT), Spark (MIT, Gaussian splats en three.js), TripoSplat (MIT), Qwen 360 Diffusion (MIT), gltf-transform y KTX-Software (KTX2), Steam Audio (Apache 2.0, sonido espacial con oclusión; para Godot, godot-steam-audio, MIT)
 - Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)
 - ffmpeg (sonido, grabaciones y tráilers)
 

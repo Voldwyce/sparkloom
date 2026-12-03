@@ -279,6 +279,56 @@ process_material = SubResource("ParticleProcessMaterial_1")
 """
 
 
+def godot_particles_3d(preset: str, sheet_res: str, name: str, hframes: int, vframes: int = 1, fps: float = 12,
+                       scale_m: float = 0.5) -> str:
+    """Partículas 3D de Godot con la hoja del efecto como flipbook (billboard aditivo, cada partícula se anima).
+    Las unidades de los presets 2D (píxeles) se pasan a metros (/100)."""
+    amount, life, vel, grav, spread, scale = PARTICLES[preset]
+    one_shot = "false" if PRESETS[preset]["loop"] else "true"
+    frames = hframes * vframes
+    # Godot: anim_speed 1 = una pasada por todos los frames durante la vida de la partícula
+    anim_speed = 1.0 if one_shot == "true" else round(fps * life / max(frames, 1), 3)
+    return f"""[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="{sheet_res}" id="1_tex"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_texture = ExtResource("1_tex")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = {hframes}
+particles_anim_v_frames = {vframes}
+particles_anim_loop = {"false" if one_shot == "true" else "true"}
+
+[sub_resource type="QuadMesh" id="QuadMesh_1"]
+material = SubResource("StandardMaterial3D_1")
+size = Vector2({scale_m}, {scale_m})
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_1"]
+direction = Vector3(0, 1, 0)
+spread = {spread}.0
+initial_velocity_min = {vel * 0.005}
+initial_velocity_max = {vel * 0.01}
+gravity = Vector3(0, {-grav * 0.01}, 0)
+scale_min = {scale * 0.6}
+scale_max = {scale}
+anim_speed_min = {anim_speed}
+anim_speed_max = {anim_speed}
+
+[node name="{name}" type="GPUParticles3D"]
+amount = {amount}
+lifetime = {life}
+one_shot = {one_shot}
+explosiveness = {0.9 if one_shot == 'true' else 0.0}
+process_material = SubResource("ParticleProcessMaterial_1")
+draw_pass_1 = SubResource("QuadMesh_1")
+"""
+
+
 def phaser_emitter(preset: str, texture_key: str) -> dict:
     amount, life, vel, grav, spread, scale = PARTICLES[preset]
     return {"texture": texture_key, "config": {

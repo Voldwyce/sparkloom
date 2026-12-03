@@ -30,6 +30,8 @@ Para comprobar algo concreto o buscar fallos como lo haría una persona:
 
 `forja explore --steps 200` pulsa los controles al azar (en Godot, las acciones del Input Map; en web, `--keys`) y avisa de errores del motor o de la consola, pantallas negras, imagen congelada y caídas de FPS. Úsalo después de cambios grandes y antes de publicar. Mira `hoja` y las capturas de cada problema.
 
+Juegos 3D web: `forja explore --perf --target-fps 60` mide los FPS en cada nivel de calidad (plantilla `three-aaa`, o cualquier juego que exponga `window.__game.setQuality(n)` y `quality`) y deja puesta la mejor que llega al objetivo: mira `rendimiento.calidad_recomendada` y `aviso`. En la máquina del usuario (GPU real) da números reales; en un servidor sin GPU salen muy bajos.
+
 ## Balance (simulaciones)
 
 `forja sim "<comando con {seed}>" --runs 500 [--param dificultad=1,2,3]`: el comando ejecuta la lógica del juego sin gráficos y escribe al final una línea JSON con lo que se mide (`{"gana": true, "turnos": 14}`). Si el juego no tiene ese punto de entrada, escríbelo (un script de simulación que use las mismas reglas/datos del juego). Lee medias, p5/p95 y tasas, y propone cambios concretos de números.

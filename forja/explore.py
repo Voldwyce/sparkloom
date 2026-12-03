@@ -65,3 +65,21 @@ def analyze_frames(paths: list[str], frozen_after: int = 4) -> dict:
 
 def fps_drops(fps: list[dict], floor: float = 30) -> list[dict]:
     return [f for f in fps if f.get("fps") and f["fps"] < floor]
+
+
+def performance(fps: list[dict], target: float = 55) -> dict | None:
+    """Resumen de la prueba de rendimiento por calidades (paso `perf`)."""
+    runs = [f["rendimiento"] for f in fps if "rendimiento" in f]
+    if not runs:
+        return None
+    r = runs[-1]
+    lv = r.get("niveles", [])
+    out = {"objetivo_fps": target, "motor_grafico": r.get("backend"), "niveles": lv}
+    if r.get("recomendada") is not None:
+        out["calidad_recomendada"] = r["recomendada"]
+        if all(n["fps"] < target for n in lv):
+            out["aviso"] = ("ni en calidad baja llega al objetivo: reduce draw calls (forja optimize), "
+                            "usa LODs y lightmaps en vez de luces en tiempo real")
+    elif lv and lv[0]["fps"] < target:
+        out["aviso"] = "no llega a los FPS objetivo y el juego no expone setQuality para bajar la calidad"
+    return out

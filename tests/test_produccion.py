@@ -40,6 +40,8 @@ def test_verify_static(godot_proj, capsys):
     tmp, proj, cfg = godot_proj
     rc, res = run_cli(cfg, "vfx", "explosion", "--size", "32", "--godot", capsys=capsys)
     assert Path(res["particulas_godot"]).is_file() and res["juice"].endswith("forja_juice.gd")
+    p3 = Path(res["particulas_godot_3d"]).read_text(encoding="utf-8")
+    assert "GPUParticles3D" in p3 and "explosion_sheet.png" in p3
     rc, res = run_cli(cfg, "ui", "--style", "pixel", "--font-size", "8", "--godot", capsys=capsys)
     assert Path(res["tema_godot"]).is_file() and res["contraste_texto"] >= 4.5
     rc, res = run_cli(cfg, "verify", capsys=capsys)

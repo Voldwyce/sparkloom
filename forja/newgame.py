@@ -17,7 +17,7 @@ CCGS_URL = "https://github.com/Donchitos/Claude-Code-Game-Studios.git"
 FORJA_HOME = Path(__file__).resolve().parent.parent
 
 # versiones comprobadas en npm (dic 2026); `npm install` acepta las menores compatibles
-WEB_DEPS = {"three": {"three": "^0.187.0"}, "phaser": {"phaser": "^4.2.1"}, "pixi": {"pixi.js": "^8.23.0"},
+WEB_DEPS = {"three": {"three": "^0.187.0"}, "three-aaa": {"three": "^0.187.0"}, "phaser": {"phaser": "^4.2.1"}, "pixi": {"pixi.js": "^8.23.0"},
             "babylon": {"@babylonjs/core": "^9.38.1", "@babylonjs/loaders": "^9.38.1"}, "vanilla": {}}
 VITE = "^8.4.1"
 
@@ -91,7 +91,158 @@ def scaffold_godot(dest: Path, title: str, dim: str = "3d") -> list[str]:
     return list(files)
 
 
+GRAFICOS_JS = r"""// Forja · gráficos "AAA" para three.js (WebGPU con respaldo WebGL2): post-procesado por nodos (TSL),
+// oclusión ambiental GTAO, bloom, antialiasing temporal (TRAA), grano y viñeta, sombras suaves, entorno HDR
+// y calidad adaptativa según los FPS reales. Basado en los ejemplos oficiales de three.js (r187, MIT).
+import * as THREE from 'three/webgpu';
+import { pass, mrt, output, normalView, velocity, packNormalToRGB, unpackRGBToNormal, sample, screenUV,
+  builtinAOContext, uniform, vec2, vec4, float, length, smoothstep, mix } from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// Looks: ajusta exposición, bloom, grano, viñeta y tinte. Añade los tuyos.
+export const LOOKS = {
+  cinematico: { exposure: 1.0, bloom: [0.35, 0.5, 0.85], grain: 0.03, vignette: 0.35, tint: [1.0, 0.98, 0.95] },
+  terror: { exposure: 0.7, bloom: [0.2, 0.3, 0.9], grain: 0.08, vignette: 0.6, tint: [0.85, 0.95, 0.9] },
+  estilizado: { exposure: 1.1, bloom: [0.5, 0.6, 0.7], grain: 0.0, vignette: 0.15, tint: [1.0, 1.0, 1.0] },
+  limpio: { exposure: 1.0, bloom: [0.15, 0.3, 0.95], grain: 0.0, vignette: 0.0, tint: [1.0, 1.0, 1.0] },
+};
+// Calidades: 0 bajo · 1 medio · 2 alto · 3 ultra
+const QUALITY = [
+  { ratio: 0.6, ao: false, aa: false, bloom: false, shadows: 512 },
+  { ratio: 0.8, ao: false, aa: true, bloom: true, shadows: 1024 },
+  { ratio: 1.0, ao: true, aa: true, bloom: true, shadows: 2048 },
+  { ratio: 1.25, ao: true, aa: true, bloom: true, shadows: 4096 },
+];
+
+export async function createGraphics({ look = 'cinematico', quality = 2, targetFps = 55, adaptive = true } = {}) {
+  const renderer = new THREE.WebGPURenderer({ antialias: false });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.VSMShadowMap;
+  document.body.appendChild(renderer.domElement);
+  await renderer.init();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 500);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const L = { ...LOOKS[look] };
+  const uGrain = uniform(L.grain), uVignette = uniform(L.vignette), uTint = uniform(new THREE.Vector3(...L.tint));
+  const uTime = uniform(0);
+  const pipeline = new THREE.RenderPipeline(renderer);
+  let level = quality;
+
+  function build() {
+    const Q = QUALITY[level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * Q.ratio);
+    renderer.toneMappingExposure = L.exposure;
+    const scenePass = pass(scene, camera);
+    let color = scenePass.getTextureNode('output');
+    if (Q.ao || Q.aa) {
+      const pre = pass(scene, camera);
+      pre.setMRT(mrt({ output: packNormalToRGB(normalView), velocity }));
+      pre.getTexture('output').type = THREE.UnsignedByteType;
+      const depth = pre.getTextureNode('depth');
+      const normals = sample((uv) => unpackRGBToNormal(pre.getTextureNode().sample(uv)));
+      if (Q.ao) {
+        const aoPass = ao(depth, normals, camera);
+        scenePass.contextNode = builtinAOContext(aoPass.getTextureNode().sample(screenUV).r);
+      }
+      if (Q.aa) color = traa(scenePass, depth, pre.getTextureNode('velocity'), camera);
+    }
+    let out = color;
+    if (Q.bloom) out = out.add(bloom(color, ...L.bloom));
+    // tinte, viñeta y grano (grading barato y con mucho efecto)
+    const d = length(screenUV.sub(0.5));
+    const vig = mix(float(1), smoothstep(0.85, 0.25, d), uVignette);
+    const noise = screenUV.add(uTime).dot(vec2(12.9898, 78.233)).sin().mul(43758.5453).fract();
+    out = vec4(out.rgb.mul(uTint).mul(vig).add(noise.sub(0.5).mul(uGrain)), 1);
+    pipeline.outputNode = out;
+    pipeline.needsUpdate = true;
+    scene.traverse((o) => { if (o.isLight && o.shadow) { o.shadow.mapSize.set(Q.shadows, Q.shadows); o.shadow.map?.dispose(); o.shadow.map = null; } });
+  }
+  build();
+
+  // calidad adaptativa: baja si no llega a los FPS objetivo, sube si va sobrado
+  let frames = 0, t0 = performance.now(), fps = 60;
+  const state = { renderer, scene, camera, pipeline, pmrem, THREE,
+    get fps() { return fps; }, get quality() { return level; },
+    setQuality(q) { level = Math.max(0, Math.min(QUALITY.length - 1, q)); build(); },
+    setLook(name) { Object.assign(L, LOOKS[name]); uGrain.value = L.grain; uVignette.value = L.vignette; uTint.value.set(...L.tint); build(); },
+    async setEnvironment(url, { background = true, intensity = 1 } = {}) {
+      const hdr = await new HDRLoader().loadAsync(url);
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = hdr; scene.environmentIntensity = intensity;
+      if (background) scene.background = hdr;
+    },
+    render(dt = 0) {
+      uTime.value += dt;
+      pipeline.render();
+      frames++;
+      const now = performance.now();
+      if (now - t0 > 2000) {
+        fps = frames * 1000 / (now - t0); frames = 0; t0 = now;
+        if (adaptive && fps < targetFps - 8 && level > 0) state.setQuality(level - 1);
+        else if (adaptive && fps > targetFps + 25 && level < QUALITY.length - 1) state.setQuality(level + 1);
+      }
+    },
+  };
+  addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+  return state;
+}
+"""
+
 WEB_MAIN = {
+    "three-aaa": """import { createGraphics } from './graficos.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadManifest } from './forja/forja.js';
+
+const g = await createGraphics({ look: 'cinematico', quality: 2 });
+const { THREE, scene, camera } = g;
+camera.position.set(4, 2.2, 6);
+camera.lookAt(0, 0.8, 0);
+
+const sun = new THREE.DirectionalLight(0xfff1dd, 3);
+sun.position.set(5, 8, 3);
+sun.castShadow = true;
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x6b6f75, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+const hero = new THREE.Mesh(new THREE.TorusKnotGeometry(0.7, 0.25, 160, 32),
+  new THREE.MeshStandardMaterial({ color: 0xe0a030, metalness: 0.8, roughness: 0.25 }));
+hero.position.y = 1.2;
+hero.castShadow = true;
+scene.add(hero);
+const glow = new THREE.Mesh(new THREE.SphereGeometry(0.15), new THREE.MeshStandardMaterial({ emissive: 0x66ccff, emissiveIntensity: 20 }));
+glow.position.set(-1.5, 0.5, 1);
+scene.add(glow);
+
+// Assets de Forja: entorno HDR y modelos instalados
+try {
+  const forja = await loadManifest('/assets/forja');
+  const env = Object.values(forja.assets).find((e) => e.entorno);
+  if (env) await g.setEnvironment(forja.base + '/' + env.entorno);
+  void GLTFLoader;
+} catch { /* aún no hay assets de Forja */ }
+
+window.__game = { get ready() { return true; }, graphics: g, get fps() { return g.fps; }, get quality() { return g.quality; },
+  setQuality: (q) => g.setQuality(q), setLook: (l) => g.setLook(l) };
+let last = performance.now();
+g.renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dt = (now - last) / 1000; last = now;
+  hero.rotation.y += dt * 0.6;
+  g.render(dt);
+});
+""",
     "three": """import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadManifest, threeLoadModel } from './forja/forja.js';
@@ -213,7 +364,7 @@ def scaffold_web(dest: Path, title: str, framework: str) -> list[str]:
         "index.html": (f'<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
                        f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{title}</title>\n'
                        '<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}'
-                       'canvas{display:block;image-rendering:pixelated}</style>\n</head>\n<body>\n'
+                       'canvas{display:block' + (';image-rendering:pixelated' if fw in ('phaser', 'pixi', 'vanilla') else '') + '}</style>\n</head>\n<body>\n'
                        '<script type="module" src="/src/main.js"></script>\n</body>\n</html>\n'),
         "src/main.js": WEB_MAIN[fw],
         "vite.config.js": "export default { build: { target: 'es2022' }, server: { port: 5173 } };\n",
@@ -221,6 +372,8 @@ def scaffold_web(dest: Path, title: str, framework: str) -> list[str]:
         "public/assets/forja/.gitkeep": "",
     }
     (dest / "src").mkdir(parents=True, exist_ok=True)
+    if fw == "three-aaa":
+        files["src/graficos.js"] = GRAFICOS_JS
     for rel, txt in files.items():
         p = dest / rel
         p.parent.mkdir(parents=True, exist_ok=True)

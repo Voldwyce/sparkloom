@@ -46,7 +46,7 @@ ENGINES: dict[str, Engine] = {e.id: e for e in (
     Engine("godot", "Godot 4", "assets/forja", "snake", playtest="godot", atlas=(), tiles=()),
     Engine("web", "Web (Three.js, Babylon, PlayCanvas, Phaser, PixiJS, Kaplay, Excalibur...)", "public/assets/forja",
            "kebab", audio=("ogg", "m4a"), helpers=("web",), playtest="web",
-           frameworks=("three", "babylon", "playcanvas", "phaser", "pixi", "kaplay", "excalibur", "threlte",
+           frameworks=("three", "three-aaa", "babylon", "playcanvas", "phaser", "pixi", "kaplay", "excalibur", "threlte",
                        "react-three-fiber", "aframe")),
     Engine("unity", "Unity", "Assets/Forja", "pascal", model="fbx", fbx_target="unity", atlas=("unity",),
            helpers=("unity",)),
@@ -60,7 +60,7 @@ ENGINES: dict[str, Engine] = {e.id: e for e in (
     Engine("pygame", "pygame / Python", "assets/forja", "snake", model="none"),
     Engine("otro", "Otro motor o framework", "assets/forja", "kebab"),
 )}
-ALIASES = {"web": "web", "three": "web", "threejs": "web", "babylon": "web", "phaser": "web", "pixi": "web",
+ALIASES = {"web": "web", "three": "web", "three-aaa": "web", "threejs": "web", "babylon": "web", "phaser": "web", "pixi": "web",
            "playcanvas": "web", "kaplay": "web", "excalibur": "web", "love": "love2d", "löve": "love2d",
            "fna": "monogame", "generic": "otro", "other": "otro", "unreal5": "unreal", "ue5": "unreal"}
 
@@ -282,9 +282,11 @@ AUDIO_EXT = (".ogg", ".wav", ".m4a", ".mp3", ".flac")
 
 
 def install(project: Path, subdir: str, kind_dir: str, name: str, files: list[Path], engine_id: str,
-            convert_model=None, transcode=None, ppu: int = 32, extra: dict | None = None) -> dict:
+            convert_model=None, transcode=None, ppu: int = 32, extra: dict | None = None,
+            web_model=None) -> dict:
     """Copia y adapta. `convert_model(src, dest, colliders, target) -> dict` (Blender) y
-    `transcode(src, dest)` (ffmpeg) se inyectan para poder probarlo sin ellos."""
+    `transcode(src, dest)` (ffmpeg) se inyectan para poder probarlo sin ellos.
+    `web_model(glb) -> dict` (gltf-transform): optimiza el GLB en su sitio (meshopt, KTX2/WebP) y crea LODs."""
     eng = get(engine_id)
     dest = project / subdir / kind_dir / name
     dest.mkdir(parents=True, exist_ok=True)
@@ -324,6 +326,15 @@ def install(project: Path, subdir: str, kind_dir: str, name: str, files: list[Pa
                     entry["colision"] = "UCX_ dentro del FBX"
                 if r.get("animations"):
                     entry["animaciones"] = r["animations"]
+                if web_model and eng.id == "web" and r["output"].lower().endswith(".glb"):
+                    w = web_model(Path(r["output"]))
+                    if w.get("ok"):
+                        entry["texturas"] = w["texturas"]
+                        entry["lods"] = [{"ratio": x["ratio"], "archivo": rel(x["archivo"])} for x in w["lods"]]
+                        copied += [x["archivo"] for x in w["lods"]]
+                    entry.setdefault("avisos", []).extend(w.get("avisos", []) + ([w["motivo"]] if not w.get("ok") else []))
+                    if not entry["avisos"]:
+                        entry.pop("avisos")
                 if "unity" in eng.atlas:
                     for p in (r["output"], r.get("collision")):
                         if p:

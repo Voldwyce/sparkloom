@@ -111,6 +111,18 @@ Otros motores (según `[project] engine` del perfil): `--godot`/`--instalar` o `
 
 Godot: `--godot` (o `forja install <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
 
+## 10. Gráficos de alto nivel ("AAA") en 3D
+
+Para que un juego 3D se vea de verdad bien, no basta con buenos modelos: luz, cielo, post-procesado y rendimiento.
+
+- **Juego web nuevo con buen aspecto**: `forja new "Nombre" --engine three-aaa`. Trae `src/graficos.js`: three.js WebGPU (con respaldo WebGL2), oclusión ambiental GTAO, bloom, antialiasing temporal, grano y viñeta, sombras suaves y **calidad adaptativa** según los FPS. Looks: `g.setLook('cinematico' | 'terror' | 'estilizado' | 'limpio')`; añade los suyos en `LOOKS`.
+- **Cielo y luz ambiental**: `forja hdri "atardecer nublado sobre un pantano" --godot` (IA, workflow `hdri`) o `forja hdri --from panorama.png`. Cierra la costura, suaviza los polos y lo pasa a `.hdr` con el sol por encima de 1. Godot: `<n>_environment.tres` para el WorldEnvironment; web: `threeEnvironment(forja, '<n>', scene, THREE, HDRLoader)` o `g.setEnvironment(url)`.
+- **Luz horneada** (sombras suaves y rebotes sin coste en FPS) para escenas estáticas montadas con kits: `forja lightmap escena.glb --hdri cielo.hdr --godot`. Blender/Cycles; el GLB sale con un segundo juego de UV. Web: `threeApplyLightmap(...)`. En Godot es mejor su LightmapGI (el GLB ya trae UV2); en Unity/Unreal, sus bakers con el canal de UV 1.
+- **Modelos web ligeros**: al instalar en un proyecto web, Forja optimiza cada GLB con gltf-transform (meshopt + texturas **KTX2** si existe el comando `ktx` de KTX-Software, si no WebP) y crea **LODs** (`[web] lods = "0.5,0.2"`). Carga con `threeOptimizedLoader(renderer, {GLTFLoader, KTX2Loader, MeshoptDecoder})` y `threeLoadModelLOD(...)`. Godot y Unreal generan sus LOD solos.
+- **Fondos fotográficos con Gaussian splats**: `forja splat foto.png --godot` (TripoSplat en ComfyUI) o `--from escena.spz`. Web con Spark (`npm i @sparkjsdev/spark`, `threeLoadSplat(...)`, WebGLRenderer). Splats para fondos y decorados lejanos; lo que se toca y colisiona, con mallas.
+- **Rendimiento**: `forja explore --perf --target-fps 60` mide los FPS en cada nivel de calidad en un navegador real y dice cuál usar. Si ni la calidad baja llega: lightmaps en vez de luces dinámicas, LODs, menos draw calls (`forja optimize --apply`).
+- **Efectos en 3D**: `forja vfx explosion --smooth --godot` también crea `<n>_particulas_3d.tscn` (GPUParticles3D con la hoja como flipbook, billboard aditivo); web: `threeFlipbook(...)` y `threeBurst(...)`. Efectos simulados con EmberGen (de pago, local): `forja vfx explosion --from-frames hoja.png --grid 8x8 --smooth --godot`. Para efectos complejos en three.js, three.quarks (MIT, editor visual).
+
 ## Reglas
 
 - Siempre con perfil si el asset es para un juego concreto.

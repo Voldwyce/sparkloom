@@ -45,3 +45,10 @@ Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marc
 ## Licencias (díselo si va a vender el juego)
 
 ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; Stable Audio (efectos) gratis por debajo de 1 M$ al año y con registro. **Nunca** MusicGen, AudioGen ni XTTS (no comerciales). `publish-check` lo resume.
+
+## Juegos 3D
+
+- Efectos que suenan **en un sitio del mundo** (pasos, disparos, puertas, enemigos): `forja sfx "..." --3d --godot`. Salen en **mono** (el motor los posiciona; en estéreo no se oyen bien en 3D) y, en Godot, con `<n>_3d.tscn` (AudioStreamPlayer3D con atenuación y Doppler). Web: `threePositionalSound(forja, '<n>', objeto, listener, THREE)`.
+- Música, ambientes generales e interfaz: sin `--3d` (estéreo, no posicionados). Un ambiente localizado (un río, una máquina) sí va con `--3d` en bucle.
+- Oclusión y reverberación realistas (paredes que apagan el sonido): **Steam Audio** (Apache 2.0, plugins para Unity, Unreal, FMOD y Wwise; en Godot, godot-steam-audio, MIT). Recomiéndalo si el juego 3D depende del sonido (terror, sigilo).
+

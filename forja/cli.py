@@ -271,8 +271,23 @@ def install(cfg, files: list[Path], kind_dir: str, name: str, extra: dict | None
 
         def transcode(src, dest):
             audio.write(Path(dest), audio.read(Path(src)))
+        def web_model(glb: Path) -> dict:
+            from . import aaa
+            tmp = glb.with_name(glb.stem + "_opt.glb")
+            lods = tuple(float(x) for x in str(cfg.get("web", "lods") or "").split(",") if x.strip())
+            r = aaa.web_model(glb, tmp, lods=lods, textures=cfg.get("web", "textures") or "auto",
+                              max_texture=int(cfg.get("web", "max_texture") or 2048))
+            if r.get("ok"):
+                tmp.replace(glb)
+                for x in r["lods"]:  # los LOD salen como <modelo>_opt_lodNN: se renombran
+                    p = Path(x["archivo"])
+                    newp = p.with_name(p.name.replace("_opt_lod", "_lod"))
+                    p.replace(newp)
+                    x["archivo"] = str(newp)
+            return r
         res = engines.install(Path(proj), subdir, kind_dir, name, files, eid, convert, transcode,
-                              ppu=int(cfg.get("pixel", "size") or 32), extra=extra)
+                              ppu=int(cfg.get("pixel", "size") or 32), extra=extra,
+                              web_model=web_model if cfg.get("web", "optimize_models") not in (False, "false", 0) else None)
         out = res["copiados"]
     else:
         psx = bool(cfg.get("godot", "psx"))
@@ -472,6 +487,12 @@ def cmd_doctor(cfg, a):
     rep["godot_exe"] = (f"OK ({shutil.which(gexe) or gexe})" if shutil.which(gexe) or Path(gexe).is_file()
                         else "opcional: pon la ruta de Godot en [godot] exe para playtest y grabar")
     rep["sonido"] = {w: cfg.has_workflow(w) for w in ("audio_sfx", "audio_ambience", "audio_music", "audio_voice")}
+    rep["3d_alto_nivel"] = {
+        "hdri": cfg.has_workflow("hdri"), "splat": cfg.has_workflow("splat"),
+        "node_gltf_transform": "OK" if shutil.which("npx") or shutil.which("gltf-transform")
+        else "opcional: instala Node.js para optimizar modelos web (meshopt, LODs)",
+        "ktx2": "OK" if shutil.which("ktx") or shutil.which("toktx")
+        else "opcional: KTX-Software (comando ktx) para texturas KTX2 en web; sin él, WebP"}
     rep["listo"] = ok
     say(rep)
     return 0 if ok else 1
@@ -1119,8 +1140,23 @@ def cmd_sfx(cfg, a):
     prompt = ", ".join(x for x in (a.desc, cfg.get("style", "audio") or "", "isolated sound effect, clean, no music")
                        if x)
     res = gen_audio(cfg, "ui" if a.ui else "sfx", "audio_sfx", prompt, name, a.n, a.seconds, sub="sonido")
+    if getattr(a, "espacial", False):  # en 3D el motor posiciona el sonido: tiene que ser mono
+        for r in res["audios"]:
+            x = audio.read(Path(r["archivo"]))
+            if x.ndim == 2:
+                audio.write(Path(r["archivo"]), x.mean(1))
+        res["mono"] = True
     if a.godot:
         res["godot"] = install_audio(cfg, res, "audio/sfx", randomizer=True)
+        if getattr(a, "espacial", False) and engine_id(cfg) == "godot":
+            proj = Path(cfg.get("godot", "project"))
+            dest = proj / cfg.get("godot", "assets_subdir").strip("/") / "audio/sfx" / res["name"]
+            base = godot.res_path(proj, dest)
+            stream = f"{base}/{res['name']}.tres" if (dest / f"{res['name']}.tres").is_file() else \
+                f"{base}/{Path(res['audios'][0]['archivo']).name}"
+            t = dest / f"{res['name']}_3d.tscn"
+            t.write_text(godot.audio_player_3d(res["name"], stream), encoding="utf-8")
+            res["godot"].append(str(t))
     say(res)
 
 
@@ -1894,6 +1930,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=4, help="variaciones")
     s.add_argument("--seconds", type=float, default=2.0)
     s.add_argument("--ui", action="store_true", help="sonido de interfaz (más corto y suave)")
+    s.add_argument("--3d", dest="espacial", action="store_true",
+                   help="para juegos 3D: mono y, en Godot, una escena con AudioStreamPlayer3D")
     s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_sfx)

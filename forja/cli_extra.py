@@ -109,6 +109,8 @@ def cmd_explore(cfg, a):
     elif eid == "web":
         keys = list(dict.fromkeys(a.keys or explore.WEB_KEYS))
         steps = explore.random_steps(a.steps, [], keys, (w, h), a.every, a.seed)
+        if a.perf:
+            steps = [{"wait": 1.5}, {"perf": {"target": a.target_fps}}] + steps
         res = webplay.run(root, {"steps": steps}, out, url=a.url or cfg.get("web", "url") or None,
                           start=cfg.get("web", "start") or None, resolution=a.resolution, timeout=a.timeout)
     else:
@@ -116,6 +118,9 @@ def cmd_explore(cfg, a):
     ana = explore.analyze_frames(res.get("capturas", []))
     res["problemas"] = ana["problemas"]
     res["caidas_fps"] = explore.fps_drops(res.get("fps", []), a.min_fps)
+    perf = explore.performance(res.get("fps", []), a.target_fps)
+    if perf:
+        res["rendimiento"] = perf
     shots = [Path(p) for p in res.get("capturas", []) if Path(p).is_file()]
     if shots:
         res["hoja"] = str(pixel.contact_sheet(shots[:24], out / "_capturas.png", cols=4, cell=320, checker=False))
@@ -152,6 +157,14 @@ def vfx_motor(cfg, a) -> str:
 
 def make_vfx_frames(cfg, a, preset: str, name: str, d: Path) -> dict:
     """Frames del efecto con el motor elegido. Devuelve {frames_dir, loop, fps, particula, motor, ...}."""
+    if getattr(a, "from_frames", None):  # frames de EmberGen u otra herramienta
+        fdir = d / "frames" / name
+        frames = vfx_engines.import_frames(Path(a.from_frames), fdir, a.size, a.grid, a.frames, not a.smooth,
+                                               pixel.load_palette(a.palette) if a.palette else None)
+        part = d / f"{name}_particula.png"
+        Image.open(frames[len(frames) // 3]).save(part)
+        return {"motor": "importado", "frames_dir": str(d / "frames"), "loop": bool(a.loop), "fps": a.fps,
+                "particula": str(part), "origen": str(a.from_frames)}
     motor = vfx_motor(cfg, a)
     pal = pixel.load_palette(a.palette) if a.palette else None
     if motor == "spritefx":
@@ -223,6 +236,15 @@ def cmd_vfx(cfg, a):
                                                     res_of(cfg, "vfx", name, Path(r["particula"]).name), name),
                                 encoding="utf-8")
                 out["particulas_godot"] = str(tscn)
+                sm = json.loads(Path(sh["json"]).read_text(encoding="utf-8"))
+                fw, fh = sm["frame_w"], sm["frame_h"]
+                sw, shh = Image.open(sh["png"]).size
+                t3 = root / sub / "vfx" / name / f"{name}_particulas_3d.tscn"
+                t3.write_text(vfx.godot_particles_3d(p if p in vfx.PARTICLES else "impacto",
+                                                     res_of(cfg, "vfx", name, f"{name}_sheet.png"), name,
+                                                     max(1, sw // fw), max(1, shh // fh), r.get("fps") or a.fps,
+                                                     a.size_m), encoding="utf-8")
+                out["particulas_godot_3d"] = str(t3)
                 out["juice"] = godot_helper(cfg, "juice/forja_juice.gd")
         cli.log(d, "vfx", out)
         results.append(out)
@@ -592,6 +614,114 @@ def cmd_radar(cfg, a):
 
 
 # ------------------------------------------------------------------ parser
+# ------------------------------------------------------------------ 3D de alto nivel
+def _godot_dest(cfg, kind, name):
+    root, sub, eid = project_info(cfg)
+    return root / sub / kind / name
+
+
+def cmd_hdri(cfg, a):
+    """Entorno 360° (cielo + luz + reflejos) generado con IA o a partir de un panorama tuyo."""
+    from . import aaa
+    cli = C()
+    name = a.name or cli.slugify("cielo " + (a.desc or Path(a.source or "panorama").stem)[:40])
+    d = cli.workdir(cfg, name)
+    if a.source:
+        src = Path(a.source)
+    else:
+        if not a.desc:
+            raise SystemExit("Describe el entorno (\"atardecer sobre un pantano\") o pasa --from panorama.png")
+        if not cfg.has_workflow("hdri"):
+            raise SystemExit("Falta workflows/hdri_api.json (plantilla oficial de ComfyUI de cielo HDR "
+                             "equirectangular o Qwen-Image + LoRA 360; mira workflows/README.md)")
+        c = cli.comfy_client(cfg)
+        src = cli.run_wf(cfg, c, "hdri", d / "ia", (".png", ".jpg", ".webp", ".hdr"), "panorama",
+                         prompt=aaa.HDRI_PROMPT.format(desc=a.desc), width=a.width, height=a.width // 2)[0]
+    res = aaa.process_hdri(src, d, name, peak=a.peak, width=a.width)
+    out = {"name": name, **res}
+    if a.godot:
+        root, sub, eid = project_info(cfg)
+        files = [Path(res["hdr"]), Path(res["preview"])]
+        out["instalado"] = cli.install(cfg, files, "entornos", name,
+                                       extra={"entorno": f"entornos/{name}/{name}.hdr", "pico": res["pico"]})
+        if eid == "godot":
+            tres = _godot_dest(cfg, "entornos", name) / f"{name}_environment.tres"
+            tres.write_text(aaa.godot_environment(res_of(cfg, "entornos", name, f"{name}.hdr")), encoding="utf-8")
+            out["environment_godot"] = str(tres)
+            out["uso"] = "WorldEnvironment > Environment = este .tres (cielo, luz ambiental y reflejos)"
+        elif eid == "web":
+            out["uso"] = "threeEnvironment(forja, '" + name + "', scene, THREE, HDRLoader) en forja.js, o g.setEnvironment(url)"
+    cli.log(d, "hdri", out)
+    cli.say(out)
+
+
+def cmd_lightmap(cfg, a):
+    """Hornea la luz de una escena (sombras suaves y rebotes) en una textura: luz de calidad que no cuesta FPS."""
+    from . import aaa, blender
+    cli = C()
+    src = Path(a.scene).resolve()
+    name = a.name or cli.slugify(src.stem + " horneada")
+    d = cli.workdir(cfg, name)
+    res = blender.run(cfg.get("blender", "exe"), "bake_lightmap.py",
+                      {"input": str(src), "output": str(d / f"{name}.glb"), "lightmap": str(d / f"{name}_lightmap.png"),
+                       "size": a.size or aaa.lightmap_plan(8, 512)["tam"], "samples": a.samples,
+                       "hdri": str(Path(a.hdri).resolve()) if a.hdri else None, "sun": a.sun})
+    out = {"name": name, **res}
+    if a.godot:
+        root, sub, eid = project_info(cfg)
+        files = [Path(res["output"])] + ([] if eid == "godot" else [Path(res["lightmap_png"])])
+        out["instalado"] = cli.install(cfg, files, "escenas", name,
+                                       extra={"lightmap": f"escenas/{name}/{Path(res['lightmap_png']).name}",
+                                              "lightmap_escala": res["escala_png"], "lightmap_uv": 1})
+        out["uso"] = {
+            "godot": "Godot hornea mejor con su LightmapGI: en el .glb importado pon Light Baking = Static Lightmaps "
+                     "(ya trae UV2), añade un nodo LightmapGI y dale a Bake",
+            "web": "threeApplyLightmap(forja, '" + name + "', modelo, THREE) en forja.js",
+            "unity": "el FBX trae UV2: márcalo Contribute GI y hornea con Lightmapping (o usa el PNG como lightmap)",
+            "unreal": "el FBX trae el canal de UV del lightmap: pon Light Map Coordinate Index = 1 y hornea con Lightmass",
+        }.get(eid, "PNG de irradiancia: multiplícalo por el albedo usando el segundo juego de UV")
+    cli.log(d, "lightmap", out)
+    cli.say(out)
+
+
+def cmd_splat(cfg, a):
+    """Fondo/escena como Gaussian splat (aspecto fotográfico): imagen -> splat con TripoSplat en ComfyUI."""
+    from . import aaa
+    cli = C()
+    name = a.name or cli.slugify("splat " + (a.desc or Path(a.image or a.source or "escena").stem)[:40])
+    d = cli.workdir(cfg, name)
+    if a.source:
+        f = Path(a.source)
+    else:
+        if not cfg.has_workflow("splat"):
+            raise SystemExit("Falta workflows/splat_api.json (plantilla oficial de ComfyUI 'TripoSplat'; "
+                             "mira workflows/README.md) o pasa --from archivo.spz/.ply")
+        c = cli.comfy_client(cfg)
+        img = Path(a.image) if a.image else None
+        if img is None:
+            if not a.desc:
+                raise SystemExit("Pasa una imagen, una descripción o --from")
+            img = cli.run_wf(cfg, c, "concept", d / "concept", (".png", ".jpg", ".webp"), "concept",
+                             prompt=f"{a.desc}, wide establishing shot, detailed environment, game scene")[0]
+        f = cli.run_wf(cfg, c, "splat", d / "ia", aaa.SPLAT_EXTS, "splat", image=c.upload_image(img))[0]
+    info = aaa.splat_info(f)
+    out = {"name": name, **info}
+    if info["mb"] > 60:
+        out["aviso"] = "splat pesado para web: conviértelo a .spz o .sog (mucho más pequeños)"
+    if a.godot:
+        root, sub, eid = project_info(cfg)
+        out["instalado"] = cli.install(cfg, [f], "splats", name, extra={"splat": f"splats/{name}/{f.name}"})
+        out["uso"] = {
+            "web": "npm i @sparkjsdev/spark; import * as Spark from '@sparkjsdev/spark'; threeLoadSplat(forja, '" + name + "', scene, renderer, Spark) (WebGLRenderer)",
+            "godot": "Godot no pinta splats de serie: usa un addon de Gaussian splatting de la Asset Library "
+                     "(revisa su licencia) o conviértelo a malla (SplatToMesh en ComfyUI)",
+            "unity": "UnityGaussianSplatting (aras-p, MIT) importa el .ply",
+            "unreal": "usa un plugin de 3D Gaussian splatting para Unreal (revisa su licencia)",
+        }.get(eid, "usa un visor/plug-in de Gaussian splats para tu motor")
+    cli.log(d, "splat", out)
+    cli.say(out)
+
+
 def add_parsers(sp):
     s = sp.add_parser("verify", help="comprueba que lo instalado se abre de verdad (y con Godot, si está)")
     s.add_argument("--project")
@@ -616,6 +746,8 @@ def add_parsers(sp):
     s.add_argument("--keys", nargs="*", help="web: teclas a usar")
     s.add_argument("--scene")
     s.add_argument("--min-fps", type=float, default=30)
+    s.add_argument("--perf", action="store_true", help="mide FPS en cada nivel de calidad (plantilla three-aaa) y elige el mejor que llegue al objetivo")
+    s.add_argument("--target-fps", type=float, default=55)
     s.add_argument("--project")
     s.add_argument("--engine")
     s.add_argument("--url")
@@ -643,6 +775,10 @@ def add_parsers(sp):
     s.add_argument("--size", type=int, default=48)
     s.add_argument("--frames", type=int)
     s.add_argument("--fps", type=float, default=14)
+    s.add_argument("--size-m", type=float, default=0.5, help="tamaño de cada partícula en 3D (metros)")
+    s.add_argument("--from-frames", help="frames hechos fuera (EmberGen...): carpeta de PNG, hoja (con --grid) o vídeo")
+    s.add_argument("--grid", help="columnas x filas de la hoja de --from-frames, p. ej. 8x8")
+    s.add_argument("--loop", action="store_true", help="con --from-frames: el efecto es un bucle")
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--smooth", action="store_true", help="suave con brillo, no pixel art")
     s.add_argument("--ramp", help="colores propios: hex1,hex2,... (de oscuro a brillante)")
@@ -796,6 +932,32 @@ def add_parsers(sp):
     s.add_argument("--limit", type=int, default=30)
     s.set_defaults(fn=cmd_radar)
 
+    s = sp.add_parser("hdri", help="entorno 360° HDR (cielo, luz y reflejos) con IA o desde tu panorama")
+    s.add_argument("desc", nargs="?")
+    s.add_argument("--from", dest="source", help="panorama equirectangular propio (.png/.jpg/.hdr)")
+    s.add_argument("--name")
+    s.add_argument("--width", type=int, default=4096)
+    s.add_argument("--peak", type=float, default=16.0, help="brillo máximo del sol/luces al pasar a HDR")
+    s.add_argument("--godot", "--instalar", action="store_true", dest="godot")
+    s.set_defaults(fn=cmd_hdri)
+
+    s = sp.add_parser("lightmap", help="hornea luz y sombras de una escena en una textura (Blender/Cycles)")
+    s.add_argument("scene", help=".glb/.gltf/.fbx/.blend")
+    s.add_argument("--name")
+    s.add_argument("--size", type=int)
+    s.add_argument("--samples", type=int, default=128)
+    s.add_argument("--hdri", help="cielo .hdr (p. ej. de forja hdri)")
+    s.add_argument("--sun", action="store_true", help="añade un sol aunque la escena ya tenga luces")
+    s.add_argument("--godot", "--instalar", action="store_true", dest="godot")
+    s.set_defaults(fn=cmd_lightmap)
+
+    s = sp.add_parser("splat", help="escena/fondo como Gaussian splat (TripoSplat) para verse fotográfico")
+    s.add_argument("image", nargs="?")
+    s.add_argument("--desc")
+    s.add_argument("--from", dest="source", help="splat ya hecho (.spz/.ply/.splat/.sog)")
+    s.add_argument("--name")
+    s.add_argument("--godot", "--instalar", action="store_true", dest="godot")
+    s.set_defaults(fn=cmd_splat)
 
 # trailer y webplay se importan para que estén disponibles al registrar (y para pyflakes)
 _ = (trailer, webplay)

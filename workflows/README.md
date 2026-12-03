@@ -42,6 +42,8 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `inpaint_api.json` | retoque de texturas con IA (`fix-texture`) | no (sin él, retoque local) |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
 | `rig_unirig_api.json` | rig automático de criaturas | para criaturas |
+| `hdri_api.json` | cielo/entorno 360° (`forja hdri`) | para 3D |
+| `splat_api.json` | imagen -> Gaussian splat (`forja splat`) | no |
 
 Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
 
@@ -128,3 +130,14 @@ Plantilla oficial de ComfyUI *Wan 2.2 14B Image to Video* (o la 5B si tienes men
 Hay un LoRA de Wan 2.2 para animar sprites en pixel art (`styly-agents/Wan2-2-pixel-animate`), pero su ficha no aclara la licencia del adaptador: úsalo solo si lo confirmas.
 
 El motor recomendado para efectos de pixel art no es la IA sino **spritefx** (MIT): lo instala `scripts/setup.ps1` en `externos/spritefx`.
+
+### `hdri_api.json` (cielo y entorno 360°)
+- Opción A: *Templates* > **"Equirectangular HDR Skybox Generator"** (plantilla oficial de ComfyUI).
+- Opción B: Qwen-Image + LoRA **Qwen 360 Diffusion** (`ProGamerGov/qwen-360-diffusion`, MIT; base Qwen-Image, Apache 2.0). Lienzo **2:1** (2048x1024); Forja ya pone "equirectangular 360 degree panorama" en el prompt.
+- Títulos `FORJA_PROMPT` y `FORJA_SIZE`. Guarda **PNG** (o `.hdr`): Forja cierra la costura izquierda/derecha, suaviza los polos y lo pasa a HDR (`.hdr`) con el sol y las luces por encima de 1 para que iluminen y reflejen.
+- Sin IA: `forja hdri --from tu_panorama.png` (o un `.hdr` de Poly Haven, CC0).
+
+### `splat_api.json` (imagen -> Gaussian splat)
+- *Templates* > **"TripoSplat: Image to Gaussian Splat"** (ComfyUI ≥ 0.23; TripoSplat es MIT). Para personajes y props estilizados, la variante **"Idol"** usa los mismos nodos.
+- Título `FORJA_IMAGE` en el *Load Image*. Forja recoge el `.spz` (o `.ply`) que guarda la plantilla.
+- Para escenas enteras recorribles (panorama -> vuelo de cámara -> splat) existe ComfyUI-SplatKit; revisa las licencias de sus nodos antes de vender.

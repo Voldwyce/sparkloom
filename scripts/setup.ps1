@@ -50,6 +50,14 @@ if (-not (Test-Path externos\spritefx\.venv)) {
 # Navegador para probar juegos web (si falla, Forja usa Chrome o Edge instalados)
 & .\.venv\Scripts\python.exe -m playwright install chromium 2>$null
 
+# Modelos web ligeros: gltf-transform (Node) y KTX-Software para texturas KTX2
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Host "Opcional: instala Node.js (winget install OpenJS.NodeJS.LTS) para juegos web y optimizar modelos" -ForegroundColor Yellow
+}
+if (-not (Get-Command ktx -ErrorAction SilentlyContinue)) {
+    Write-Host "Opcional: KTX-Software (github.com/KhronosGroup/KTX-Software/releases) para texturas KTX2 en juegos web" -ForegroundColor Yellow
+}
+
 & .\.venv\Scripts\python.exe -m pytest -q
 Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
 Write-Host "  forja doctor"

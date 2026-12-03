@@ -28,6 +28,27 @@ FPS_JS = """() => new Promise(r => { let n = 0; const t0 = performance.now();
   requestAnimationFrame(f); })"""
 
 
+PERF_JS = """async (target) => {
+  const g = window.__game || {};
+  const measure = () => new Promise(r => { let n = 0; const t0 = performance.now();
+    function f(){ n++; if (performance.now() - t0 < 1500) requestAnimationFrame(f); else r(n * 1000 / (performance.now() - t0)); }
+    requestAnimationFrame(f); });
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const info = { backend: g.graphics?.renderer?.backend?.isWebGPUBackend ? 'WebGPU'
+    : (g.graphics ? 'WebGL2' : null), niveles: [] };
+  if (typeof g.setQuality !== 'function') { info.niveles.push({ calidad: null, fps: await measure() }); return info; }
+  const start = g.quality;
+  for (let q = 3; q >= 0; q--) {
+    g.setQuality(q); await wait(700);
+    info.niveles.push({ calidad: q, fps: await measure() });
+  }
+  const ok = info.niveles.filter(n => n.fps >= target);
+  info.recomendada = ok.length ? ok[0].calidad : 0;
+  g.setQuality(info.recomendada ?? start);
+  return info;
+}"""
+
+
 def key_name(k: str) -> str:
     k = str(k)
     if len(k) == 1:
@@ -159,6 +180,13 @@ def do_step(page, step: dict, base: str, keys: dict, out: Path, shots: list, fps
             shots.append(str(path))
             fps.append({"t": round(time.time(), 2), "fps": round(page.evaluate(FPS_JS), 1)})
             return {"ok": True, "msg": str(path), "path": str(path)}
+        if "perf" in step:  # rendimiento por nivel de calidad (plantilla three-aaa: window.__game.setQuality)
+            target = float((step["perf"] or {}).get("target", 55)) if isinstance(step["perf"], dict) else 55.0
+            info = page.evaluate(PERF_JS, target)
+            for n in info["niveles"]:
+                n["fps"] = round(n["fps"], 1)
+            fps.append({"t": round(time.time(), 2), "rendimiento": info})
+            return {"ok": True, "msg": json.dumps(info, ensure_ascii=False)}
         if "expect" in step:
             exp = str(step["expect"])
             if exp.startswith("/root"):
