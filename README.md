@@ -64,7 +64,7 @@ Forja no reinventa lo que ya existe y es bueno: lo integra. Todo local y con lic
 | 3D | TRELLIS.2, Make-It-Animatable, UniRig, Blender, Quad Remesher |
 | Efectos visuales | [spritefx](https://github.com/HoangLong256/spritefx) (MIT); Wan 2.2 imagen a vídeo (Apache 2.0); procedural propio |
 | Interfaz | el modelo de imagen del perfil + recorte y 9-slice automáticos; procedural propio |
-| Sonido | ACE-Step 1.5, Stable Audio, Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
+| Sonido | ACE-Step 1.5, MOSS-SoundEffect v2.0 (o Stable Audio), Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
 | Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, por motor; `forja new` lo activa |
 | Diseño y producción | [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) (MIT) |
 | Probar | Godot (autoload propio), Playwright (web) |
@@ -310,5 +310,5 @@ out/                resultados (no se sube a git)
 - TRELLIS.2: MIT. Z-Image Turbo y FLUX.2 klein 4B: Apache 2.0. Make-It-Animatable: Apache 2.0.
 - UniRig y las LoRAs: revisa la licencia de cada uno antes de vender un juego.
 - Hunyuan3D: **no** se usa (su licencia excluye la UE). FLUX.2 klein 9B y FLUX.2 dev: no comerciales.
-- Sonido: ACE-Step 1.5 MIT; Kokoro y Qwen3-TTS Apache 2.0; Chatterbox MIT; Stable Audio con licencia comunitaria (gratis por debajo de 1 M$ al año, con registro). MusicGen, AudioGen y XTTS: **no** (no comerciales). Clona voces solo con permiso.
+- Sonido: ACE-Step 1.5 MIT; MOSS-SoundEffect v2.0 Apache 2.0; Kokoro y Qwen3-TTS Apache 2.0; Chatterbox MIT; Stable Audio con licencia comunitaria (gratis por debajo de 1 M$ al año, con registro). MusicGen, AudioGen, XTTS, MMAudio y Woosh (pesos públicos): **no** (no comerciales). Clona voces solo con permiso.
 - `forja publish-check` hace el resumen de lo que has usado en cada juego.

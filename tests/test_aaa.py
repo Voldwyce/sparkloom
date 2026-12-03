@@ -208,3 +208,11 @@ def test_importar_frames_de_fuera(tmp_path):
     assert im.getchannel("A").getextrema()[0] == 0  # el negro pasa a transparente
     with pytest.raises(SystemExit):
         vfx_engines.import_frames(tmp_path / "fuego.png", tmp_path / "o2", 32)
+
+
+def test_negativo_en_el_mismo_nodo():
+    from forja import comfy
+    wf = {"1": {"class_type": "MossSoundEffectV2Generate", "_meta": {"title": "FORJA_PROMPT"},
+                "inputs": {"prompt": "", "negative_prompt": "", "seconds": 10.0}}}
+    out = comfy.patch(wf, prompt="door creak", negative="music")
+    assert out["1"]["inputs"]["prompt"] == "door creak" and out["1"]["inputs"]["negative_prompt"] == "music"

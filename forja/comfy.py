@@ -90,8 +90,14 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
             if not _set_first(wf[nid]["inputs"], TEXT_KEYS, prompt):
                 raise ComfyError(f"El nodo {nid} (FORJA_PROMPT) no tiene campo de texto")
     if negative is not None:
-        for nid in find(wf, "FORJA_NEG"):
+        neg_ids = find(wf, "FORJA_NEG")
+        for nid in neg_ids:
             _set_first(wf[nid]["inputs"], TEXT_KEYS, negative)
+        if not neg_ids:  # nodos con positivo y negativo juntos (MOSS-SoundEffect, algunos TTS)
+            for nid in find(wf, "FORJA_PROMPT"):
+                for k in ("negative_prompt", "negative"):
+                    if isinstance(wf[nid]["inputs"].get(k), str):
+                        wf[nid]["inputs"][k] = negative
     if image is not None:
         ids = [nid for nid, n in wf.items() if _title(n) == "FORJA_IMAGE"] or [
             nid for nid, n in wf.items() if n.get("class_type") == "LoadImage"]

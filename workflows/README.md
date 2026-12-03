@@ -103,7 +103,7 @@ Todos opcionales: crea los que vayas a usar. Forja recorta, normaliza, hace bucl
 
 | Archivo | Modelo recomendado | Licencia |
 |---|---|---|
-| `audio_sfx_api.json` | Stable Audio 3 Small SFX | Stability Community (gratis < 1 M$/año, registro) |
+| `audio_sfx_api.json` | **MOSS-SoundEffect v2.0** (recomendado) o Stable Audio 3 Small SFX | Apache 2.0 / Stability Community (gratis < 1 M$/año, registro) |
 | `audio_ambience_api.json` | el mismo de efectos con más segundos (si no existe, Forja usa `audio_sfx`) | igual |
 | `audio_music_api.json` | ACE-Step 1.5 (plantilla oficial de ComfyUI) | MIT |
 | `audio_voice_api.json` | Qwen3-TTS (diseño por texto) o Chatterbox (clonado) o Kokoro (rápido) | Apache / MIT / Apache |
@@ -112,6 +112,9 @@ Todos opcionales: crea los que vayas a usar. Forja recorta, normaliza, hace bucl
 Plantilla oficial de ACE-Step 1.5. `FORJA_PROMPT` en el nodo de texto (los *tags*: género, instrumentos, ánimo, bpm); si la letra está en ese mismo nodo, Forja la rellena sola (`[instrumental]` por defecto). `FORJA_DURATION` en el latente de audio vacío. `FORJA_SEED` en el sampler.
 
 ### `audio_sfx_api.json`
+**Recomendado: MOSS-SoundEffect v2.0** (OpenMOSS, Apache 2.0, 48 kHz, hasta 30 s, sin registro ni límite de ingresos). En ComfyUI Manager busca "MOSS SoundEffect v2" (nodos de HuizhiXu): *Loader* > *Generate* > *Unload* (libera unos 11 GB de VRAM) > *Save Audio*. Pesos de `OpenMOSS-Team/MOSS-SoundEffect-v2.0` en `ComfyUI/models/moss-soundeffect-v2/`. Pon `FORJA_PROMPT` y `FORJA_DURATION` en el nodo *Generate* (el negativo del mismo nodo lo rellena Forja solo) y `FORJA_SEED` si tiene semilla. Ojo: tarda casi lo mismo pidas 2 s o 30 s.
+
+Alternativa:
 Workflow de Stable Audio con el checkpoint de efectos. `FORJA_PROMPT`, `FORJA_NEG` (si hay), `FORJA_DURATION` (segundos) y `FORJA_SEED`. Cada variación usa otra semilla.
 
 ### `audio_voice_api.json`
@@ -133,7 +136,7 @@ El motor recomendado para efectos de pixel art no es la IA sino **spritefx** (MI
 
 ### `hdri_api.json` (cielo y entorno 360°)
 - Opción A: *Templates* > **"Equirectangular HDR Skybox Generator"** (plantilla oficial de ComfyUI).
-- Opción B: Qwen-Image + LoRA **Qwen 360 Diffusion** (`ProGamerGov/qwen-360-diffusion`, MIT; base Qwen-Image, Apache 2.0). Lienzo **2:1** (2048x1024); Forja ya pone "equirectangular 360 degree panorama" en el prompt.
+- Opción B: Qwen-Image (el original de 20B, Apache 2.0; **no** Qwen-Image 2.1, que es solo para investigación) + LoRA **Qwen 360 Diffusion** (`ProGamerGov/qwen-360-diffusion`, MIT). Lienzo **2:1** (2048x1024); Forja ya pone "equirectangular 360 degree panorama" en el prompt.
 - Títulos `FORJA_PROMPT` y `FORJA_SIZE`. Guarda **PNG** (o `.hdr`): Forja cierra la costura izquierda/derecha, suaviza los polos y lo pasa a HDR (`.hdr`) con el sol y las luces por encima de 1 para que iluminen y reflejen.
 - Sin IA: `forja hdri --from tu_panorama.png` (o un `.hdr` de Poly Haven, CC0).
 

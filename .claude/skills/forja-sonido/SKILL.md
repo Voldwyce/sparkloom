@@ -44,7 +44,7 @@ Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marc
 
 ## Licencias (díselo si va a vender el juego)
 
-ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; Stable Audio (efectos) gratis por debajo de 1 M$ al año y con registro. **Nunca** MusicGen, AudioGen ni XTTS (no comerciales). `publish-check` lo resume.
+ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; MOSS-SoundEffect v2.0 (efectos) Apache 2.0; Stable Audio (alternativa) gratis por debajo de 1 M$ al año y con registro. **Nunca** MusicGen, AudioGen, MMAudio, Woosh (pesos públicos) ni XTTS (no comerciales). `publish-check` lo resume.
 
 ## Juegos 3D
 
