@@ -1,104 +1,123 @@
 # Forja
 
-Fábrica local de assets para juegos en Godot 4: **modelos 3D** y **pixel art**, sin créditos ni nube, pensada para usarla con Claude Code.
+Fábrica local de assets para juegos en Godot 4: **modelos 3D** (objetos, armas, vehículos, edificios, personajes, criaturas) y **pixel art** (sprites, iconos, tilesets, cartas), sin créditos ni nube, pensada para usarla con Claude Code.
 
 ```
-3D:        texto ─Z-Image─► concepto ─TRELLIS.2─► malla ─Blender─► GLB limpio ─► Godot
-Personaje: GLB limpio ─Make-It-Animatable─► rig Mixamo ─Blender─► + tus animaciones ─► Godot
-Pixel:     texto ─Z-Image / SDXL / FLUX─► Forja ─► pixel art real
-           personaje animado ─Blender─► 8 direcciones ─Forja─► spritesheet ─Aseprite─► Godot
+3D:     texto ─Z-Image─► concepto (+ vistas) ─TRELLIS.2─► malla ─Blender─► GLB + colisiones + .tscn ─► Godot
+        personaje ─Make-It-Animatable─► rig Mixamo ─► + tus animaciones      criatura ─UniRig─► rig
+Pixel:  texto ─Z-Image / SDXL / FLUX─► Forja ─► pixel art real (cuadrícula, paleta, contorno)
+        modelo 3D ─Blender─► 4/8 direcciones (+ iso, + normal maps) ─► spritesheet ─Aseprite─► Godot
+        tilesets autotile 47 · iconos con marco · barajas completas
+Lotes:  lista .toml ─► todo de noche ─► informe por la mañana
 ```
 
-## Qué resuelve frente a "solo generar"
+## Qué resuelve
 
-| Problema de la IA | Qué hace Forja |
+| Problema | Qué hace Forja |
 |---|---|
-| Mallas con basura flotante y escala aleatoria | Limpieza, escala a metros reales, origen en la base |
-| Topología densa y caótica | Decimate, vóxel + QuadriFlow, o Quad Remesher en vivo |
-| Texturas pegadas a la malla densa | UVs nuevas y bake de color y normales a la malla ligera |
-| Estética PS1 | Preset `psx`: pocos polígonos, textura pequeña con filtrado nearest |
-| "Pixel art" falso (píxeles irregulares, 300 colores) | Detecta la cuadrícula, reduce a píxel real, paleta en OKLab, limpia sueltos, contorno |
-| Animaciones 2D incoherentes | Render 3D en 8 direcciones con paleta común a todos los frames |
-| Revisión a ciegas | Hojas de contacto y vista de alambre para que Claude (y tú) revisen |
-| Riggear a mano | Rig automático con esqueleto Mixamo, sin marcadores |
-| Animar a mano | Aplica tu biblioteca de animaciones Mixamo de golpe |
-| Retoques de pixel art | Claude retoca en Aseprite vía MCP y lo devuelve a spritesheet |
-| ¿Qué modelo de pixel art es mejor? | Genera con todos y los compara en una sola hoja |
+| Mallas sucias, escala aleatoria | Limpieza, escala real en metros, origen en la base |
+| Topología caótica | Decimate, vóxel + QuadriFlow o Quad Remesher en vivo |
+| Texturas pegadas a la malla densa | UVs nuevas + bake de color y normales |
+| Colisiones a mano | Colisión convexa o exacta que Godot crea al importar |
+| Ruedas y puertas pegadas | Piezas separadas, cada una con su pivote |
+| Armas que no encajan en la mano | Origen en la empuñadura |
+| Espaldas inventadas | Vistas lateral y trasera generadas desde el concepto |
+| Riggear y animar | Rig automático + tu biblioteca Mixamo aplicada sola |
+| "Pixel art" falso | Cuadrícula real, paleta OKLab, contorno, píxeles sueltos fuera |
+| Animaciones 2D incoherentes | Render 3D en 8 direcciones con paleta común (y normales) |
+| Tiles que no encajan | Autotile de 47 piezas + TileSet de Godot listo |
+| Cada asset de un estilo | Perfil por juego: estilo, paleta, presets, proyecto |
+| Ir uno a uno | Lotes nocturnos con elección automática e informe |
 
 ## Instalación (Windows)
 
-1. Compra e instala lo de [COMPRAS.md](COMPRAS.md).
+1. Compra e instala lo de [COMPRAS.md](COMPRAS.md) (~172 €).
 2. `.\scripts\setup.ps1`
-3. Exporta los tres workflows de ComfyUI siguiendo [workflows/README.md](workflows/README.md).
-4. Ajusta `forja.toml` (rutas de Blender, ComfyUI y tu proyecto de Godot).
+3. Exporta los workflows de ComfyUI: [workflows/README.md](workflows/README.md).
+4. Ajusta `forja.toml` y los perfiles de `profiles/` (ruta de cada proyecto de Godot).
 5. `.venv\Scripts\python -m forja doctor`
 
-O abre Claude Code en la carpeta y dile: *"configura forja"* (usa la skill `forja-setup`).
+O abre Claude Code en la carpeta y dile *"configura forja"*.
 
 ## Uso con Claude Code
 
-Abre Claude Code en esta carpeta y pide lo que quieras:
+Abre Claude Code aquí y pide:
+- *"Para el juego de terror: un hacha de bombero, una furgoneta vieja y una caseta abandonada"*
+- *"Un vecino con chubasquero, riggeado y con animaciones"*
+- *"Iconos de 24 px de llave, pilas y botiquín"*
+- *"Un tileset de baldosas sucias sobre hormigón"*
+- *"La baraja española completa para el roguelike de cartas"*
+- *"Déjame generando esta lista esta noche"*
 
-- *"Hazme un barril oxidado estilo PSX de 0,9 m para el juego de terror"*
-- *"Un personaje enfermera para riggear, 1,70 m"*
-- *"Sprites de 32 px de un pícaro con daga, paleta sweetie16"*
-- *"Convierte este modelo animado en sprites de 8 direcciones"*
-
-Claude sigue las skills de `.claude/skills/`: genera variantes, las revisa mirando las imágenes, itera y te enseña el resultado.
+Las skills (`forja-3d`, `forja-pixel`, `forja-lote`, `forja-setup`) generan variantes, las revisan mirando las imágenes, iteran y te enseñan el resultado.
 
 ## Uso a mano
 
 ```bash
-python -m forja concept "rusty oil barrel" --style psx --n 4 --name barril
-python -m forja model3d out/barril/concept/concept_01.png --name barril --n 2
-python -m forja process out/barril/raw/raw_00.glb --preset psx --height 0.9 --name barril
-python -m forja godot out/barril/barril.glb
+# 3D
+python -m forja --profile terror-psx make3d "rusty fire axe" --kind weapon --auto --godot
+python -m forja --profile terror-psx make3d "old delivery van" --kind vehicle --height 2.2 --auto \
+    --part-names carroceria rueda_1 rueda_2 rueda_3 rueda_4
+python -m forja --profile terror-psx make3d "man in a raincoat" --kind character --auto --views --rig --godot
 
-python -m forja pixel "hooded rogue with dagger" --size 32 --palette sweetie16 --n 8
-python -m forja pixelize mis_imagenes/*.png --size 48 --colors 12
-python -m forja sprites3d out/heroe/heroe_anim.glb --dirs 8 --size 48 --elev 30
-python -m forja sheet carpeta_frames --fps 10
+# Pixel art
+python -m forja --profile terror-psx pixel "pale ghost girl" --view side
+python -m forja --profile terror-psx icons "rusty key" "AA batteries" "first aid kit"
+python -m forja --profile terror-psx tileset "cracked floor tiles" --on "wet concrete" --tile 16
+python -m forja --profile cartas-baraja cards --generate
+python -m forja --profile colonia-scifi sprites3d out/colonia-scifi/hangar/hangar.glb --iso --dirs 4
+python -m forja --profile roguelike-2dhd sprites3d out/roguelike-2dhd/heroe/heroe_animated.glb --normals
 
-python -m forja character out/heroe/raw/raw_00.glb --height 1.75 --name heroe   # limpia + rig + animaciones
-python -m forja rig out/heroe/heroe.glb
-python -m forja animate out/heroe/rig/heroe_rig.fbx --anims C:/mixamo
-python -m forja aseprite out/heroe/frames                    # frames -> .aseprite con etiquetas
-python -m forja aseprite out/heroe/frames.aseprite --sheet   # y de vuelta a spritesheet + .tres
+# Lotes
+python -m forja --profile terror-psx batch lotes/ejemplo.toml
 ```
-
-## Biblioteca de animaciones (una vez)
-
-1. Entra en mixamo.com (cuenta gratis de Adobe) y sube cualquier humanoide, o usa uno suyo.
-2. Descarga las animaciones que necesites: **FBX Binary, Without Skin, 30 fps**. Para caminar o correr marca **In Place**.
-   Para un juego de terror suelen bastar: idle, walk, run, crouch walk, look around, hit reaction, death, pick up, open door.
-3. Ponlas todas en una carpeta y apúntala en `forja.toml > [animations] library`.
-
-Cada personaje que hagas recibe todas esas animaciones automáticamente.
 
 `python -m forja <comando> --help` para todas las opciones.
 
-### Presets 3D
+## Tipos de asset (`--kind`) y presets
 
-| Preset | Triángulos | Textura | Retopo | Uso |
-|---|---|---|---|---|
-| `prop` | 3.000 | 1024 + normal | decimate | escenario |
-| `hero` | 15.000 | 2048 + normal | decimate | objetos que se ven de cerca |
-| `character` | 8.000 | 2048 + normal | QuadriFlow (quads) | personajes para riggear |
-| `psx` | 500 | 128 nearest | vóxel + decimate | terror PS1 |
-| `psx_character` | 1.200 | 256 nearest | QuadriFlow | personajes PS1 |
+| kind | Preset normal | Preset PSX | Extras |
+|---|---|---|---|
+| `prop` | 3.000 tris, 1024 | 500 tris, 128 nearest | colisión convexa |
+| `item` | 1.500, 512 | 250, 64 | colisión convexa |
+| `weapon` | 4.000, 1024 | 400, 128 | origen en empuñadura |
+| `vehicle` | 12.000, 2048 | 1.500, 256 | piezas con pivote, colisión por pieza |
+| `building` | 20.000, 2048 | 2.000, 256 | colisión exacta |
+| `character` | 8.000 quads, 2048 | 1.200, 256 | rig Mixamo + animaciones |
+| `creature` | 8.000 quads, 2048 | 1.200, 256 | rig UniRig |
 
-Todo se puede ajustar con `--tris`, `--tex`, `--retopo`, `--height`.
+Los perfiles eligen el preset de cada tipo (`[kinds]`). Todo se puede ajustar con `process --tris --tex --collision --origin --parts`.
+
+## Perfiles de juego
+
+`profiles/*.toml`: `terror-psx`, `colonia-scifi`, `cartas-baraja`, `roguelike-2dhd`. Cada uno fija el estilo de los prompts, los presets por tipo, la paleta y el tamaño del pixel art, la vista (iso, normales) y el proyecto de Godot. Los resultados van a `out/<perfil>/`. Copia uno para un juego nuevo.
+
+## Biblioteca de animaciones (una vez)
+
+1. mixamo.com (cuenta gratis de Adobe): descarga las animaciones que necesites, **FBX Binary, Without Skin, 30 fps**. Para caminar o correr marca **In Place**.
+2. Ponlas en una carpeta y apúntala en `forja.toml > [animations] library`.
+
+Cada personaje nuevo recibe todas esas animaciones automáticamente.
+
+## En Godot
+
+- Modelos: `assets/forja/models/<n>/<n>.glb` + `<n>.tscn`. Colisiones creadas al importar (`-convcolonly`, `-colonly`).
+- Sprites: PNG + `SpriteFrames` `.tres`; con normales, `_sheet_material.tres` para el AnimatedSprite2D.
+- Tilesets: PNG + `TileSet` `.tres` con el terreno configurado.
+- Pixel art: *Project Settings > Rendering > Textures > Default Texture Filter = Nearest*.
 
 ## Estructura
 
 ```
-forja/              CLI y lógica (ComfyUI, pixel art, spritesheets)
-blender_scripts/    se ejecutan dentro de Blender (malla, sprites, animaciones, Quad Remesher en vivo)
-aseprite_scripts/   Lua para Aseprite en modo batch (empaquetar/desempaquetar animaciones)
-.mcp.json           servidores MCP de Blender y Aseprite para Claude Code
+forja/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
+blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
+aseprite_scripts/   Lua para Aseprite en modo batch
+profiles/           un perfil por juego
+lotes/              listas de assets para generar en lote
 workflows/          tus workflows de ComfyUI exportados en formato API
 palettes/           paletas .hex (añade las de lospec.com)
-.claude/skills/     skills de Claude Code: forja-3d, forja-pixel, forja-setup
+.claude/skills/     skills de Claude Code
+.mcp.json           servidores MCP de Blender y Aseprite
 tests/              python -m pytest -q
 out/                resultados (no se sube a git)
 ```
@@ -106,6 +125,5 @@ out/                resultados (no se sube a git)
 ## Licencias de los modelos
 
 - TRELLIS.2: MIT. Z-Image Turbo y FLUX.2 klein 4B: Apache 2.0. Make-It-Animatable: Apache 2.0.
-- Hunyuan3D: **no** se usa; su licencia excluye la Unión Europea.
-- FLUX.2 klein 9B y FLUX.2 dev: no comerciales, no los uses.
-- LoRAs: revisa la licencia de cada una antes de vender un juego.
+- UniRig y las LoRAs: revisa la licencia de cada uno antes de vender un juego.
+- Hunyuan3D: **no** se usa (su licencia excluye la UE). FLUX.2 klein 9B y FLUX.2 dev: no comerciales.

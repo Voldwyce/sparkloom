@@ -15,7 +15,8 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - Z-Image Turbo (plantilla oficial) y sus LoRAs `tarn59/pixel_art_style_lora_z_image_turbo` y `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo`.
    - SDXL 1.0 base + `nerijs/pixel-art-xl` (recomendado: píxeles más auténticos).
    - Opcional: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`.
-   - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*).
+   - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*) y, para criaturas, **ComfyUI-UniRig**.
+   - Para vistas laterales/traseras: un modelo de edición (FLUX.2 klein 4B con referencia).
 3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `FORJA_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
 4. **Blender** 4.2+ (ruta en `forja.toml`) + addon **Quad Remesher** (licencia Pro).
 5. **MCP** (ya declarados en `.mcp.json`; Claude Code pedirá aprobarlos):
@@ -23,7 +24,7 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - `aseprite`: `uvx aseprite-live-mcp` (funciona sin abrir Aseprite; para el modo en vivo, su README explica el script puente).
 6. **Aseprite** (Steam) y su ruta en `forja.toml > [aseprite] exe`.
 7. **Biblioteca de animaciones**: carpeta con FBX de Mixamo (ver README) en `[animations] library`.
-8. **Godot**: `[godot] project`.
+8. **Godot**: `[godot] project` en `forja.toml` o, mejor, en cada perfil de `profiles/` (uno por juego).
 9. `python -m forja doctor` hasta `"listo": true`.
 
 La lista de la compra con precios está en `COMPRAS.md`.

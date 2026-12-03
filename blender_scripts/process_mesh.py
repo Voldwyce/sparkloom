@@ -2,9 +2,10 @@
 
 Uso (lo lanza forja):  blender -b --python process_mesh.py -- args.json
 
-args: input, output, height, tris, tex, retopo (decimate|voxel|quadriflow|none),
-      voxel_res, normal_bake (bool), psx_tex (int|0), min_island (float),
-      preview_dir, name
+args: input, output, name, height, tris, tex, retopo (decimate|voxel|quadriflow|none),
+      voxel_res, normal_bake, psx_tex, min_island, preview, preview_dir,
+      collision (none|convex|trimesh), origin (base|center|grip),
+      keep_parts (bool), part_names (lista), min_part (fracción de caras para ser pieza)
 """
 import math
 import os
@@ -238,13 +239,25 @@ def stats(obj) -> dict:
             "non_manifold_edges": nm, "dims_m": [round(d.x, 3), round(d.y, 3), round(d.z, 3)]}
 
 
-def previews(scene, obj, out_dir, name, size=384) -> list:
+def stats_many(objs) -> dict:
+    per = [stats(o) for o in objs]
+    mn, mx = fc.world_bbox(objs)
+    d = mx - mn
+    out = {k: sum(p[k] for p in per) for k in ("verts", "faces", "tris", "non_manifold_edges")}
+    out["quads_pct"] = round(sum(p["quads_pct"] * p["faces"] for p in per) / max(1, out["faces"]), 1)
+    out["dims_m"] = [round(d.x, 3), round(d.y, 3), round(d.z, 3)]
+    if len(objs) > 1:
+        out["parts"] = {o.name: p["tris"] for o, p in zip(objs, per)}
+    return out
+
+
+def previews(scene, objs, out_dir, name, size=384) -> list:
     os.makedirs(out_dir, exist_ok=True)
     fc.setup_cycles(scene, samples=24)
     fc.add_light_rig(scene)
     scene.render.resolution_x = scene.render.resolution_y = size
     scene.render.film_transparent = False
-    mn, mx = fc.world_bbox([obj])
+    mn, mx = fc.world_bbox(objs)
     center = (mn + mx) / 2
     radius = max((mx - mn).length / 2, 1e-3)
     cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
@@ -252,39 +265,193 @@ def previews(scene, obj, out_dir, name, size=384) -> list:
     scene.camera = cam
     cam.data.lens = 50
     dist = radius / math.tan(cam.data.angle / 2) * 0.95
-    paths = []
-    views = [("front", 0), ("34", 45), ("side", 90), ("back", 180)]
-    for label, ang in views:
+
+    def shoot(label, ang):
         a = math.radians(ang)
         cam.location = center + mathutils.Vector((math.sin(a) * dist, -math.cos(a) * dist, dist * 0.35))
         fc.look_at(cam, center)
         p = os.path.join(out_dir, f"{name}_{label}.png")
         scene.render.filepath = p
         bpy.ops.render.render(write_still=True)
-        paths.append(p)
+        return p
+
+    paths = [shoot(lbl, ang) for lbl, ang in (("front", 0), ("34", 45), ("side", 90), ("back", 180))]
     # Vista de alambre para revisar la topología
-    wire = obj.copy()
-    wire.data = obj.data.copy()
-    scene.collection.objects.link(wire)
-    m = wire.modifiers.new("w", "WIREFRAME")
-    m.thickness = radius * 0.004
-    m.use_replace = True
     wmat = bpy.data.materials.new("forja_wire")
     wmat.use_nodes = True
     bs = next(n for n in wmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     bs.inputs["Base Color"].default_value = (0.02, 0.02, 0.02, 1)
-    wire.data.materials.clear()
-    wire.data.materials.append(wmat)
-    a = math.radians(45)
-    cam.location = center + mathutils.Vector((math.sin(a) * dist, -math.cos(a) * dist, dist * 0.35))
-    fc.look_at(cam, center)
-    p = os.path.join(out_dir, f"{name}_wire.png")
-    scene.render.filepath = p
-    bpy.ops.render.render(write_still=True)
-    paths.append(p)
-    bpy.data.objects.remove(wire, do_unlink=True)
+    wires = []
+    for obj in objs:
+        wire = obj.copy()
+        wire.data = obj.data.copy()
+        scene.collection.objects.link(wire)
+        m = wire.modifiers.new("w", "WIREFRAME")
+        m.thickness = radius * 0.004
+        m.use_replace = True
+        wire.data.materials.clear()
+        wire.data.materials.append(wmat)
+        wires.append(wire)
+    paths.append(shoot("wire", 45))
+    for w in wires:
+        bpy.data.objects.remove(w, do_unlink=True)
     bpy.data.objects.remove(cam, do_unlink=True)
     return paths
+
+
+# ----------------------------------------------------------- colisión, origen
+def make_collider(low, kind: str, budget: int):
+    """Godot crea la colisión al importar: sufijo -convcolonly (convexa) o -colonly (exacta)."""
+    if kind not in ("convex", "trimesh"):
+        return None
+    col = low.copy()
+    col.data = low.data.copy()
+    col.data.materials.clear()
+    while col.data.uv_layers:
+        col.data.uv_layers.remove(col.data.uv_layers[0])
+    bpy.context.scene.collection.objects.link(col)
+    if kind == "convex":
+        bm = bmesh.new()
+        bm.from_mesh(col.data)
+        res = bmesh.ops.convex_hull(bm, input=bm.verts)
+        interior = [g for g in res.get("geom_interior", []) if isinstance(g, bmesh.types.BMVert)]
+        unused = [g for g in res.get("geom_unused", []) if isinstance(g, bmesh.types.BMVert)]
+        bmesh.ops.delete(bm, geom=list(set(interior + unused)), context="VERTS")
+        bm.to_mesh(col.data)
+        bm.free()
+        decimate(col, 250)
+        col.name = f"{low.name}-convcolonly"
+    else:
+        decimate(col, max(200, budget))
+        col.name = f"{low.name}-colonly"
+    col.data.name = col.name
+    return col
+
+
+def find_grip(obj, slices: int = 24):
+    """Empuñadura: la zona más estrecha a lo largo del eje más largo (el mango),
+    tomando dentro de ella el punto más alejado de la parte más ancha (hoja, cabeza)."""
+    co = [v.co.copy() for v in obj.data.vertices]
+    mn, mx = fc.world_bbox([obj])
+    dims = mx - mn
+    ax = max(range(3), key=lambda i: dims[i])
+    other = [i for i in range(3) if i != ax]
+    lo, length = mn[ax], max(dims[ax], 1e-6)
+    prof = []
+    for k in range(slices):
+        a, b = lo + k * length / slices, lo + (k + 1) * length / slices
+        pts = [c for c in co if a <= c[ax] <= b]
+        if not pts:
+            prof.append(None)
+            continue
+        ext = [(min(p[i] for p in pts), max(p[i] for p in pts)) for i in other]
+        prof.append((sum(e[1] - e[0] for e in ext), ext))
+    valid = [k for k, p in enumerate(prof) if p]
+    inner = [k for k in valid if 0 < k < slices - 1] or valid
+    wmin = min(prof[k][0] for k in inner)
+    widest = max(valid, key=lambda k: prof[k][0])
+    thin = [k for k in inner if prof[k][0] <= wmin * 1.15]
+    k = max(thin, key=lambda k: abs(k - widest))
+    # medio paso hacia dentro del mango para no quedar en el pomo
+    k = min(max(k + (1 if k < widest else -1), 0), slices - 1) if prof[min(max(k + (1 if k < widest else -1), 0), slices - 1)] else k
+    g = mathutils.Vector((0.0, 0.0, 0.0))
+    g[ax] = lo + (k + 0.5) * length / slices
+    for i, (a, b) in zip(other, prof[k][1]):
+        g[i] = (a + b) / 2
+    return g
+
+
+def set_origin(objs, mode, grip_ref=None):
+    if mode == "base" or not objs:
+        return None
+    if mode == "center":
+        mn, mx = fc.world_bbox(objs)
+        pivot = (mn + mx) / 2
+    elif mode == "grip":
+        pivot = grip_ref if grip_ref is not None else find_grip(objs[0])
+    else:
+        return None
+    for o in objs:
+        o.data.transform(mathutils.Matrix.Translation(-pivot))
+        o.data.update()
+    return [round(x, 4) for x in pivot]
+
+
+def pivot_to_center(obj):
+    """Cada pieza gira sobre su centro (ruedas, puertas): mueve el origen sin moverla."""
+    mn, mx = fc.world_bbox([obj])
+    c = (mn + mx) / 2
+    obj.data.transform(mathutils.Matrix.Translation(-c))
+    obj.location = obj.location + c
+    return c
+
+
+# --------------------------------------------------------------------- piezas
+def split_parts(high, min_part: float):
+    """Separa islas sueltas. Es pieza si su tamaño (diagonal) supera min_part del total;
+    las demás (tornillos, basura) se unen a la pieza más grande."""
+    whole = (lambda b: (b[1] - b[0]).length)(fc.world_bbox([high])) or 1.0
+    select_only(high)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    pieces = [o for o in bpy.context.selected_objects if o.type == "MESH"]
+
+    def diag(o):
+        a, b = fc.world_bbox([o])
+        return (b - a).length
+
+    big = [o for o in pieces if diag(o) >= whole * min_part]
+    if not big:
+        big = [max(pieces, key=diag)]
+    small = [o for o in pieces if o not in big]
+    if small:
+        main = max(big, key=diag)
+        select_only(main, *small, active=main)
+        bpy.ops.object.join()
+    return [o for o in big if o.name in bpy.data.objects]
+
+
+def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
+    low = high.copy()
+    low.data = high.data.copy()
+    low.name = name
+    scene.collection.objects.link(low)
+    mn, mx = fc.world_bbox([high])
+    used = retopo
+    if retopo in ("voxel", "quadriflow"):
+        voxel(low, max((mx - mn).z, (mx - mn).length * 0.5), a.get("voxel_res", 256))
+    if retopo == "quadriflow":
+        if not quadriflow(low, target):
+            used = "voxel+decimate (QuadriFlow falló)"
+            decimate(low, target)
+    elif retopo in ("decimate", "voxel"):
+        decimate(low, target)
+    smooth_shading(low, a.get("sharp_angle", 40))
+    baked = {}
+    psx_tex = int(a.get("psx_tex") or 0)
+    if retopo != "none" or not high.data.uv_layers:
+        uv_unwrap(low, margin=a.get("uv_margin", 0.01))
+        fc.setup_cycles(scene, samples=4)
+        color = bpy.data.images.new(f"{name}_albedo", tex, tex, alpha=False)
+        normal = None
+        if a.get("normal_bake", True) and not psx_tex:
+            normal = bpy.data.images.new(f"{name}_normal", tex, tex, alpha=False)
+            normal.colorspace_settings.name = "Non-Color"
+        mat, cnode = new_material(low, f"M_{name}", color, normal, nearest=bool(psx_tex))
+        ext = size * a.get("cage", 0.015)
+        margin = max(4, tex // 128)
+        bake(scene, high, low, cnode, color, "DIFFUSE", ext, margin)
+        small = max(16, psx_tex * tex // int(a.get("tex", tex))) if psx_tex else None
+        save_image(color, os.path.join(out_dir, f"{name}_albedo.png"), small)
+        baked["albedo"] = f"{name}_albedo.png"
+        if normal is not None:
+            nnode = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image == normal)
+            bake(scene, high, low, nnode, normal, "NORMAL", ext, margin)
+            save_image(normal, os.path.join(out_dir, f"{name}_normal.png"))
+            baked["normal"] = f"{name}_normal.png"
+    return low, used, baked
 
 
 # --------------------------------------------------------------------- main
@@ -302,61 +469,51 @@ def run(a):
     mn, mx = fc.world_bbox([high])
     size = max((mx - mn).length, 1e-3)
     cleaned = clean(high, merge_dist=size * 1e-5, min_island=a.get("min_island", 0.002))
-
-    low = high.copy()
-    low.data = high.data.copy()
-    low.name = name
-    scene.collection.objects.link(low)
-
-    retopo = a.get("retopo", "decimate")
-    target = int(a.get("tris", 3000))  # presupuesto en triángulos
-    height = (mx - mn).z
-    used = retopo
-    if retopo in ("voxel", "quadriflow"):
-        voxel(low, height, a.get("voxel_res", 256))
-    if retopo == "quadriflow":
-        if not quadriflow(low, target):
-            used = "voxel+decimate (QuadriFlow falló)"
-            decimate(low, target)
-    elif retopo in ("decimate", "voxel"):
-        decimate(low, target)
-    smooth_shading(low, a.get("sharp_angle", 40))
-
-    tex = int(a.get("tex", 1024))
-    psx_tex = int(a.get("psx_tex") or 0)
     has_source_tex = any(n.type == "TEX_IMAGE" for m in high.data.materials
                          if m and m.node_tree for n in m.node_tree.nodes)
-    baked = {}
-    if retopo != "none" or not high.data.uv_layers:
-        uv_unwrap(low, margin=a.get("uv_margin", 0.01))
-        fc.setup_cycles(scene, samples=4)
-        color = bpy.data.images.new(f"{name}_albedo", tex, tex, alpha=False)
-        normal = None
-        if a.get("normal_bake", True) and not psx_tex:
-            normal = bpy.data.images.new(f"{name}_normal", tex, tex, alpha=False)
-            normal.colorspace_settings.name = "Non-Color"
-        mat, cnode = new_material(low, f"M_{name}", color, normal, nearest=bool(psx_tex))
-        ext = size * a.get("cage", 0.015)
-        margin = max(4, tex // 128)
-        bake(scene, high, low, cnode, color, "DIFFUSE", ext, margin)
-        save_image(color, os.path.join(out_dir, f"{name}_albedo.png"), psx_tex or None)
-        baked["albedo"] = f"{name}_albedo.png"
-        if normal is not None:
-            nnode = next(n for n in mat.node_tree.nodes
-                         if n.type == "TEX_IMAGE" and n.image == normal)
-            bake(scene, high, low, nnode, normal, "NORMAL", ext, margin)
-            save_image(normal, os.path.join(out_dir, f"{name}_normal.png"))
-            baked["normal"] = f"{name}_normal.png"
 
-    bpy.data.objects.remove(high, do_unlink=True)
-    select_only(low)
+    highs = split_parts(high, a.get("min_part", 0.12)) if a.get("keep_parts") else [high]
+    names = a.get("part_names") or []
+    total = sum(tri_count(h) for h in highs) or 1
+    target = int(a.get("tris", 3000))
+    tex = int(a.get("tex", 1024))
+    lows, baked, used = [], {}, a.get("retopo", "decimate")
+    def _diag(o):
+        lo_, hi_ = fc.world_bbox([o])
+        return (hi_ - lo_).length
+    for i, h in enumerate(sorted(highs, key=lambda o: -_diag(o))):
+        pname = name if len(highs) == 1 else (names[i] if i < len(names) else f"{name}_part{i:02d}")
+        share = tri_count(h) / total
+        ptex = tex if len(highs) == 1 else max(256, int(tex * max(share, 0.25) ** 0.5) // 64 * 64)
+        low, used, b = process_part(scene, h, pname, max(60, int(target * share)), ptex, a, size,
+                                    out_dir, a.get("retopo", "decimate"))
+        lows.append(low)
+        if b:
+            baked[pname] = b
+    grip = find_grip(highs[0]) if a.get("origin") == "grip" else None  # malla densa: perfil fiable
+    for h in highs:
+        bpy.data.objects.remove(h, do_unlink=True)
+
+    pivot = set_origin(lows, a.get("origin", "base"), grip)
+    if len(lows) > 1:
+        for low in lows:
+            pivot_to_center(low)
+    colliders = [c for c in (make_collider(low, a.get("collision", "none"),
+                                           max(200, int(target * 0.15 / len(lows))))
+                             for low in lows) if c]
+
+    select_only(*lows, *colliders)
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(a["output"]), export_format="GLB",
                               use_selection=True, export_apply=True, export_yup=True)
-    out_stats = stats(low)
-    prev = previews(scene, low, a.get("preview_dir") or out_dir, name) if a.get("preview", True) else []
+    out_stats = stats_many(lows)
+    for c in colliders:
+        bpy.data.objects.remove(c, do_unlink=True)
+    prev = previews(scene, lows, a.get("preview_dir") or out_dir, name) if a.get("preview", True) else []
     return {"output": os.path.abspath(a["output"]), "retopo": used, "scale_applied": scale,
             "input": in_stats, "cleanup": cleaned, "result": out_stats, "textures": baked,
-            "source_had_textures": has_source_tex, "previews": prev}
+            "source_had_textures": has_source_tex, "parts": [lo.name for lo in lows],
+            "collision": a.get("collision", "none"), "origin": a.get("origin", "base"),
+            "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev}
 
 
 if __name__ == "__main__":

@@ -348,3 +348,83 @@ def contact_sheet(paths: list[Path], out: Path, cols: int = 4, cell: int = 256,
     out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out)
     return out
+
+
+# ------------------------------------------------------------- autoelección
+def asset_score(img: Image.Image) -> dict:
+    """Puntúa si una imagen sirve como asset: un solo objeto, entero, centrado, fondo limpio.
+    1.0 = perfecto. Sirve para elegir sola entre variantes (lotes nocturnos)."""
+    src = img.convert("RGBA")
+    a = np.array(remove_background(src))
+    mask = a[..., 3] >= 128
+    h, w = mask.shape
+    fg = mask.mean()
+    border = np.concatenate([mask[0], mask[-1], mask[:, 0], mask[:, -1]]).mean()
+    lbl, n = ndimage.label(mask)
+    if n:
+        sizes = np.bincount(lbl.ravel())[1:]
+        main = sizes.max() / max(1, mask.sum())
+    else:
+        main = 0.0
+    if not has_alpha(src):
+        rgb = np.array(src)[..., :3].astype(float)
+        edge = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+        bg_noise = float(edge.std(axis=0).mean() / 64)
+    else:
+        bg_noise = 0.0
+    score = 1.0
+    score -= min(0.6, border * 6)                     # cortado por el borde
+    score -= 0.4 * (1 - main)                         # varios objetos sueltos
+    if fg < 0.06:
+        score -= (0.06 - fg) * 6                      # demasiado pequeño / vacío
+    if fg > 0.75:
+        score -= (fg - 0.75) * 2                      # no se ha recortado el fondo
+    score -= min(0.3, bg_noise)                       # fondo sucio
+    ys, xs = np.nonzero(mask)
+    if len(xs):
+        off = abs(xs.mean() / w - 0.5) + abs(ys.mean() / h - 0.5)
+        score -= min(0.2, off * 0.5)                  # descentrado
+    return {"score": round(max(0.0, score), 3), "fg": round(float(fg), 3), "border": round(float(border), 3),
+            "main_component": round(float(main), 3), "bg_noise": round(bg_noise, 3)}
+
+
+def rank(paths) -> list[tuple[Path, dict]]:
+    scored = [(Path(p), asset_score(Image.open(p))) for p in paths]
+    return sorted(scored, key=lambda t: -t[1]["score"])
+
+
+# -------------------------------------------------------------- iconos
+def icon_plate(img: Image.Image, size: int, pal: np.ndarray | None = None, style: str = "plate") -> Image.Image:
+    """Icono con marco: fondo redondeado + borde, con el objeto encajado y centrado."""
+    sprite = trim(img.convert("RGBA"))
+    if style == "none":
+        return fit_canvas(sprite, size, anchor="center")
+    if pal is not None and len(pal):
+        lum = (to_oklab(pal)[:, 0])
+        dark, light = tuple(pal[np.argmin(lum)]), tuple(pal[np.argsort(lum)[len(pal) // 3]])
+    else:
+        dark, light = (26, 22, 32), (58, 54, 72)
+    can = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(can)
+    r = max(2, size // 8)
+    d.rounded_rectangle([0, 0, size - 1, size - 1], radius=r, fill=(*light, 255), outline=(*dark, 255))
+    inner = size - 6
+    s = min(inner / sprite.width, inner / sprite.height)
+    if s < 1:
+        sprite = sprite.resize((max(1, int(sprite.width * s)), max(1, int(sprite.height * s))), Image.NEAREST)
+    can.paste(sprite, ((size - sprite.width) // 2, (size - sprite.height) // 2), sprite)
+    return can
+
+
+# ------------------------------------------------------------ texturas
+def make_seamless(img: Image.Image) -> Image.Image:
+    """Hace una textura repetible: mezcla con su versión desplazada media imagen,
+    usando la copia desplazada cerca de los bordes (que así encajan)."""
+    a = np.array(img.convert("RGB")).astype(np.float64)
+    h, w = a.shape[:2]
+    rolled = np.roll(np.roll(a, h // 2, axis=0), w // 2, axis=1)
+    yy = 1 - np.abs(np.linspace(-1, 1, h))[:, None]
+    xx = 1 - np.abs(np.linspace(-1, 1, w))[None, :]
+    wgt = np.clip(np.minimum(yy, xx) * 2.5, 0, 1)[..., None]
+    out = a * wgt + rolled * (1 - wgt)
+    return Image.fromarray(out.astype(np.uint8), "RGB").convert("RGBA")

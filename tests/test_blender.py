@@ -112,3 +112,69 @@ def test_apply_animations(tmp_path):
     assert set(res["animations"]) == {"walking", "idle"}
     assert all(abs(v["escala_cadera"] - 1.0) < 0.05 for v in res["animations"].values())
     assert all(not v["huesos_sin_pareja"] for v in res["animations"].values())
+
+
+def test_vehicle_parts_and_collision(tmp_path):
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.7))
+    body = bpy.context.object
+    body.scale = (2, 1, 0.5)
+    for x in (-0.7, 0.7):
+        for y in (-0.6, 0.6):
+            bpy.ops.mesh.primitive_cylinder_add(radius=0.3, depth=0.2, location=(x, y, 0.3), rotation=(1.5708, 0, 0))
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.join()
+    src = tmp_path / "car.glb"
+    bpy.ops.export_scene.gltf(filepath=str(src), export_format="GLB")
+    res = run_script("process_mesh.py", {"input": str(src), "output": str(tmp_path / "o" / "car.glb"),
+                                          "height": 1.5, "tris": 2000, "tex": 128, "keep_parts": True,
+                                          "collision": "convex", "normal_bake": False, "preview": False,
+                                          "part_names": ["body", "w1", "w2", "w3", "w4"]}, tmp_path)
+    assert res["parts"] == ["body", "w1", "w2", "w3", "w4"], res
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(tmp_path / "o" / "car.glb"))
+    names = {o.name for o in bpy.data.objects}
+    assert "w1-convcolonly" in names and "body-convcolonly" in names
+    wheel = bpy.data.objects["w1"]
+    assert abs(wheel.location.z - 0.47) < 0.1      # pivote en el centro de la rueda
+
+
+def test_weapon_grip(tmp_path):
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add(location=(0, 0, 0))
+    h = bpy.context.object
+    h.scale = (0.2, 0.04, 0.04)
+    bpy.ops.mesh.primitive_cube_add(location=(1.1, 0, 0))
+    b = bpy.context.object
+    b.scale = (0.9, 0.15, 0.02)
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.join()
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide(number_cuts=12)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    src = tmp_path / "sword.glb"
+    bpy.ops.export_scene.gltf(filepath=str(src), export_format="GLB")
+    res = run_script("process_mesh.py", {"input": str(src), "output": str(tmp_path / "s.glb"), "tris": 400,
+                                          "tex": 64, "origin": "grip", "collision": "convex",
+                                          "normal_bake": False, "preview": False}, tmp_path)
+    gx = res["grip_point"][0]
+    assert -1.1 < gx < -0.7                          # dentro del mango, no en la hoja
+
+
+def test_sprite_normals(tmp_path):
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, location=(0, 0, 1))
+    bpy.ops.object.shade_smooth()
+    src = tmp_path / "sphere.glb"
+    bpy.ops.export_scene.gltf(filepath=str(src), export_format="GLB")
+    run_script("render_sprites.py", {"input": str(src), "out_dir": str(tmp_path / "r"), "dirs": 1,
+                                      "size": 64, "elev": 0, "normals": True}, tmp_path)
+    from PIL import Image
+    im = Image.open(tmp_path / "r" / "idle_s__n" / "000.png").convert("RGBA")
+    c = im.getpixel((32, 32))
+    left, right = im.getpixel((8, 32)), im.getpixel((55, 32))
+    assert c[2] > 240 and left[0] < 80 and right[0] > 180   # Z hacia ti; X izquierda/derecha

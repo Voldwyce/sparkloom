@@ -132,5 +132,5 @@ def forja_qr_finish(name, output, tex=1024, normal_bake=True, psx_tex=0, preview
                               use_selection=True, export_apply=True, export_yup=True)
     res = {"output": os.path.abspath(output), "result": pm.stats(low)}
     if preview:
-        res["previews"] = pm.previews(scene, low, out_dir, name)
+        res["previews"] = pm.previews(scene, [low], out_dir, name)
     return res

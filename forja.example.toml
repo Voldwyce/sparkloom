@@ -1,6 +1,7 @@
 # Copia este archivo como forja.toml y ajusta las rutas (forja.toml no se sube a git).
 
 out_dir = "out"            # donde se guarda todo lo generado
+profile = ""               # perfil por defecto (profiles/*.toml), p. ej. "terror-psx"
 
 [comfy]
 url = "http://127.0.0.1:8188"
@@ -25,8 +26,11 @@ assets_subdir = "assets/forja"
 
 [workflows]
 concept = "workflows/concept_api.json"
+views = "workflows/views_api.json"
 trellis2 = "workflows/trellis2_api.json"
+trellis2_mv = "workflows/trellis2_mv_api.json"
 rig_mia = "workflows/rig_mia_api.json"
+rig_unirig = "workflows/rig_unirig_api.json"
 pixel_zimage = "workflows/pixel_zimage_api.json"
 pixel_flux = "workflows/pixel_flux_api.json"
 pixel_sdxl = "workflows/pixel_sdxl_api.json"

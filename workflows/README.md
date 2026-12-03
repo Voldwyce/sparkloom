@@ -11,7 +11,8 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 |---|---|---|
 | `FORJA_PROMPT` | CLIP Text Encode del prompt positivo | texto -> imagen |
 | `FORJA_NEG` | CLIP Text Encode negativo | si existe |
-| `FORJA_IMAGE` | Load Image de entrada | solo si hay más de un Load Image |
+| `FORJA_IMAGE` | Load Image de entrada (vista frontal) | solo si hay más de un Load Image |
+| `FORJA_IMAGE_SIDE` / `FORJA_IMAGE_BACK` | Load Image de las vistas lateral y trasera | `trellis2_mv` |
 | `FORJA_MESH` | nodo que carga la malla (Load 3D o similar) | rigging |
 | `FORJA_SEED` | nodo de semilla | opcional |
 | `FORJA_SIZE` | Empty Latent Image (width/height) | opcional |
@@ -24,12 +25,15 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | Archivo | Para qué | Obligatorio |
 |---|---|---|
 | `concept_api.json` | texto -> imagen de concepto (3D) | sí |
+| `views_api.json` | concepto -> vista lateral y trasera (edición de imagen) | no |
+| `trellis2_mv_api.json` | varias vistas -> malla 3D | no |
 | `trellis2_api.json` | imagen -> malla 3D | sí |
 | `pixel_zimage_api.json` | pixel art con Z-Image Turbo | al menos un `pixel_*` |
 | `pixel_flux_api.json` | pixel art con FLUX.2 klein 4B | no |
 | `pixel_sdxl_api.json` | pixel art con SDXL + Pixel Art XL | recomendado |
 | `pixel_zimage_alt_api.json` | pixel art con Z-Image Turbo y otro LoRA (elusarca) | no |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
+| `rig_unirig_api.json` | rig automático de criaturas | para criaturas |
 
 Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
 
@@ -61,3 +65,15 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 - Workflow: nodo que carga la malla (título `FORJA_MESH`) > *BD AutoRig (Make-It-Animatable)* (activa `no_fingers` si no vas a animar dedos) > guardar FBX.
 - Forja sube la malla a `ComfyUI/input/3d/` y pone esa ruta en el nodo `FORJA_MESH`. Si tu nodo espera otro formato de ruta, cambia `[comfy] mesh_subfolder`.
 - Para criaturas no humanoides existe **ComfyUI-UniRig** (UniRig); revisa su licencia antes de usarlo comercialmente.
+
+### `views_api.json` (vistas lateral y trasera)
+- Un modelo de **edición de imagen** que acepte una imagen de referencia y una instrucción: FLUX.2 klein 4B (edición con referencia, Apache 2.0) o Qwen-Image-Edit (revisa su licencia).
+- *Load Image* (`FORJA_IMAGE`) > modelo de edición > *Save Image*. Prompt (`FORJA_PROMPT`): Forja escribe "same object... seen exactly from behind".
+- Revisa siempre que la vista generada sea el mismo objeto: si inventa cosas, mejor no usarla.
+
+### `trellis2_mv_api.json` (varias vistas, opcional)
+- Solo si tu nodo de TRELLIS en ComfyUI admite varias imágenes de entrada (el TRELLIS original tenía modo multi-imagen; compruébalo en el nodo que instales). Tres *Load Image*: `FORJA_IMAGE`, `FORJA_IMAGE_SIDE`, `FORJA_IMAGE_BACK`.
+- Si no existe, Forja usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.
+
+### `rig_unirig_api.json` (criaturas)
+- Pack **ComfyUI-UniRig** (Manager): malla (`FORJA_MESH`) > *UniRig: Auto Rig* > guardar FBX/GLB. Para cuadrúpedos, pájaros, monstruos. Las animaciones de Mixamo no sirven para criaturas: se animan aparte.

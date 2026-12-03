@@ -1,28 +1,37 @@
-"""Carga de configuración (forja.toml) con valores por defecto."""
+"""Carga de configuración (forja.toml) + perfil de juego (profiles/<nombre>.toml)."""
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+PROFILES = REPO / "profiles"
 
 DEFAULTS = {
     "out_dir": "out",
+    "profile": "",
     "comfy": {"url": "http://127.0.0.1:8188", "output_dir": "", "timeout_s": 1800,
               "mesh_subfolder": "3d"},
     "blender": {"exe": "blender"},
     "aseprite": {"exe": "aseprite"},
     "animations": {"library": ""},
     "godot": {"project": "", "assets_subdir": "assets/forja"},
+    "style": {"concept": "", "pixel": "", "concept_style": "hd", "pixel_style": "16bit"},
+    "pixel": {"size": 32, "palette": "", "colors": 16, "outline": "141018"},
+    "kinds": {},
     "workflows": {
         "concept": "workflows/concept_api.json",
+        "views": "workflows/views_api.json",
         "trellis2": "workflows/trellis2_api.json",
+        "trellis2_mv": "workflows/trellis2_mv_api.json",
         "rig_mia": "workflows/rig_mia_api.json",
+        "rig_unirig": "workflows/rig_unirig_api.json",
         "pixel_zimage": "workflows/pixel_zimage_api.json",
-        "pixel_flux": "workflows/pixel_flux_api.json",
-        "pixel_sdxl": "workflows/pixel_sdxl_api.json",
         "pixel_zimage_alt": "workflows/pixel_zimage_alt_api.json",
+        "pixel_sdxl": "workflows/pixel_sdxl_api.json",
+        "pixel_flux": "workflows/pixel_flux_api.json",
     },
 }
 
@@ -56,8 +65,14 @@ class Config:
         return p if p.is_absolute() else (REPO / p)
 
     @property
+    def profile(self) -> str:
+        return self.data.get("profile") or ""
+
+    @property
     def out_dir(self) -> Path:
         d = self.resolve(self.get("out_dir"))
+        if self.profile:
+            d = d / self.profile
         d.mkdir(parents=True, exist_ok=True)
         return d
 
@@ -67,11 +82,29 @@ class Config:
             raise SystemExit(f"El workflow '{name}' no está configurado en forja.toml")
         return self.resolve(rel)
 
+    def has_workflow(self, name: str) -> bool:
+        rel = self.get("workflows", name)
+        return bool(rel) and self.resolve(rel).is_file()
 
-def load(path: str | None = None) -> Config:
+
+def list_profiles() -> list[str]:
+    return sorted(p.stem for p in PROFILES.glob("*.toml"))
+
+
+def load(path: str | None = None, profile: str | None = None) -> Config:
+    data, src = _merge(DEFAULTS, {}), None
     candidates = [Path(path)] if path else [Path.cwd() / "forja.toml", REPO / "forja.toml"]
     for c in candidates:
         if c.is_file():
             with open(c, "rb") as fh:
-                return Config(_merge(DEFAULTS, tomllib.load(fh)), c)
-    return Config(_merge(DEFAULTS, {}), None)
+                data, src = _merge(DEFAULTS, tomllib.load(fh)), c
+            break
+    prof = profile or os.environ.get("FORJA_PROFILE") or data.get("profile")
+    if prof:
+        pf = Path(prof) if Path(prof).suffix == ".toml" else PROFILES / f"{prof}.toml"
+        if not pf.is_file():
+            raise SystemExit(f"No existe el perfil {pf}. Perfiles: {', '.join(list_profiles()) or 'ninguno'}")
+        with open(pf, "rb") as fh:
+            data = _merge(data, tomllib.load(fh))
+        data["profile"] = pf.stem
+    return Config(data, src)

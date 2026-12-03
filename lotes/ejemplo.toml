@@ -1,0 +1,76 @@
+# Lote de ejemplo. Lánzalo de noche:  python -m forja --profile terror-psx batch lotes/ejemplo.toml
+# Por la mañana mira out/<perfil>/_lotes/<fecha>/report.png y report.json.
+# Si un asset ya existe se salta (usa --force para rehacerlo, --only nombre para uno concreto).
+
+[defaults]
+godot = true        # copiar cada resultado al proyecto de Godot del perfil
+n = 4               # conceptos / variantes a generar por asset
+
+# ---------------------------------------------------------------- 3D
+[[model]]
+name = "silla-madera"
+desc = "old wooden kitchen chair with peeling paint"
+kind = "prop"
+height = 0.9
+
+[[model]]
+name = "linterna"
+desc = "old metal flashlight"
+kind = "item"
+height = 0.25
+
+[[model]]
+name = "hacha"
+desc = "rusty fire axe with red handle"
+kind = "weapon"
+
+[[model]]
+name = "furgoneta"
+desc = "old rusty white delivery van"
+kind = "vehicle"
+height = 2.2
+part_names = ["carroceria", "rueda_del_izq", "rueda_del_der", "rueda_tras_izq", "rueda_tras_der"]
+
+[[model]]
+name = "caseta"
+desc = "small abandoned wooden shed with a door"
+kind = "building"
+height = 3.0
+
+[[model]]
+name = "vecino"
+desc = "middle-aged man in a dirty raincoat"
+kind = "character"
+views = true        # concepto lateral y trasero para mejorar la espalda
+
+[[model]]
+name = "perro"
+desc = "skinny stray dog"
+kind = "creature"
+height = 0.6
+
+# ------------------------------------------------------------ pixel art
+[[sprite]]
+name = "fantasma"
+desc = "pale ghost girl in a white dress"
+view = "side"
+size = 32
+
+[[icon]]
+name = "llave-oxidada"
+desc = "rusty old key"
+size = 24
+
+[[icon]]
+name = "pilas"
+desc = "two AA batteries"
+size = 24
+
+[[tileset]]
+name = "baldosas"
+terrain = "dirty cracked white floor tiles"
+on = "dark wet concrete"
+tile = 16
+
+# [[cards]]           # baraja completa con su arte (perfil cartas-baraja)
+# deck = "spanish"

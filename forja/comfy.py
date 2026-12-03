@@ -68,7 +68,8 @@ def _set_first(inputs: dict, keys, value) -> bool:
 
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
-          width=None, height=None, batch=None, mesh=None) -> dict:
+          width=None, height=None, batch=None, mesh=None, images: dict | None = None) -> dict:
+    """images: {"FORJA_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas."""
     wf = json.loads(json.dumps(wf))  # copia profunda
     if prompt is not None:
         ids = find(wf, "FORJA_PROMPT")
@@ -81,11 +82,17 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         for nid in find(wf, "FORJA_NEG"):
             _set_first(wf[nid]["inputs"], TEXT_KEYS, negative)
     if image is not None:
-        ids = find(wf, "FORJA_IMAGE") or [
+        ids = [nid for nid, n in wf.items() if _title(n) == "FORJA_IMAGE"] or [
             nid for nid, n in wf.items() if n.get("class_type") == "LoadImage"]
         if len(ids) != 1:
             raise ComfyError("Necesito exactamente un nodo LoadImage o uno titulado FORJA_IMAGE")
         wf[ids[0]]["inputs"]["image"] = image
+    for marker, name in (images or {}).items():
+        ids = [nid for nid, n in wf.items() if _title(n) == marker]
+        if not ids:
+            raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
+        for nid in ids:
+            wf[nid]["inputs"]["image"] = name
     if mesh is not None:
         ids = find(wf, "FORJA_MESH")
         if not ids:

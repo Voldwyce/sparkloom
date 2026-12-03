@@ -7,13 +7,15 @@ import re
 import shutil
 import sys
 import time
+import tomllib
 import unicodedata
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
-from . import aseprite, blender, comfy, pixel, presets, sheet
-from .config import load
+from . import aseprite, blender, cards, comfy, godot, pixel, presets, sheet, tileset
+from .config import list_profiles, load
 
 
 # ----------------------------------------------------------------- helpers
@@ -45,21 +47,262 @@ def comfy_client(cfg) -> comfy.Comfy:
 
 
 def parse_color(s: str | None):
-    if not s or s.lower() == "none":
+    if not s or str(s).lower() == "none":
         return None
-    h = s.lstrip("#")
+    h = str(s).lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
 def next_index(folder: Path, prefix: str, ext: str) -> int:
     nums = [int(m.group(1)) for p in folder.glob(f"{prefix}_*{ext}")
-            if (m := re.search(rf"{prefix}_(\d+)", p.stem))]
+            if (m := re.search(rf"{re.escape(prefix)}_(\d+)", p.stem))]
     return max(nums, default=-1) + 1
 
 
-# ---------------------------------------------------------------- commands
+def opt(cfg, a, key: str, section: str, default=None):
+    """Argumento de la línea de comandos > perfil/forja.toml > valor por defecto."""
+    v = getattr(a, key, None)
+    if v is not None:
+        return v
+    v = cfg.get(section, key)
+    return default if v in (None, "") else v
+
+
+def px_settings(cfg, a) -> dict:
+    return {"size": int(opt(cfg, a, "size", "pixel", 32)), "cell": getattr(a, "cell", None) or "auto",
+            "colors": int(opt(cfg, a, "colors", "pixel", 16)), "palette": opt(cfg, a, "palette", "pixel", "") or None,
+            "outline": opt(cfg, a, "outline", "pixel", "141018"), "canvas": getattr(a, "canvas", None),
+            "orphans": not getattr(a, "keep_orphans", False)}
+
+
+def run_wf(cfg, c, name: str, dest: Path, exts, prefix: str, **patch) -> list[Path]:
+    wf = comfy.load_workflow(cfg.workflow(name))
+    start = next_index(dest, prefix, exts[0])
+    out = []
+    for g in c.run(comfy.patch(wf, **patch), dest, exts):
+        target = dest / f"{prefix}_{start + len(out):02d}{g.suffix}"
+        g.replace(target)
+        out.append(target)
+    return out
+
+
+# ------------------------------------------------------------- 3D: pasos
+def gen_concepts(cfg, desc, kind, style, n, name, extra=None) -> dict:
+    d = workdir(cfg, name) / "concept"
+    d.mkdir(exist_ok=True)
+    extras = ", ".join(x for x in (cfg.get("style", "concept"), extra) if x)
+    prompt = presets.concept_prompt(desc, kind, style, extras)
+    c = comfy_client(cfg)
+    files = []
+    for _ in range(n):
+        files += run_wf(cfg, c, "concept", d, (".png", ".jpg", ".webp"), "concept",
+                        prompt=prompt, negative=presets.CONCEPT_NEGATIVE)
+    ranked = pixel.rank(files)
+    contact = pixel.contact_sheet([p for p, _ in ranked], d / "_contact.png", cols=4, cell=320)
+    res = {"name": name, "kind": kind, "prompt": prompt, "ranking": [(str(p), s["score"]) for p, s in ranked],
+           "best": str(ranked[0][0]), "contact_sheet": str(contact)}
+    log(d.parent, "concept", res)
+    return res
+
+
+def gen_views(cfg, image: Path, kind: str, name: str) -> dict:
+    if not cfg.has_workflow("views"):
+        raise SystemExit("Falta workflows/views_api.json (mira workflows/README.md)")
+    d = workdir(cfg, name) / "concept" / "views"
+    d.mkdir(parents=True, exist_ok=True)
+    c = comfy_client(cfg)
+    up = c.upload_image(image)
+    out = {}
+    for view in ("side", "back"):
+        got = run_wf(cfg, c, "views", d, (".png", ".jpg", ".webp"), view,
+                     image=up, prompt=presets.view_prompt(kind, view))
+        out[view] = str(got[0])
+    shutil.copy2(image, d / f"front{image.suffix}")
+    out["front"] = str(d / f"front{image.suffix}")
+    out["contact_sheet"] = str(pixel.contact_sheet([Path(out[v]) for v in ("front", "side", "back")],
+                                                   d / "_contact.png", cols=3, cell=320))
+    log(d.parent.parent, "views", out)
+    return out
+
+
+def gen_mesh(cfg, image: Path, name: str, n: int = 1, views: dict | None = None) -> list[Path]:
+    d = workdir(cfg, name) / "raw"
+    d.mkdir(exist_ok=True)
+    c = comfy_client(cfg)
+    up = c.upload_image(image)
+    use_mv = bool(views) and cfg.has_workflow("trellis2_mv")
+    files = []
+    for _ in range(n):
+        if use_mv:
+            imgs = {"FORJA_IMAGE_SIDE": c.upload_image(Path(views["side"])),
+                    "FORJA_IMAGE_BACK": c.upload_image(Path(views["back"]))}
+            files += run_wf(cfg, c, "trellis2_mv", d, (".glb", ".gltf", ".obj", ".ply"), "raw",
+                            image=up, images=imgs)
+        else:
+            files += run_wf(cfg, c, "trellis2", d, (".glb", ".gltf", ".obj", ".ply"), "raw", image=up)
+    log(d.parent, "model3d", {"image": str(image), "multiview": use_mv, "meshes": [str(f) for f in files]})
+    return files
+
+
+def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:
+    p = dict(presets.MESH_PRESETS[preset])
+    p.update({k: v for k, v in over.items() if v is not None})
+    d = workdir(cfg, name)
+    out = d / f"{name}.glb"
+    args = {"input": str(Path(mesh).resolve()), "output": str(out), "name": name,
+            "preview": preview, "preview_dir": str(d / "preview"), **p}
+    res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args)
+    if res.get("previews"):
+        res["contact_sheet"] = str(pixel.contact_sheet([Path(x) for x in res["previews"]],
+                                                       d / "preview" / "_contact.png", cols=5, cell=320,
+                                                       checker=False))
+    res["preset"] = preset
+    log(d, "process", res)
+    return res
+
+
+def rig(cfg, mesh: Path, name: str, workflow: str) -> list[Path]:
+    if not cfg.has_workflow(workflow):
+        raise SystemExit(f"Falta el workflow {workflow} (mira workflows/README.md)")
+    d = workdir(cfg, name) / "rig"
+    d.mkdir(exist_ok=True)
+    c = comfy_client(cfg)
+    up = c.upload_image(mesh, subfolder=cfg.get("comfy", "mesh_subfolder") or "3d")
+    got = run_wf(cfg, c, workflow, d, (".fbx", ".glb", ".gltf"), f"{name}_rig", mesh=up)
+    log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in got]})
+    return got
+
+
+def animate(cfg, rigged: Path, name: str, anims: str | None, in_place=False, fps=30) -> dict:
+    lib = Path(anims or cfg.get("animations", "library") or "")
+    if not lib.is_dir():
+        raise SystemExit("Indica --anims o [animations] library en forja.toml (carpeta con FBX de Mixamo)")
+    d = workdir(cfg, name)
+    out = d / f"{name}_animated.glb"
+    res = blender.run(cfg.get("blender", "exe"), "apply_animations.py",
+                      {"input": str(rigged.resolve()), "anims_dir": str(lib.resolve()),
+                       "output": str(out), "in_place": in_place, "fps": fps})
+    log(d, "animate", res)
+    return res
+
+
+def resolve_preset(cfg, kind: str, style: str, preset: str | None) -> str:
+    return preset or presets.preset_for(kind, style, cfg.get("kinds", default={}))
+
+
+def install(cfg, files: list[Path], kind_dir: str, name: str) -> list[str]:
+    proj = cfg.get("godot", "project")
+    if not proj:
+        raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
+    return godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files)
+
+
+def make_model(cfg, *, desc=None, image=None, name=None, kind="prop", style=None, preset=None, n=4,
+               pick=None, auto=False, views=False, variants=1, height=None, tris=None, extra=None,
+               do_rig=False, anims=None, to_godot=False, part_names=None) -> dict:
+    style = style or cfg.get("style", "concept_style") or "hd"
+    name = name or slugify(desc or Path(image).stem)
+    res: dict = {"name": name, "kind": kind}
+    if not image:
+        cdir = workdir(cfg, name) / "concept"
+        existing = sorted(cdir.glob("concept_*.png")) if cdir.is_dir() else []
+        if pick is not None and existing:
+            image = existing[pick]
+        else:
+            con = gen_concepts(cfg, desc, kind, style, n, name, extra)
+            res["concept"] = con
+            if not auto:
+                res["next"] = "Elige un concepto (mira _contact.png) y repite con --pick N, o usa --auto"
+                return res
+            image = Path(con["best"])
+    image = Path(image)
+    res["image"] = str(image)
+    v = gen_views(cfg, image, kind, name) if views else None
+    if v:
+        res["views"] = v
+    meshes = gen_mesh(cfg, image, name, variants, v)
+    preset = resolve_preset(cfg, kind, style, preset)
+    res["preset"] = preset
+    results = []
+    for i, m in enumerate(meshes):
+        nm = name if len(meshes) == 1 else f"{name}_v{i}"
+        results.append(process(cfg, m, nm, preset, {"height": height, "tris": tris, "part_names": part_names}))
+    res["results"] = results
+    final = Path(results[0]["output"])
+    if do_rig and kind in presets.RIG_WORKFLOW and not cfg.has_workflow(presets.RIG_WORKFLOW[kind]):
+        res["rig"] = f"omitido: falta el workflow {presets.RIG_WORKFLOW[kind]}"
+    elif do_rig and kind in presets.RIG_WORKFLOW:
+        rigged = rig(cfg, final, name, presets.RIG_WORKFLOW[kind])
+        res["rig"] = [str(r) for r in rigged]
+        if kind == "character" and (anims or cfg.get("animations", "library")):
+            rfile = next((r for r in rigged if r.suffix.lower() == ".fbx"), rigged[0])
+            an = animate(cfg, rfile, name, anims)
+            res["animate"] = an
+            final = Path(an["output"])
+    res["final"] = str(final)
+    if to_godot:
+        res["godot"] = install(cfg, [final], "models", name)
+    return res
+
+
+# ---------------------------------------------------------- pixel: pasos
+def pixel_engines(cfg, requested: str | None) -> list[str]:
+    wfs = cfg.get("workflows", default={})
+    names = [n.strip() for n in requested.split(",")] if requested else \
+        [n for n in wfs if n.startswith("pixel_") and cfg.has_workflow(n)]
+    names = [n if n.startswith("pixel_") else f"pixel_{n}" for n in names]
+    if not names:
+        raise SystemExit("No hay workflows de pixel art exportados (mira workflows/README.md)")
+    return names
+
+
+def pixelize_paths(paths, out_dir: Path, ps: dict, palette=None) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "x8").mkdir(exist_ok=True)
+    pal = palette if palette is not None else (pixel.load_palette(ps["palette"]) if ps["palette"] else None)
+    outs = []
+    for p in paths:
+        img, _info = pixel.pixelize(Image.open(p), size=ps["size"], cell=ps["cell"], colors=ps["colors"],
+                                    palette=pal, outline=parse_color(ps["outline"]),
+                                    canvas=ps["canvas"], orphans=ps["orphans"])
+        o = out_dir / f"{Path(p).stem}.png"
+        img.save(o)
+        pixel.upscale(img, 8).save(out_dir / "x8" / o.name)
+        outs.append(o)
+    return outs
+
+
+def gen_pixel(cfg, desc, name, view, style, n, engines, ps, extra=None) -> dict:
+    d = workdir(cfg, name)
+    raw = d / "raw"
+    raw.mkdir(exist_ok=True)
+    style = style or cfg.get("style", "pixel_style") or "16bit"
+    extras = ", ".join(x for x in (cfg.get("style", "pixel"), extra) if x)
+    prompt = presets.pixel_prompt(desc, view, style, extras)
+    c = comfy_client(cfg)
+    files, per_engine = [], {}
+    for eng in pixel_engines(cfg, engines):
+        short = eng.removeprefix("pixel_")
+        made = []
+        for _ in range(n):
+            made += run_wf(cfg, c, eng, raw, (".png", ".webp", ".jpg"), short,
+                           prompt=prompt, negative=presets.PIXEL_NEGATIVE)
+        per_engine[short] = len(made)
+        files += made
+    outs = pixelize_paths(files, d / "px", ps)
+    ranked = pixel.rank(outs)
+    contact = pixel.contact_sheet([p for p, _ in ranked], d / "px" / "_contact.png", cols=4, cell=256)
+    res = {"name": name, "prompt": prompt, "engines": per_engine,
+           "ranking": [(str(p), s["score"]) for p, s in ranked], "best": str(ranked[0][0]),
+           "contact_sheet": str(contact)}
+    log(d, "pixel", res)
+    return res
+
+
+# ---------------------------------------------------------------- comandos
 def cmd_doctor(cfg, a):
-    rep = {"config": str(cfg.path) if cfg.path else "sin forja.toml (usando valores por defecto)"}
+    rep = {"config": str(cfg.path) if cfg.path else "sin forja.toml (valores por defecto)",
+           "perfil": cfg.profile or "ninguno", "perfiles_disponibles": list_profiles()}
     ok = True
     try:
         st = comfy_client(cfg).ping()
@@ -88,8 +331,7 @@ def cmd_doctor(cfg, a):
         ok = False
     try:
         rep["blender"] = blender.version(cfg.get("blender", "exe"))
-        qr = blender.run(cfg.get("blender", "exe"), "check_addons.py", {})
-        rep["blender_addons"] = qr
+        rep["blender_addons"] = blender.run(cfg.get("blender", "exe"), "check_addons.py", {})
     except blender.BlenderError as e:
         rep["blender"] = f"NO: {e}"
         ok = False
@@ -109,161 +351,96 @@ def cmd_doctor(cfg, a):
 
 
 def cmd_concept(cfg, a):
-    name = a.name or slugify(a.desc)
-    d = workdir(cfg, name) / "concept"
-    d.mkdir(exist_ok=True)
-    prompt = presets.concept_prompt(a.desc, a.kind, a.style)
-    if a.extra:
-        prompt += ", " + a.extra
-    wf = comfy.load_workflow(cfg.workflow(a.workflow))
-    c = comfy_client(cfg)
-    files = []
-    start = next_index(d, "concept", ".png")
-    for i in range(a.n):
-        got = c.run(comfy.patch(wf, prompt=prompt, negative=presets.CONCEPT_NEGATIVE,
-                                width=a.width, height=a.height), d, (".png", ".jpg", ".webp"))
-        for g in got:
-            target = d / f"concept_{start + len(files):02d}{g.suffix}"
-            g.replace(target)
-            files.append(target)
-    contact = pixel.contact_sheet(files, d / "_contact.png", cols=4, cell=320)
-    res = {"name": name, "prompt": prompt, "images": [str(f) for f in files], "contact_sheet": str(contact)}
-    log(d.parent, "concept", res)
-    say(res)
+    say(gen_concepts(cfg, a.desc, a.kind, a.style or cfg.get("style", "concept_style"), a.n,
+                     a.name or slugify(a.desc), a.extra))
+
+
+def cmd_views(cfg, a):
+    img = Path(a.image)
+    say(gen_views(cfg, img, a.kind, a.name or slugify(img.stem)))
 
 
 def cmd_model3d(cfg, a):
     img = Path(a.image)
     name = a.name or slugify(img.stem)
-    d = workdir(cfg, name) / "raw"
-    d.mkdir(exist_ok=True)
-    c = comfy_client(cfg)
-    uploaded = c.upload_image(img)
-    wf = comfy.load_workflow(cfg.workflow(a.workflow))
-    files = []
-    start = next_index(d, "raw", ".glb")
-    for i in range(a.n):
-        got = c.run(comfy.patch(wf, image=uploaded), d, (".glb", ".gltf", ".obj", ".ply"))
-        for g in got:
-            target = d / f"raw_{start + len(files):02d}{g.suffix}"
-            g.replace(target)
-            files.append(target)
-    res = {"name": name, "image": str(img), "engine": a.workflow, "meshes": [str(f) for f in files]}
-    log(d.parent, "model3d", res)
-    say(res)
-    return files
-
-
-def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:
-    p = dict(presets.MESH_PRESETS[preset])
-    p.update({k: v for k, v in over.items() if v is not None})
-    d = workdir(cfg, name)
-    out = d / f"{name}.glb"
-    args = {"input": str(Path(mesh).resolve()), "output": str(out), "name": name,
-            "preview": preview, "preview_dir": str(d / "preview"), **p}
-    res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args)
-    if res.get("previews"):
-        res["contact_sheet"] = str(pixel.contact_sheet([Path(x) for x in res["previews"]],
-                                                       d / "preview" / "_contact.png", cols=5, cell=320,
-                                                       checker=False))
-    res["preset"] = preset
-    log(d, "process", res)
-    return res
+    views = None
+    if a.side and a.back:
+        views = {"side": a.side, "back": a.back}
+    files = gen_mesh(cfg, img, name, a.n, views)
+    say({"name": name, "meshes": [str(f) for f in files]})
 
 
 def cmd_process(cfg, a):
     name = a.name or slugify(Path(a.mesh).stem)
-    say(process(cfg, Path(a.mesh), name, a.preset,
-                {"tris": a.tris, "tex": a.tex, "height": a.height, "retopo": a.retopo,
-                 "psx_tex": a.psx_tex}, preview=not a.no_preview))
+    preset = resolve_preset(cfg, a.kind, cfg.get("style", "concept_style") or "hd", a.preset)
+    over = {"tris": a.tris, "tex": a.tex, "height": a.height, "retopo": a.retopo, "psx_tex": a.psx_tex,
+            "collision": a.collision, "origin": a.origin,
+            "keep_parts": True if a.parts else None, "part_names": a.part_names}
+    say(process(cfg, Path(a.mesh), name, preset, over, preview=not a.no_preview))
 
 
 def cmd_make3d(cfg, a):
-    name = a.name or slugify(a.desc or Path(a.image).stem)
-    image = a.image
-    if not image:
-        concept_dir = workdir(cfg, name) / "concept"
-        existing = sorted(concept_dir.glob("concept_*.png")) if concept_dir.is_dir() else []
-        if a.pick is None or not existing:
-            ns = argparse.Namespace(desc=a.desc, kind="character" if "character" in a.preset else "prop",
-                                    style="psx" if a.preset.startswith("psx") else a.style, n=a.n,
-                                    name=name, extra=a.extra, workflow="concept", width=None, height=None)
-            cmd_concept(cfg, ns)
-            print("\nElige un concepto y repite con --pick N (mira _contact.png).", file=sys.stderr)
-            return
-        image = str(existing[a.pick])
-    files = cmd_model3d(cfg, argparse.Namespace(image=image, name=name, n=a.variants,
-                                                  workflow=a.engine))
-    results = []
-    for i, f in enumerate(files):
-        nm = name if len(files) == 1 else f"{name}_v{i}"
-        results.append(process(cfg, f, nm, a.preset, {"height": a.height, "tris": a.tris}))
-    say({"name": name, "results": results})
+    say(make_model(cfg, desc=a.desc, image=a.image, name=a.name, kind=a.kind, style=a.style,
+                   preset=a.preset, n=a.n, pick=a.pick, auto=a.auto, views=a.views, variants=a.variants,
+                   height=a.height, tris=a.tris, extra=a.extra, do_rig=a.rig, anims=a.anims,
+                   to_godot=a.godot, part_names=a.part_names))
 
 
-def _pixelize_paths(paths, out_dir: Path, a, palette=None) -> list[Path]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "x8").mkdir(exist_ok=True)
-    pal = palette if palette is not None else (pixel.load_palette(a.palette) if a.palette else None)
-    outs = []
-    for p in paths:
-        img, info = pixel.pixelize(Image.open(p), size=a.size, cell=a.cell, colors=a.colors,
-                                   palette=pal, outline=parse_color(a.outline),
-                                   canvas=a.canvas, orphans=not a.keep_orphans)
-        o = out_dir / f"{Path(p).stem}.png"
-        img.save(o)
-        pixel.upscale(img, 8).save(out_dir / "x8" / o.name)
-        outs.append(o)
-    return outs
+def cmd_rig(cfg, a):
+    mesh = Path(a.mesh)
+    name = a.name or slugify(mesh.stem)
+    wf = a.workflow or presets.RIG_WORKFLOW.get(a.kind, "rig_mia")
+    say({"name": name, "engine": wf, "rigged": [str(r) for r in rig(cfg, mesh, name, wf)]})
+
+
+def cmd_animate(cfg, a):
+    rigged = Path(a.rigged)
+    say(animate(cfg, rigged, a.name or slugify(rigged.stem.replace("_rig", "")), a.anims, a.in_place, a.fps))
+
+
+def cmd_character(cfg, a):
+    """Personaje o criatura completos desde una malla en bruto: limpia -> rig -> animaciones."""
+    name = a.name or slugify(Path(a.mesh).stem)
+    preset = resolve_preset(cfg, a.kind, cfg.get("style", "concept_style") or "hd", a.preset)
+    proc = process(cfg, Path(a.mesh), name, preset, {"height": a.height, "tris": a.tris})
+    rigged = rig(cfg, Path(proc["output"]), name, a.rig_workflow or presets.RIG_WORKFLOW[a.kind])
+    res = {"name": name, "process": proc, "rig": [str(r) for r in rigged]}
+    if a.kind == "character" and (a.anims or cfg.get("animations", "library")):
+        rfile = next((r for r in rigged if r.suffix.lower() == ".fbx"), rigged[0])
+        res["animate"] = animate(cfg, rfile, name, a.anims, a.in_place)
+    say(res)
+
+
+def cmd_pixel(cfg, a):
+    ps = px_settings(cfg, a)
+    say(gen_pixel(cfg, a.desc, a.name or slugify(a.desc), a.view, a.style, a.n, a.engines, ps, a.extra))
 
 
 def cmd_pixelize(cfg, a):
     paths = [Path(p) for p in a.images]
     out = Path(a.out) if a.out else paths[0].parent / "px"
-    outs = _pixelize_paths(paths, out, a)
-    contact = pixel.contact_sheet(outs, out / "_contact.png", cols=4, cell=256)
-    say({"pixel_art": [str(o) for o in outs], "contact_sheet": str(contact)})
+    outs = pixelize_paths(paths, out, px_settings(cfg, a))
+    ranked = pixel.rank(outs)
+    contact = pixel.contact_sheet([p for p, _ in ranked], out / "_contact.png", cols=4, cell=256)
+    say({"ranking": [(str(p), s["score"]) for p, s in ranked], "contact_sheet": str(contact)})
 
 
-def pixel_engines(cfg, requested: str | None) -> list[str]:
-    """Motores = workflows cuyo nombre empieza por pixel_ y existen en disco."""
-    wfs = cfg.get("workflows", default={})
-    names = [n.strip() for n in requested.split(",")] if requested else \
-        [n for n in wfs if n.startswith("pixel_") and cfg.workflow(n).is_file()]
-    if not names:
-        raise SystemExit("No hay workflows de pixel art exportados (mira workflows/README.md)")
-    return [n if n.startswith("pixel_") else f"pixel_{n}" for n in names]
-
-
-def cmd_pixel(cfg, a):
-    name = a.name or slugify(a.desc)
-    d = workdir(cfg, name)
-    raw = d / "raw"
-    raw.mkdir(exist_ok=True)
-    prompt = presets.pixel_prompt(a.desc, a.view, a.style)
-    if a.extra:
-        prompt += ", " + a.extra
-    c = comfy_client(cfg)
-    files, per_engine = [], {}
-    for eng in pixel_engines(cfg, a.engines):
-        wf = comfy.load_workflow(cfg.workflow(eng))
-        short = eng.removeprefix("pixel_")
-        start = next_index(raw, short, ".png")
-        made = []
-        for i in range(a.n):
-            for g in c.run(comfy.patch(wf, prompt=prompt, negative=presets.PIXEL_NEGATIVE),
-                           raw, (".png", ".webp", ".jpg")):
-                target = raw / f"{short}_{start + len(made):02d}{g.suffix}"
-                g.replace(target)
-                made.append(target)
-        per_engine[short] = len(made)
-        files += made
-    outs = _pixelize_paths(files, d / "px", a)
-    contact = pixel.contact_sheet(outs, d / "px" / "_contact.png", cols=4, cell=256)
-    res = {"name": name, "prompt": prompt, "engines": per_engine, "raw": [str(f) for f in files],
-           "pixel_art": [str(o) for o in outs], "contact_sheet": str(contact)}
-    log(d, "pixel", res)
-    say(res)
+def cmd_icons(cfg, a):
+    ps = px_settings(cfg, a)
+    ps["outline"] = ps["outline"] if a.outline is None else a.outline
+    pal = pixel.load_palette(ps["palette"]) if ps["palette"] else None
+    made = []
+    for desc in a.descs:
+        name = slugify(desc)
+        r = gen_pixel(cfg, desc, name, "icon", a.style, a.n, a.engines, {**ps, "size": max(8, a.size - 6)})
+        best = Image.open(r["best"])
+        icon = pixel.icon_plate(best, a.size, pal, "none" if a.no_plate else "plate")
+        out = workdir(cfg, name) / f"{name}_icon.png"
+        icon.save(out)
+        pixel.upscale(icon, 8).save(out.with_name(out.stem + "_x8.png"))
+        made.append(out)
+    contact = pixel.contact_sheet(made, cfg.out_dir / "_iconos.png", cols=6, cell=128)
+    say({"icons": [str(m) for m in made], "contact_sheet": str(contact)})
 
 
 def cmd_sprites3d(cfg, a):
@@ -272,77 +449,116 @@ def cmd_sprites3d(cfg, a):
     raw = d / "render"
     if raw.exists():
         shutil.rmtree(raw)
-    cell = max(1, a.render // a.size)
+    iso = a.iso or bool(cfg.get("sprites", "iso"))
+    normals = a.normals or bool(cfg.get("sprites", "normals"))
+    elev = a.elev if a.elev is not None else (30 if iso else cfg.get("sprites", "elev") or 30)
+    size = int(opt(cfg, a, "size", "pixel", 48))
+    cell = max(1, a.render // size)
     rnd = blender.run(cfg.get("blender", "exe"), "render_sprites.py",
                       {"input": str(Path(a.model).resolve()), "out_dir": str(raw), "dirs": a.dirs,
-                       "size": a.size * cell, "elev": a.elev, "step": a.step,
-                       "max_frames": a.max_frames, "actions": a.actions or [], "flat": not a.lit})
-    # 1) reducir todos los frames  2) paleta COMÚN  3) contorno sin recortar (sin temblores)
-    frames = sorted(raw.rglob("*.png"))
+                       "size": size * cell, "elev": elev, "step": a.step, "yaw": 45 if iso else 0,
+                       "max_frames": a.max_frames, "actions": a.actions or [], "flat": not a.lit,
+                       "normals": normals})
+    frames = sorted(f for f in raw.rglob("*.png") if not f.parent.name.endswith("__n"))
     small = {f: pixel.binarize_alpha(pixel.downscale_cells(Image.open(f), cell)) for f in frames}
-    pal = pixel.load_palette(a.palette) if a.palette else pixel.shared_palette(list(small.values()), a.colors)
-    frames_dir = d / "frames"
-    if frames_dir.exists():
-        shutil.rmtree(frames_dir)
-    color = parse_color(a.outline)
+    palette_spec = opt(cfg, a, "palette", "pixel", "")
+    colors = int(opt(cfg, a, "colors", "pixel", 16))
+    pal = pixel.load_palette(palette_spec) if palette_spec else pixel.shared_palette(list(small.values()), colors)
+    frames_dir, normals_dir = d / "frames", d / "frames_n"
+    for fd in (frames_dir, normals_dir):
+        if fd.exists():
+            shutil.rmtree(fd)
+    color = parse_color(opt(cfg, a, "outline", "pixel", "141018"))
     for f, im in small.items():
-        im = pixel.map_to_palette(im, pal)
-        im = pixel.add_outline(im, color, do_trim=False) if color else im
+        out_im = pixel.map_to_palette(im, pal)
+        out_im = pixel.add_outline(out_im, color, do_trim=False) if color else out_im
         target = frames_dir / f.parent.name / f.name
         target.parent.mkdir(parents=True, exist_ok=True)
-        im.save(target)
+        out_im.save(target)
+        nf = f.parent.with_name(f.parent.name + "__n") / f.name
+        if normals and nf.is_file():
+            n = np.array(pixel.downscale_cells(Image.open(nf).convert("RGBA"), cell).convert("RGBA"))
+            if color:
+                n = np.pad(n, ((1, 1), (1, 1), (0, 0)))
+            alpha = np.array(out_im)[..., 3]
+            flat = (n[..., 3] == 0) & (alpha > 0)
+            n[flat] = [128, 128, 255, 255]
+            n[..., 3] = alpha
+            nt = normals_dir / f.parent.name / f.name
+            nt.parent.mkdir(parents=True, exist_ok=True)
+            Image.fromarray(n, "RGBA").save(nt)
     res_path = None
     if cfg.get("godot", "project"):
         res_path = "res://" + "/".join([cfg.get("godot", "assets_subdir").strip("/"), "sprites",
                                          name, f"{name}_sheet.png"])
-    sh = sheet.build(frames_dir, d / f"{name}_sheet.png", fps=a.fps, res_path=res_path)
+    sh = sheet.build(frames_dir, d / f"{name}_sheet.png", fps=a.fps, res_path=res_path,
+                     normals_dir=normals_dir if normals else None)
     preview = d / f"{name}_sheet_x4.png"
     pixel.upscale(Image.open(sh["png"]), 4).save(preview)
-    res = {"name": name, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
+    res = {"name": name, "iso": iso, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
            "sheet": sh, "preview_x4": str(preview)}
+    if normals and sh.get("normals_png"):
+        pn = d / f"{name}_sheet_n_x4.png"
+        pixel.upscale(Image.open(sh["normals_png"]), 4).save(pn)
+        res["normals_preview_x4"] = str(pn)
     log(d, "sprites3d", res)
     say(res)
 
 
-def cmd_rig(cfg, a):
-    mesh = Path(a.mesh)
-    name = a.name or slugify(mesh.stem)
-    d = workdir(cfg, name) / "rig"
-    d.mkdir(exist_ok=True)
-    c = comfy_client(cfg)
-    uploaded = c.upload_image(mesh, subfolder=cfg.get("comfy", "mesh_subfolder") or "3d")
-    wf = comfy.load_workflow(cfg.workflow(a.workflow))
-    got = c.run(comfy.patch(wf, mesh=uploaded), d, (".fbx", ".glb", ".gltf"))
-    res = {"name": name, "engine": a.workflow, "rigged": [str(g) for g in got]}
-    log(d.parent, "rig", res)
-    say(res)
-    return got
-
-
-def cmd_animate(cfg, a):
-    rigged = Path(a.rigged)
-    name = a.name or slugify(rigged.stem.replace("_rig", ""))
-    anims = Path(a.anims or cfg.get("animations", "library") or "")
-    if not anims.is_dir():
-        raise SystemExit("Indica --anims o [animations] library en forja.toml (carpeta con FBX de Mixamo)")
+def cmd_tileset(cfg, a):
+    name = a.name or slugify(a.terrain)
     d = workdir(cfg, name)
-    out = d / f"{name}_animated.glb"
-    res = blender.run(cfg.get("blender", "exe"), "apply_animations.py",
-                      {"input": str(rigged.resolve()), "anims_dir": str(anims.resolve()),
-                       "output": str(out), "in_place": a.in_place, "fps": a.fps})
-    log(d, "animate", res)
+    tile = int(a.tile or opt(cfg, a, "size", "pixel", 16))
+    colors = int(a.colors or 8)
+    texs = []
+    for desc, given in ((a.terrain, a.image_a), (a.on, a.image_b)):
+        if given:
+            texs.append(Image.open(given))
+            continue
+        c = comfy_client(cfg)
+        eng = pixel_engines(cfg, a.engines)[0]
+        style = cfg.get("style", "pixel_style") or "16bit"
+        got = run_wf(cfg, c, eng, d / "raw", (".png", ".webp", ".jpg"), slugify(desc)[:20],
+                     prompt=presets.pixel_prompt(desc, "tile", style, cfg.get("style", "pixel") or ""),
+                     negative=presets.PIXEL_NEGATIVE)
+        texs.append(Image.open(got[0]))
+    palette_spec = opt(cfg, a, "palette", "pixel", "")
+    pal = pixel.load_palette(palette_spec) if palette_spec else None
+    ta = tileset.texture_from_image(texs[0], tile, colors, pal)
+    tb = tileset.texture_from_image(texs[1], tile, colors, pal)
+    res_path = None
+    if cfg.get("godot", "project"):
+        res_path = "res://" + "/".join([cfg.get("godot", "assets_subdir").strip("/"), "tilesets", name,
+                                         f"{name}.png"])
+    res = tileset.build(ta, tb, tile, d / f"{name}.png", name, res_path)
+    log(d, "tileset", res)
     say(res)
 
 
-def cmd_character(cfg, a):
-    """Personaje completo: malla limpia -> rig automático -> animaciones."""
-    name = a.name or slugify(Path(a.mesh).stem)
-    proc = process(cfg, Path(a.mesh), name, a.preset, {"height": a.height, "tris": a.tris})
-    rig = cmd_rig(cfg, argparse.Namespace(mesh=proc["output"], name=name, workflow=a.rig_workflow))
-    rigged = next((r for r in rig if r.suffix.lower() == ".fbx"), rig[0])
-    if a.anims or cfg.get("animations", "library"):
-        cmd_animate(cfg, argparse.Namespace(rigged=str(rigged), name=name, anims=a.anims,
-                                            in_place=a.in_place, fps=30))
+def cmd_cards(cfg, a):
+    deck = a.deck or cfg.get("cards", "deck") or "spanish"
+    name = a.name or f"baraja-{deck}"
+    d = workdir(cfg, name)
+    art = Path(a.art) if a.art else d / "art"
+    art.mkdir(parents=True, exist_ok=True)
+    w = int(a.width or cfg.get("cards", "width") or 64)
+    h = int(a.height or cfg.get("cards", "height") or 96)
+    generated = {}
+    if a.generate:
+        ps = px_settings(cfg, a)
+        for fname, prompt in cards.missing_art(deck, art).items():
+            is_icon = "_" not in Path(fname).stem
+            view = "icon" if is_icon else "card"
+            size = max(10, w // 5) if is_icon else max(24, min(w - 12, h - 18))
+            r = gen_pixel(cfg, prompt, f"{name}-{Path(fname).stem}", view, a.style, a.n, a.engines,
+                          {**ps, "size": size})
+            shutil.copy2(r["best"], art / fname)
+            generated[fname] = r["contact_sheet"]
+    res = cards.build(deck, art, d / "cartas", w, h, a.with_8_9)
+    res["generated"] = generated
+    res["missing"] = list(cards.missing_art(deck, art))
+    log(d, "cards", res)
+    say(res)
 
 
 def cmd_aseprite(cfg, a):
@@ -362,134 +578,192 @@ def cmd_aseprite(cfg, a):
 def cmd_sheet(cfg, a):
     frames = Path(a.frames)
     out = Path(a.out) if a.out else frames.parent / f"{frames.name}_sheet.png"
-    say(sheet.build(frames, out, fps=a.fps, res_path=a.res))
+    say(sheet.build(frames, out, fps=a.fps, res_path=a.res, normals_dir=Path(a.normals) if a.normals else None))
 
 
 def cmd_godot(cfg, a):
-    proj = Path(cfg.get("godot", "project") or "")
-    if not (proj / "project.godot").is_file():
-        raise SystemExit("Configura [godot] project en forja.toml (carpeta con project.godot)")
-    sub = cfg.get("godot", "assets_subdir").strip("/")
     copied = []
     for f in map(Path, a.files):
         kind = a.kind or ("models" if f.suffix.lower() in (".glb", ".gltf") else "sprites")
-        name = a.name or slugify(f.stem.replace("_sheet", ""))
-        dest = proj / sub / kind / name
-        dest.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(f, dest / f.name)
-        copied.append(str(dest / f.name))
-        if f.suffix == ".png" and f.with_suffix(".tres").is_file():
-            res = f"res://{sub}/{kind}/{name}/{f.name}"
-            t = f.with_suffix(".tres").read_text(encoding="utf-8")
-            t = re.sub(r'path="[^"]*"', f'path="{res}"', t, count=1)
-            (dest / f.with_suffix(".tres").name).write_text(t, encoding="utf-8")
-            copied.append(str(dest / f.with_suffix(".tres").name))
-    say({"copiado": copied, "nota": "Para pixel art: Proyecto > Configuración > Rendering > "
-         "Textures > Default Texture Filter = Nearest"})
+        name = a.name or slugify(re.sub(r"_(sheet|animated|icon)$", "", f.stem))
+        copied += install(cfg, [f], kind, name)
+    say({"copiado": copied, "nota": "Para pixel art: Project Settings > Rendering > Textures > "
+         "Default Texture Filter = Nearest. Sprites con normales: asigna <nombre>_sheet_material.tres "
+         "como material del AnimatedSprite2D."})
+
+
+# ------------------------------------------------------------------- lotes
+def cmd_batch(cfg, a):
+    """Genera una lista entera de assets sin supervisión (p. ej. de noche) y deja un informe."""
+    spec = tomllib.loads(Path(a.file).read_text(encoding="utf-8"))
+    dflt = spec.get("defaults", {})
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    rep_dir = cfg.out_dir / "_lotes" / stamp
+    rep_dir.mkdir(parents=True, exist_ok=True)
+    report, thumbs = [], []
+
+    def done_before(name, filename):
+        return not a.force and (cfg.out_dir / name / filename).is_file()
+
+    def item(kind_label, entry, fn):
+        name = entry.get("name") or slugify(entry.get("desc") or entry.get("terrain") or kind_label)
+        if a.only and name not in a.only:
+            return
+        t0 = time.time()
+        try:
+            out = fn(name, {**dflt, **entry})
+            report.append({"tipo": kind_label, "name": name, "ok": True, "seg": round(time.time() - t0), **out})
+            if out.get("thumb"):
+                thumbs.append(Path(out["thumb"]))
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - un fallo no para el lote
+            report.append({"tipo": kind_label, "name": name, "ok": False, "error": str(e)[:500]})
+        (rep_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False, default=str),
+                                             encoding="utf-8")
+
+    def do_model(name, e):
+        if done_before(name, f"{name}.glb"):
+            return {"saltado": "ya existía", "thumb": str(cfg.out_dir / name / "preview" / f"{name}_34.png")}
+        r = make_model(cfg, desc=e["desc"], name=name, kind=e.get("kind", "prop"), style=e.get("style"),
+                       preset=e.get("preset"), n=int(e.get("n", 4)), auto=True, views=bool(e.get("views")),
+                       variants=int(e.get("variants", 1)), height=e.get("height"), tris=e.get("tris"),
+                       extra=e.get("extra"), do_rig=bool(e.get("rig", e.get("kind") in ("character", "creature"))),
+                       to_godot=bool(e.get("godot")), part_names=e.get("part_names"))
+        return {"final": r.get("final"), "thumb": str(cfg.out_dir / name / "preview" / f"{name}_34.png")}
+
+    def do_sprite(name, e, icon=False):
+        target = f"{name}_icon.png" if icon else f"{name}.png"
+        if done_before(name, target):
+            return {"saltado": "ya existía", "thumb": str(cfg.out_dir / name / target)}
+        ps = px_settings(cfg, argparse.Namespace(**{k: e.get(k) for k in ("size", "colors", "palette", "outline")}))
+        size = int(e.get("size", ps["size"]))
+        r = gen_pixel(cfg, e["desc"], name, "icon" if icon else e.get("view", "side"), e.get("style"),
+                      int(e.get("n", 2)), e.get("engines"), {**ps, "size": max(8, size - 6) if icon else size})
+        best = Image.open(r["best"])
+        if icon:
+            pal = pixel.load_palette(ps["palette"]) if ps["palette"] else None
+            best = pixel.icon_plate(best, size, pal, e.get("plate", "plate"))
+        out = cfg.out_dir / name / target
+        best.save(out)
+        if e.get("godot"):
+            install(cfg, [out], "icons" if icon else "sprites", name)
+        return {"final": str(out), "thumb": str(out)}
+
+    def do_tileset(name, e):
+        if done_before(name, f"{name}.png"):
+            return {"saltado": "ya existía", "thumb": str(cfg.out_dir / name / f"{name}_preview.png")}
+        ns = argparse.Namespace(terrain=e["terrain"], on=e.get("on", "plain ground"), name=name, tile=e.get("tile"),
+                                colors=e.get("colors"), image_a=None, image_b=None, engines=e.get("engines"),
+                                palette=e.get("palette"), size=None)
+        cmd_tileset(cfg, ns)
+        return {"final": str(cfg.out_dir / name / f"{name}.tres"),
+                "thumb": str(cfg.out_dir / name / f"{name}_preview.png")}
+
+    def do_cards(name, e):
+        ns = argparse.Namespace(deck=e.get("deck"), name=e.get("name"), art=e.get("art"), width=e.get("width"),
+                                height=e.get("height"), generate=e.get("generate", True), style=e.get("style"),
+                                n=int(e.get("n", 2)), engines=e.get("engines"), with_8_9=bool(e.get("with_8_9")),
+                                size=None, colors=None, palette=None, outline=None, cell=None, canvas=None,
+                                keep_orphans=False)
+        cmd_cards(cfg, ns)
+        deck_name = e.get("name") or f"baraja-{e.get('deck') or cfg.get('cards', 'deck') or 'spanish'}"
+        return {"thumb": str(cfg.out_dir / deck_name / "cartas" / "baraja_preview.png")}
+
+    for e in spec.get("model", []):
+        item("modelo", e, do_model)
+    for e in spec.get("sprite", []):
+        item("sprite", e, lambda n, x: do_sprite(n, x))
+    for e in spec.get("icon", []):
+        item("icono", e, lambda n, x: do_sprite(n, x, icon=True))
+    for e in spec.get("tileset", []):
+        item("tileset", e, do_tileset)
+    for e in spec.get("cards", []):
+        item("cartas", e, do_cards)
+
+    thumbs = [t for t in thumbs if t.is_file()]
+    sheet_path = pixel.contact_sheet(thumbs, rep_dir / "report.png", cols=5, cell=256) if thumbs else None
+    ok = sum(1 for r in report if r["ok"])
+    say({"lote": a.file, "ok": ok, "fallos": len(report) - ok, "informe": str(rep_dir / "report.json"),
+         "hoja": str(sheet_path) if sheet_path else None,
+         "errores": [{r["name"]: r["error"]} for r in report if not r["ok"]]})
 
 
 # ------------------------------------------------------------------ parser
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="forja", description="Forja: assets 3D y pixel art en local")
     p.add_argument("--config", help="ruta a forja.toml")
+    p.add_argument("--profile", help="perfil de juego (profiles/<nombre>.toml)")
     sp = p.add_subparsers(dest="cmd", required=True)
+    kinds = list(presets.KINDS)
 
-    s = sp.add_parser("doctor", help="comprueba ComfyUI, workflows, Blender y Godot")
+    s = sp.add_parser("doctor", help="comprueba ComfyUI, workflows, Blender, Aseprite y Godot")
     s.set_defaults(fn=cmd_doctor)
 
     s = sp.add_parser("concept", help="genera imágenes de concepto (texto -> imagen)")
     s.add_argument("desc")
-    s.add_argument("--kind", default="prop", choices=["prop", "character"])
-    s.add_argument("--style", default="hd", help="hd | psx | stylized | texto libre")
+    s.add_argument("--kind", default="prop", choices=kinds)
+    s.add_argument("--style", help="hd | psx | stylized | texto libre (por defecto: perfil)")
     s.add_argument("--n", type=int, default=4)
     s.add_argument("--name")
-    s.add_argument("--extra", help="texto extra para el prompt")
-    s.add_argument("--workflow", default="concept")
-    s.add_argument("--width", type=int)
-    s.add_argument("--height", type=int)
+    s.add_argument("--extra")
     s.set_defaults(fn=cmd_concept)
+
+    s = sp.add_parser("views", help="a partir del concepto, genera vista lateral y trasera")
+    s.add_argument("image")
+    s.add_argument("--kind", default="prop", choices=kinds)
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_views)
 
     s = sp.add_parser("model3d", help="imagen -> malla 3D en bruto (TRELLIS.2)")
     s.add_argument("image")
     s.add_argument("--name")
     s.add_argument("--n", type=int, default=1, help="variantes (semillas distintas)")
-    s.add_argument("--workflow", default="trellis2")
+    s.add_argument("--side", help="vista lateral (con workflow trellis2_mv)")
+    s.add_argument("--back", help="vista trasera (con workflow trellis2_mv)")
     s.set_defaults(fn=cmd_model3d)
 
     s = sp.add_parser("process", help="malla en bruto -> asset limpio para Godot (Blender)")
     s.add_argument("mesh")
-    s.add_argument("--preset", default="prop", choices=list(presets.MESH_PRESETS))
+    s.add_argument("--kind", default="prop", choices=kinds)
+    s.add_argument("--preset", choices=list(presets.MESH_PRESETS))
     s.add_argument("--name")
     s.add_argument("--height", type=float, help="altura real en metros")
     s.add_argument("--tris", type=int)
     s.add_argument("--tex", type=int)
     s.add_argument("--psx-tex", type=int)
     s.add_argument("--retopo", choices=["decimate", "voxel", "quadriflow", "none"])
+    s.add_argument("--collision", choices=["none", "convex", "trimesh"])
+    s.add_argument("--origin", choices=["base", "center", "grip"])
+    s.add_argument("--parts", action="store_true", help="separa piezas con su pivote (ruedas, puertas)")
+    s.add_argument("--part-names", nargs="*")
     s.add_argument("--no-preview", action="store_true")
     s.set_defaults(fn=cmd_process)
 
-    s = sp.add_parser("make3d", help="todo el flujo 3D: concepto -> malla -> asset")
+    s = sp.add_parser("make3d", help="flujo 3D completo: concepto -> (vistas) -> malla -> asset -> (rig) -> Godot")
     s.add_argument("desc", nargs="?")
     s.add_argument("--image", help="usar esta imagen en vez de generar concepto")
+    s.add_argument("--kind", default="prop", choices=kinds)
     s.add_argument("--pick", type=int, help="índice del concepto elegido")
-    s.add_argument("--preset", default="prop", choices=list(presets.MESH_PRESETS))
-    s.add_argument("--style", default="hd")
+    s.add_argument("--auto", action="store_true", help="elige solo el mejor concepto")
+    s.add_argument("--views", action="store_true", help="genera vistas lateral y trasera")
+    s.add_argument("--preset", choices=list(presets.MESH_PRESETS))
+    s.add_argument("--style")
     s.add_argument("--n", type=int, default=4, help="conceptos a generar")
     s.add_argument("--variants", type=int, default=1, help="mallas por concepto")
-    s.add_argument("--engine", default="trellis2")
     s.add_argument("--height", type=float)
     s.add_argument("--tris", type=int)
+    s.add_argument("--part-names", nargs="*")
+    s.add_argument("--rig", action="store_true", help="personajes y criaturas: rig (y animaciones)")
+    s.add_argument("--anims")
+    s.add_argument("--godot", action="store_true", help="copia el resultado al proyecto de Godot")
     s.add_argument("--name")
     s.add_argument("--extra")
     s.set_defaults(fn=cmd_make3d)
 
-    def px_opts(s):
-        s.add_argument("--size", type=int, default=32, help="lado mayor final en píxeles")
-        s.add_argument("--cell", default="auto", help="tamaño del píxel falso o 'auto'")
-        s.add_argument("--colors", type=int, default=16)
-        s.add_argument("--palette", help="pico8 | sweetie16 | gameboy | ruta .hex/.gpl")
-        s.add_argument("--outline", default="141018", help="hex o 'none'")
-        s.add_argument("--canvas", type=int, help="encajar en lienzo NxN (ancla abajo)")
-        s.add_argument("--keep-orphans", action="store_true")
-
-    s = sp.add_parser("pixel", help="texto -> sprites de pixel art (ComfyUI + limpieza)")
-    s.add_argument("desc")
-    s.add_argument("--view", default="side", help=" | ".join(presets.PIXEL_VIEWS))
-    s.add_argument("--style", default="16bit", help=" | ".join(presets.PIXEL_STYLES))
-    s.add_argument("--n", type=int, default=8)
-    s.add_argument("--name")
-    s.add_argument("--extra")
-    s.add_argument("--engines", help="p. ej. zimage,sdxl,flux (por defecto: todos los exportados)")
-    px_opts(s)
-    s.set_defaults(fn=cmd_pixel)
-
-    s = sp.add_parser("pixelize", help="convierte imágenes cualesquiera en pixel art real")
-    s.add_argument("images", nargs="+")
-    s.add_argument("--out")
-    px_opts(s)
-    s.set_defaults(fn=cmd_pixelize)
-
-    s = sp.add_parser("sprites3d", help="modelo 3D (animado) -> spritesheet pixel art + SpriteFrames")
-    s.add_argument("model")
-    s.add_argument("--name")
-    s.add_argument("--dirs", type=int, default=8, choices=[1, 4, 8])
-    s.add_argument("--size", type=int, default=48, help="píxeles del frame final")
-    s.add_argument("--render", type=int, default=384, help="resolución de render antes de reducir")
-    s.add_argument("--elev", type=float, default=30)
-    s.add_argument("--step", type=int, default=2)
-    s.add_argument("--max-frames", type=int, default=16)
-    s.add_argument("--actions", nargs="*")
-    s.add_argument("--colors", type=int, default=16)
-    s.add_argument("--palette")
-    s.add_argument("--outline", default="141018")
-    s.add_argument("--fps", type=float, default=10)
-    s.add_argument("--lit", action="store_true", help="iluminación con volumen en vez de plana")
-    s.set_defaults(fn=cmd_sprites3d)
-
-    s = sp.add_parser("rig", help="rig automático (Make-It-Animatable / UniRig en ComfyUI)")
+    s = sp.add_parser("rig", help="rig automático (Make-It-Animatable para humanoides, UniRig para criaturas)")
     s.add_argument("mesh")
+    s.add_argument("--kind", default="character", choices=["character", "creature"])
+    s.add_argument("--workflow")
     s.add_argument("--name")
-    s.add_argument("--workflow", default="rig_mia")
     s.set_defaults(fn=cmd_rig)
 
     s = sp.add_parser("animate", help="aplica tu biblioteca de animaciones Mixamo al personaje")
@@ -502,14 +776,98 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sp.add_parser("character", help="malla -> limpia -> rig -> animaciones, de una vez")
     s.add_argument("mesh")
-    s.add_argument("--preset", default="character", choices=list(presets.MESH_PRESETS))
+    s.add_argument("--kind", default="character", choices=["character", "creature"])
+    s.add_argument("--preset", choices=list(presets.MESH_PRESETS))
     s.add_argument("--height", type=float, default=1.75)
     s.add_argument("--tris", type=int)
     s.add_argument("--name")
-    s.add_argument("--rig-workflow", default="rig_mia")
+    s.add_argument("--rig-workflow")
     s.add_argument("--anims")
     s.add_argument("--in-place", action="store_true")
     s.set_defaults(fn=cmd_character)
+
+    def px_opts(s, size_default=None):
+        s.add_argument("--size", type=int, default=size_default, help="lado mayor final en píxeles (perfil)")
+        s.add_argument("--cell", default=None, help="tamaño del píxel falso o 'auto'")
+        s.add_argument("--colors", type=int)
+        s.add_argument("--palette", help="pico8 | sweetie16 | gameboy | ruta .hex/.gpl")
+        s.add_argument("--outline", help="hex o 'none'")
+        s.add_argument("--canvas", type=int, help="encajar en lienzo NxN (ancla abajo)")
+        s.add_argument("--keep-orphans", action="store_true")
+
+    s = sp.add_parser("pixel", help="texto -> sprites de pixel art con varios motores")
+    s.add_argument("desc")
+    s.add_argument("--view", default="side", help=" | ".join(presets.PIXEL_VIEWS))
+    s.add_argument("--style", help=" | ".join(presets.PIXEL_STYLES))
+    s.add_argument("--n", type=int, default=4)
+    s.add_argument("--name")
+    s.add_argument("--extra")
+    s.add_argument("--engines", help="p. ej. zimage,sdxl (por defecto: todos los exportados)")
+    px_opts(s)
+    s.set_defaults(fn=cmd_pixel)
+
+    s = sp.add_parser("pixelize", help="convierte imágenes cualesquiera en pixel art real")
+    s.add_argument("images", nargs="+")
+    s.add_argument("--out")
+    px_opts(s)
+    s.set_defaults(fn=cmd_pixelize)
+
+    s = sp.add_parser("icons", help="iconos de inventario en lote, con marco y paleta común")
+    s.add_argument("descs", nargs="+", help='p. ej. "rusty key" "health potion"')
+    s.add_argument("--size", type=int, default=24)
+    s.add_argument("--no-plate", action="store_true")
+    s.add_argument("--style")
+    s.add_argument("--n", type=int, default=2)
+    s.add_argument("--engines")
+    s.add_argument("--colors", type=int)
+    s.add_argument("--palette")
+    s.add_argument("--outline")
+    s.set_defaults(fn=cmd_icons, cell=None, canvas=None, keep_orphans=False)
+
+    s = sp.add_parser("sprites3d", help="modelo 3D (animado) -> spritesheet + SpriteFrames (+ normales, iso)")
+    s.add_argument("model")
+    s.add_argument("--name")
+    s.add_argument("--dirs", type=int, default=8, choices=[1, 4, 8])
+    s.add_argument("--size", type=int, help="píxeles del frame final (perfil)")
+    s.add_argument("--render", type=int, default=384, help="resolución de render antes de reducir")
+    s.add_argument("--elev", type=float)
+    s.add_argument("--iso", action="store_true", help="vista isométrica (edificios, vehículos)")
+    s.add_argument("--normals", action="store_true", help="también normal maps para luces 2D")
+    s.add_argument("--step", type=int, default=2)
+    s.add_argument("--max-frames", type=int, default=16)
+    s.add_argument("--actions", nargs="*")
+    s.add_argument("--colors", type=int)
+    s.add_argument("--palette")
+    s.add_argument("--outline")
+    s.add_argument("--fps", type=float, default=10)
+    s.add_argument("--lit", action="store_true", help="iluminación con volumen en vez de plana")
+    s.set_defaults(fn=cmd_sprites3d)
+
+    s = sp.add_parser("tileset", help="tileset de 47 piezas con encaje automático + TileSet de Godot")
+    s.add_argument("terrain", help='terreno principal, p. ej. "lush green grass"')
+    s.add_argument("--on", default="dry brown dirt", help="terreno de fondo")
+    s.add_argument("--tile", type=int, help="tamaño de pieza (16, 32...)")
+    s.add_argument("--colors", type=int, default=8)
+    s.add_argument("--palette")
+    s.add_argument("--image-a", help="textura propia para el terreno")
+    s.add_argument("--image-b", help="textura propia para el fondo")
+    s.add_argument("--engines")
+    s.add_argument("--name")
+    s.set_defaults(fn=cmd_tileset, size=None)
+
+    s = sp.add_parser("cards", help="baraja completa (española o póker) en pixel art")
+    s.add_argument("--deck", choices=list(cards.DECKS))
+    s.add_argument("--generate", action="store_true", help="genera con IA el arte que falte")
+    s.add_argument("--art", help="carpeta con <palo>.png y <palo>_<figura>.png")
+    s.add_argument("--width", type=int)
+    s.add_argument("--height", type=int)
+    s.add_argument("--with-8-9", action="store_true")
+    s.add_argument("--style")
+    s.add_argument("--n", type=int, default=2)
+    s.add_argument("--engines")
+    s.add_argument("--name")
+    px_opts(s)
+    s.set_defaults(fn=cmd_cards)
 
     s = sp.add_parser("aseprite", help="frames <-> .aseprite (con etiquetas por animación)")
     s.add_argument("source", help="carpeta de frames, o archivo .aseprite para volver a frames")
@@ -518,24 +876,31 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fps", type=float, default=10)
     s.set_defaults(fn=cmd_aseprite)
 
-    s = sp.add_parser("sheet", help="carpeta de frames -> spritesheet + .tres")
+    s = sp.add_parser("sheet", help="carpeta de frames -> spritesheet + .tres (+ normales)")
     s.add_argument("frames")
     s.add_argument("--out")
     s.add_argument("--fps", type=float, default=8)
     s.add_argument("--res", help="ruta res:// del PNG dentro de Godot")
+    s.add_argument("--normals", help="carpeta de frames de normales con la misma estructura")
     s.set_defaults(fn=cmd_sheet)
 
-    s = sp.add_parser("godot", help="copia assets al proyecto de Godot")
+    s = sp.add_parser("godot", help="copia assets al proyecto de Godot (y crea .tscn para modelos)")
     s.add_argument("files", nargs="+")
-    s.add_argument("--kind", choices=["models", "sprites", "textures"])
+    s.add_argument("--kind", help="models | sprites | icons | tilesets | cards")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_godot)
+
+    s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
+    s.add_argument("file")
+    s.add_argument("--only", nargs="*", help="solo estos nombres")
+    s.add_argument("--force", action="store_true", help="rehacer aunque ya existan")
+    s.set_defaults(fn=cmd_batch)
     return p
 
 
 def main(argv=None):
     a = build_parser().parse_args(argv)
-    cfg = load(a.config)
+    cfg = load(a.config, a.profile)
     try:
         rc = a.fn(cfg, a)
         return rc if isinstance(rc, int) else 0

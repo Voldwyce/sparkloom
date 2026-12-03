@@ -30,6 +30,29 @@ def set_action(arm, act):
             pass
 
 
+def normal_material():
+    """Normal en espacio de cámara -> color (convención OpenGL: X derecha, Y arriba, Z hacia ti)."""
+    mat = bpy.data.materials.new("forja_normals")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    geo = nt.nodes.new("ShaderNodeNewGeometry")
+    vt = nt.nodes.new("ShaderNodeVectorTransform")
+    vt.vector_type, vt.convert_from, vt.convert_to = "NORMAL", "WORLD", "CAMERA"
+    ma = nt.nodes.new("ShaderNodeVectorMath")
+    ma.operation = "MULTIPLY_ADD"
+    ma.inputs[1].default_value = (0.5, 0.5, -0.5)   # la cámara mira a -Z: hacia el espectador es -Z
+    ma.inputs[2].default_value = (0.5, 0.5, 0.5)
+    em = nt.nodes.new("ShaderNodeEmission")
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    nt.links.new(geo.outputs["Normal"], vt.inputs["Vector"])
+    nt.links.new(vt.outputs["Vector"], ma.inputs[0])
+    nt.links.new(ma.outputs["Vector"], em.inputs["Color"])
+    nt.links.new(em.outputs["Emission"], out.inputs["Surface"])
+    return mat
+
+
 def run(a):
     fc.reset_scene()
     scene = bpy.context.scene
@@ -94,6 +117,10 @@ def run(a):
     scene.render.resolution_x = scene.render.resolution_y = px
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+    scene.view_settings.view_transform = "Standard"  # colores fieles a la textura
+    want_normals = bool(a.get("normals"))
+    nmat = normal_material() if want_normals else None
+    yaw = float(a.get("yaw", 0))
 
     n = int(a.get("dirs", 8))
     names = DIRS8 if n == 8 else (["s", "e", "n", "w"] if n == 4 else ["s"])
@@ -112,15 +139,26 @@ def run(a):
             f0 = f1 = scene.frame_current
         frames = list(range(f0, f1 + 1, step))[:max_frames] or [f0]
         for d in names:
-            pivot.rotation_euler = (0, 0, math.radians(angles[d]))
+            pivot.rotation_euler = (0, 0, math.radians(angles[d] + yaw))
             folder = os.path.join(out, f"{aname}_{d}")
             os.makedirs(folder, exist_ok=True)
+            if want_normals:
+                os.makedirs(folder + "__n", exist_ok=True)
             for k, f in enumerate(frames):
                 scene.frame_set(f)
                 scene.render.filepath = os.path.join(folder, f"{k:03d}.png")
                 bpy.ops.render.render(write_still=True)
+                if want_normals:
+                    vl = bpy.context.view_layer
+                    vl.material_override = nmat
+                    scene.view_settings.view_transform = "Raw"
+                    scene.render.filepath = os.path.join(folder + "__n", f"{k:03d}.png")
+                    bpy.ops.render.render(write_still=True)
+                    vl.material_override = None
+                    scene.view_settings.view_transform = "Standard"
             written[f"{aname}_{d}"] = len(frames)
     return {"out_dir": os.path.abspath(out), "animations": written, "render_px": px,
+            "normals": want_normals, "yaw": yaw,
             "ortho_scale": cam.data.ortho_scale}
 
 

@@ -5,7 +5,8 @@ ComfyUI genera (Z-Image/SDXL/FLUX, TRELLIS.2, Make-It-Animatable); Blender limpi
 Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas; él aprueba.
 
 - CLI: `python -m forja <comando>` (en Windows, `.venv\Scripts\python -m forja`). Todo devuelve JSON con rutas.
-- Skills: `forja-3d`, `forja-pixel`, `forja-setup` (en `.claude/skills/`). Úsalas.
+- Skills: `forja-3d`, `forja-pixel`, `forja-lote`, `forja-setup` (en `.claude/skills/`). Úsalas.
+- Perfiles de juego en `profiles/` (`--profile`): estilo, presets por tipo, paleta y proyecto de Godot. Úsalos siempre que el asset sea para un juego concreto.
 - Resultados: `out/<nombre>/`, con historial en `forja_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre los `_contact.png`) antes de dar algo por bueno.
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D** ni FLUX.2 klein 9B/dev.

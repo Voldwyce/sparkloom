@@ -37,7 +37,7 @@ class FakeComfy(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/history/"):
             pid = self.path.rsplit("/", 1)[1]
-            out = ({"9": {"result": [f"rig_{pid}.fbx"]}} if self.jobs[pid] == "rig"
+            out = ({"9": {"result": [f"rig_{pid}.fbx"]}} if self.jobs.get(pid) == "rig"
                    else {"9": {"images": [{"filename": f"img_{pid}.png", "subfolder": "", "type": "output"}]}})
             self._send(json.dumps({pid: {"status": {"status_str": "success", "completed": True},
                                          "outputs": out}}).encode())
@@ -82,8 +82,34 @@ def test_pixel_multi_engine(env, capsys):
                      "--colors", "6", "--name", "blob"]) == 0
     res = json.loads(capsys.readouterr().out)
     assert res["engines"] == {"zimage": 2, "flux": 2}  # sdxl no existe: se ignora
-    assert len(res["pixel_art"]) == 4
+    assert len(res["ranking"]) == 4 and res["best"].endswith(".png")
     assert (tmp / "out" / "blob" / "px" / "_contact.png").is_file()
+
+
+def test_batch_sprites_icons(env, capsys):
+    tmp, cfg = env
+    lote = tmp / "lote.toml"
+    lote.write_text('''
+[[sprite]]
+name = "blob"
+desc = "red blob"
+size = 32
+n = 1
+[[icon]]
+name = "llave"
+desc = "rusty key"
+size = 24
+n = 1
+[[model]]
+name = "silla"
+desc = "chair"
+''')
+    assert cli.main(["--config", str(cfg), "batch", str(lote)]) == 0
+    res = json.loads(capsys.readouterr().out)
+    assert res["ok"] == 2 and res["fallos"] == 1          # el modelo falla: no hay workflow concept
+    from PIL import Image
+    assert Image.open(tmp / "out" / "llave" / "llave_icon.png").size == (24, 24)
+    assert (tmp / "out" / "blob" / "blob.png").is_file()
 
 
 def test_rig(env, capsys):
