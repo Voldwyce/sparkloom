@@ -6,13 +6,13 @@ Precios consultados en diciembre de 2026, en dólares. Pueden cambiar; revísalo
 
 | Qué | Para qué | Precio |
 |---|---|---|
-| **Quad Remesher para Blender**, licencia *Pro* perpetua (exoside.com) | Retopología automática de calidad (personajes, props que se animan) | **109,90 $ + IVA** |
+| **Quad Remesher "For ALL softwares"**, licencia *Pro* perpetua (exoside.com) | Retopología automática de calidad en Blender y en otros programas del mismo PC | **139,90 $ + IVA** |
 | **Aseprite** (Steam o aseprite.org) | Editor de pixel art; limpieza final de sprites | **19,99 $** |
 | **Retro Diffusion**, extensión para Aseprite (itch.io o Gumroad) | Mejor modelo local de pixel art, dentro de Aseprite | **65 $** (versión Lite: 20 $) |
 
-Subtotal: **194,89 $** (+ IVA de Quad Remesher).
+Subtotal: **224,89 $** (+ IVA de Quad Remesher).
 
-> Quad Remesher tiene una licencia *Indie* de 59,90 $, pero **no permite uso comercial**. Si algún día vendes un juego, compra la *Pro*. La versión "For ALL softwares" (139,90 $) no te hace falta: solo usas Blender.
+> Elegida la versión "For ALL softwares" para poder usarlo también fuera de Blender (en el mismo equipo; no incluye programas CAD). Las licencias *Indie* son más baratas pero **no permiten uso comercial**.
 
 ## Recomendado (cuando riggees personajes)
 
@@ -52,6 +52,6 @@ Nada. Tu RTX 5080 (16 GB) va bien para todo. Si algún día TRELLIS.2 a resoluci
 
 | Paquete | Total |
 |---|---|
-| Imprescindible | **194,89 $** + IVA de Quad Remesher |
-| + Auto-Rig Pro Full | **244,89 $** + IVA |
-| + Image to 3D 3 | **262,89 $** + IVA |
+| Imprescindible | **224,89 $** + IVA de Quad Remesher |
+| + Auto-Rig Pro Full | **274,89 $** + IVA |
+| + Image to 3D 3 | **292,89 $** + IVA |
