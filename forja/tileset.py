@@ -5,6 +5,7 @@ vecinos encaja, así que en Godot pintas con la herramienta Terrains y elige sol
 """
 from __future__ import annotations
 
+import json
 import random
 from pathlib import Path
 
@@ -106,6 +107,11 @@ def build(tex_a: Image.Image, tex_b: Image.Image, tile: int, out_png: Path, name
     color = ta.reshape(-1, 3).mean(0) / 255
     tres.write_text(godot_tileset(coords, tile, res_path or f"res://{out_png.name}", name, color),
                     encoding="utf-8")
+    tiles = [{"x": x, "y": y, "mask": mk} for mk, (x, y) in coords.items()]
+    tiles.append({"x": len(masks) % cols, "y": len(masks) // cols, "mask": 0, "fill_b": True})
+    # descripción neutra para otros motores (Tiled .tsx, etc.)
+    out_png.with_suffix(".json").write_text(json.dumps(
+        {"tileset": True, "name": name, "tile": tile, "cols": cols, "tiles": tiles}, indent=1), encoding="utf-8")
     prev = out_png.with_name(out_png.stem + "_preview.png")
     preview(coords, Image.fromarray(sheet, "RGBA"), tile, (len(masks) % cols, len(masks) // cols)).save(prev)
     return {"png": str(out_png), "tres": str(tres), "preview": str(prev), "tiles": len(masks) + 1,

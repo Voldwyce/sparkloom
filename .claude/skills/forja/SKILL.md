@@ -40,6 +40,8 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Probar el juego, ver si arranca, grabar, tráiler, vídeo corto | `forja-jugar` |
 | Publicar, créditos, declaración de IA, secretos | `forja-publicar` |
 | Proyecto de Claude-Code-Game-Studios, fichas de `/asset-spec` | `forja-ccgs` |
+| Usar en el juego algo ya generado | `forja install <archivo>` (formato del motor del perfil) |
+| "¿Cómo lo cargo en mi código?" | lee `forja_manifest.json` de la carpeta de assets y el ayudante de `_forja/` (JS web, C# Unity, Python Unreal) y escribe el código de carga en el lenguaje del juego |
 
 ## 3. Lo que falta, en UNA pregunta con opciones
 
@@ -49,7 +51,8 @@ Usa **AskUserQuestion** (hasta 4 preguntas en una sola llamada, con 2-4 opciones
 - **Tamaño real** (3D): ofrece valores típicos del tipo ("~0,9 m (silla)", "~2 m (puerta)", "~1,75 m (persona)").
 - **Tamaño del sprite** (2D) si no hay perfil: 16 / 32 / 48 / 64 px.
 - **Cámara de sprites** (2D desde 3D) si el perfil no la fija: tres cuartos · lateral · cenital · isométrica.
-- **Extras** cuando apliquen: "¿Riggeado y con animaciones?", "¿Vistas lateral y trasera? (mejor espalda, +2 min)", "¿Directo al proyecto?".
+- **Extras** cuando apliquen: "¿Riggeado y con animaciones?", "¿Vistas lateral y trasera? (mejor espalda, +2 min)", "¿Directo al proyecto?" (`--godot`, alias `--instalar`: vale para cualquier motor).
+- En motores 2D sin 3D (LÖVE, pygame, Phaser, Pixi), un personaje animado de calidad = modelo 3D + `sprites3d`, no un modelo para el juego.
 - **Sonido**: solo si no está claro, "¿en bucle?" o "¿cuántas variaciones?"; la voz de un personaje nuevo, con descripción o audio de referencia.
 
 No preguntes: estilo ni paleta (los fija el perfil), número de variantes, presets, triángulos ni nada técnico. Elige tú con los valores por defecto de cada skill.
@@ -70,7 +73,7 @@ Pregunta con **AskUserQuestion** (una llamada):
 3. Tamaño de sprite: 16 · 32 · 48 · 64 px
 4. Paleta: libre · sweetie16 · pico8 · una de lospec (dime cuál)
 
-Luego pide en texto la carpeta del proyecto y una frase sobre el ambiente del juego. Si la carpeta ya existe, `forja link <carpeta>` crea el perfil (motor, carpeta de assets, nombres) y tú completas el estilo. Motores: Godot recibe recursos listos (.tscn, .tres, materiales); Unity, Unreal u otros reciben los archivos (GLB, PNG, OGG) en su carpeta. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
+Luego pide en texto la carpeta del proyecto y una frase sobre el ambiente del juego. Si la carpeta ya existe, `forja link <carpeta>` detecta el motor o framework y crea el perfil (carpeta de assets, nombres) y tú completas el estilo. Si no lo detecta o el juego aún no existe, pregunta el motor con AskUserQuestion: Godot · Web (Three.js / Phaser / PixiJS / Babylon) · Unity · Unreal (y "Otro" para Bevy, LÖVE, raylib, MonoGame, Defold, pygame...) y usa `--engine`. Cada motor recibe sus formatos: ver la tabla *Motores y frameworks* del README. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
 
 ## 6. Revisión desde el móvil
 

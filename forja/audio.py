@@ -45,7 +45,8 @@ def write(path: Path, x: np.ndarray, sr: int = SR, quality: int = 6) -> Path:
     if x.ndim == 1:
         x = np.stack([x, x], 1)
     codec = {".ogg": ["-c:a", "libvorbis", "-q:a", str(quality)], ".wav": ["-c:a", "pcm_s16le"],
-             ".mp3": ["-c:a", "libmp3lame", "-q:a", "2"], ".flac": ["-c:a", "flac"]}.get(path.suffix.lower())
+             ".mp3": ["-c:a", "libmp3lame", "-q:a", "2"], ".flac": ["-c:a", "flac"],
+             ".m4a": ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart"]}.get(path.suffix.lower())
     if codec is None:
         raise AudioError(f"Formato no soportado: {path.suffix}")
     cmd = [ffmpeg(), "-v", "error", "-y", "-f", "f32le", "-ar", str(sr), "-ac", "2", "-i", "-", *codec, str(path)]

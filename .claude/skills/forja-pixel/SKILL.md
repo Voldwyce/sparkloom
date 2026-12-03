@@ -1,6 +1,6 @@
 ---
 name: forja-pixel
-description: Crea pixel art real para juegos en local (sprites, iconos con marco, tilesets con autotile, barajas de cartas, sprites isométricos y con normal maps) usando motores gratis (Z-Image, SDXL, FLUX) o renderizando modelos 3D, y lo retoca en Aseprite. Úsala cuando el usuario pida sprites, pixel art, iconos, tiles, cartas o animaciones 2D.
+description: Crea pixel art real para juegos en local (sprites, iconos con marco, tilesets con autotile, barajas de cartas, sprites isométricos y con normal maps) usando motores gratis (Z-Image, SDXL, FLUX) o renderizando modelos 3D, y lo retoca en Aseprite; lo entrega en el formato del motor del juego. Úsala cuando el usuario pida sprites, pixel art, iconos, tiles, cartas o animaciones 2D.
 ---
 
 # Forja Pixel: pixel art de verdad, con lo mínimo de trabajo para el usuario

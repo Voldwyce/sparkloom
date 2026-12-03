@@ -1,6 +1,6 @@
 # Forja
 
-Taller local para crear juegos con Claude Code: **modelos 3D**, **pixel art**, **sonido, música y voces**, **playtest automático**, **grabación y tráilers** y **chequeo antes de publicar**. Sin créditos ni nube. Pensado para Godot 4 (recursos listos para usar); con Unity, Unreal u otros entrega los archivos. Se usa solo o como plugin dentro de cualquier proyecto, y se integra con [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios).
+Taller local para crear juegos con Claude Code: **modelos 3D**, **pixel art**, **sonido, música y voces**, **playtest automático**, **grabación y tráilers** y **chequeo antes de publicar**. Sin créditos ni nube. Funciona con **cualquier motor o framework**: Godot 4, juegos web (Three.js, Babylon.js, PlayCanvas, Phaser, PixiJS, Kaplay, Excalibur...), Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame u otro, entregando cada asset en el formato que ese motor lee. Se usa solo o como plugin dentro de cualquier proyecto, y se integra con [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios).
 
 ```
 3D:     texto ─Z-Image─► concepto (+ vistas) ─TRELLIS.2─► malla ─Blender─► GLB + colisiones + .tscn ─► Godot
@@ -82,6 +82,24 @@ Abre Claude Code aquí (o en tu proyecto con el plugin) y pide:
 
 La skill `forja` entiende la petición, te pregunta con opciones solo lo que falta (juego, tipo, tamaño, extras) y pasa a la skill que toca: `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote` o `forja-ccgs`.
 
+## Motores y frameworks
+
+`forja link <carpeta>` detecta el motor (project.godot, package.json con three/phaser/pixi..., .uproject, Cargo.toml con bevy, main.lua, game.project...) y crea el perfil; `--engine` lo fuerza. Luego `--godot`/`--instalar` en cualquier comando deja el asset en el proyecto así:
+
+| Motor | Modelos 3D | Sprites animados | Tilesets | Audio | Extra |
+|---|---|---|---|---|---|
+| Godot 4 | GLB + `.tscn`, colisiones al importar | `SpriteFrames .tres` | `TileSet .tres` con terreno | OGG + `AudioStreamRandomizer` | PSX, demo, MeshLibrary, playtest |
+| Web (Three.js, Babylon, PlayCanvas, Phaser, PixiJS, Kaplay, Excalibur) | GLB + `_collision.glb` para la física | atlas TexturePacker JSON con animaciones | Tiled `.tsx` | OGG + M4A (Safari) | `_forja/forja.js`: carga modelos (Three, Babylon), atlas, animaciones y sonidos (Phaser, Pixi); playtest y grabación |
+| Unity | FBX con ejes de Unity + `_collision.fbx` | `.meta` con la hoja ya cortada | Tiled `.tsx` (SuperTiled2Unity) | OGG | menú *Forja > Crear animaciones de sprites* |
+| Unreal 5 | FBX con colisiones `UCX_` | `.paper2dsprites` (Paper2D) | Tiled `.tsx` | WAV | `forja_unreal_import.py` (importa todo con filtro de píxel) |
+| Bevy · raylib · Defold · otros | GLB + `_collision.glb` | TexturePacker JSON (Defold: `.atlas`) | Tiled `.tsx` | OGG (raylib: + WAV) | |
+| LÖVE · pygame | (sin 3D) | TexturePacker JSON | Tiled `.tsx` | OGG | |
+| MonoGame / FNA | FBX + `_collision.fbx` | TexturePacker JSON | Tiled `.tsx` | OGG | |
+
+Todo lo instalado queda listado en `forja_manifest.json` (rutas, animaciones, fps, variaciones de sonido, bucles, colisiones) para que el código del juego, o Claude, lo cargue sin adivinar. Los nombres siguen la convención del motor (snake, kebab o PascalCase).
+
+Playtest y grabación: Godot (dentro del motor) y web (navegador real con Playwright: arranca `npm run dev` o sirve la carpeta, pulsa teclas, hace capturas, recoge errores de consola y FPS). Unity y Unreal todavía no: sus assets sí, y `forja trailer` monta vídeos grabados con OBS.
+
 ## Como plugin en cualquier proyecto (y con Claude-Code-Game-Studios)
 
 Forja es también un plugin de Claude Code. En tu proyecto de juego:
@@ -152,7 +170,9 @@ forja trailer --music out/mi-juego/sonido/tema/tema.ogg --title "Mi juego" --for
 # Publicar, notas y proyectos
 forja publish-check --game "Mi juego"
 forja notes find "bucle música"
-forja link ../mi-juego                                      # perfil desde la carpeta del juego
+forja link ../mi-juego                                      # perfil desde la carpeta del juego (detecta el motor)
+forja link ../mi-juego-web --engine phaser                  # o lo fuerzas
+forja install out/mi-juego/cofre/cofre.glb                  # instalar algo ya generado
 forja ccgs batch                                            # fichas de CCGS -> lote
 ```
 
@@ -199,7 +219,7 @@ Cada personaje nuevo recibe todas esas animaciones automáticamente.
 - Sonido: OGG en `audio/sfx|ambientes|musica|voces`; efectos con variaciones en un `AudioStreamRandomizer` `.tres` (úsalo como stream de un AudioStreamPlayer); bucles con la importación en bucle ya puesta; diálogos con `dialogos.json` (id → archivo y texto).
 - Playtest: `addons/forja_playtest/` + autoload `ForjaPlaytest` (no hace nada en partidas normales).
 
-Otros motores (`[project] engine = "unity"` o `"unreal"`): se copian los archivos (GLB, PNG, OGG, JSON) a la carpeta de assets del perfil, sin recursos de Godot. Playtest y grabación son solo para Godot.
+Otros motores: ver *Motores y frameworks* arriba.
 - Pixel art: *Project Settings > Rendering > Textures > Default Texture Filter = Nearest*.
 
 ## Estructura
@@ -208,7 +228,8 @@ Otros motores (`[project] engine = "unity"` o `"unreal"`): se copian los archivo
 forja/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
 blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
 aseprite_scripts/   Lua para Aseprite en modo batch
-godot_files/        shaders PSX, MeshLibrary y playtest que Forja copia a tu proyecto
+godot_files/        shaders PSX, MeshLibrary y playtest que Forja copia a tu proyecto de Godot
+engine_files/       ayudantes para otros motores (JS web, C# de Unity, Python de Unreal)
 profiles/           un perfil por juego (personales; _ejemplo.toml de plantilla)
 lotes/              listas de assets para generar en lote (las tuyas no se suben a git)
 workflows/          tus workflows de ComfyUI exportados en formato API

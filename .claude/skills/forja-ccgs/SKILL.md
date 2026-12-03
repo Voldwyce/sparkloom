@@ -12,7 +12,7 @@ Requiere el comando `forja` en el PATH (lo instala `scripts/setup.ps1` de Forja)
 ## 1. Enlazar (una vez por proyecto)
 
 `forja link .` en la raíz del proyecto:
-- Crea el perfil (motor desde `project.yaml`, carpeta `assets/` o `Assets/Forja`, nombres `snake` o `pascal`), saca la paleta de `design/art/art-bible.md` y, en Godot, instala el autoload de playtest.
+- Crea el perfil (motor desde `project.yaml`: Godot, Web, Unity o Unreal; carpeta `assets/`, `Assets/Forja` o `Content/Forja`; nombres `snake` o `pascal`; en Web detecta Three.js, Phaser, PixiJS... por `package.json`), saca la paleta de `design/art/art-bible.md` y, en Godot, instala el autoload de playtest.
 - Lee tú el art bible y rellena `[style]` del perfil (archivo indicado en la salida): `concept` (estética 3D/ilustración en inglés, 10-20 palabras), `pixel`, `audio` y `music`. Si el art bible dice PSX/low-poly, pon `[godot] psx = true`. Enséñale el `[style]` al usuario en 4 líneas.
 - Dentro del proyecto, `forja` usa ese perfil sin `--profile`.
 
@@ -27,7 +27,7 @@ Requiere el comando `forja` en el PATH (lo instala `scripts/setup.ps1` de Forja)
 ## 3. Resto del juego
 
 - Sonido: `forja-sonido` (el sound-designer de CCGS puede escribir los prompts desde su documento de audio).
-- Probar y vídeo: `forja-jugar` (complementa `/smoke-check` y `/playtest-report` con capturas reales).
+- Probar y vídeo: `forja-jugar` (Godot y Web; complementa `/smoke-check` y `/playtest-report` con capturas reales).
 - Antes de `/release-checklist` o `/launch-checklist`: `forja-publicar` (créditos, declaración de IA, secretos).
 
 No edites otros documentos de CCGS: solo el campo Status de fichas y manifiesto y `assets/provenance.yaml`.

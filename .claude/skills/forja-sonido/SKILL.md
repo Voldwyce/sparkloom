@@ -11,7 +11,7 @@ Todo local con `forja` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medida
 
 | Petición | Comando |
 |---|---|
-| Golpe, paso, puerta, disparo, explosión... | `sfx "<descripción en inglés>" --n 4 --godot` (4 variaciones + AudioStreamRandomizer: no suena repetido) |
+| Golpe, paso, puerta, disparo, explosión... | `sfx "<descripción en inglés>" --n 4 --godot` (4 variaciones: en Godot un AudioStreamRandomizer; en otros motores, listadas en `forja_manifest.json`, y en web `soundUrl`/`phaserPlay` de `_forja/forja.js` eligen una al azar) |
 | Clic, hover, confirmar, error de menú | `sfx "..." --ui --seconds 0.6` |
 | Lluvia, viento, zumbido, bosque, cueva | `ambience "..." --seconds 30 --godot` (bucle sin corte) |
 | Música de nivel o menú | `music "<género, instrumentos, ánimo, bpm>" --loop --seconds 90 --godot` |
@@ -25,6 +25,8 @@ Escribe los prompts en inglés y concretos: material, acción, distancia y espac
 1. Una voz por personaje, una vez: `cast "Nombre" --desc "anciana ronca, habla despacio"` (la diseña con el modelo de voz y guarda una muestra) o `cast "Nombre" --ref audio.wav` (clona; **solo con permiso de quien habla**). `cast --list` enseña el reparto.
 2. Diálogos: `voice "Nombre" "texto"` o, para muchos, un `dialogos.toml` con `[[linea]]` (`personaje`, `texto`, `id`) y `voice --script dialogos.toml --godot`. Deja `dialogos.json` (id → archivo y texto) para que el juego lo cargue.
 3. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
+
+Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marcados en el manifiesto (`bucle: true`) y en Godot con la importación en bucle.
 
 ## Revisar
 

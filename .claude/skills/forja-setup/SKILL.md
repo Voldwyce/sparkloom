@@ -28,7 +28,7 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
 6. **Aseprite** (Steam) y su ruta en `forja.toml > [aseprite] exe`.
 7. **Biblioteca de animaciones**: carpeta con FBX de Mixamo (ver README) en `[animations] library`.
 8. **ai-toolkit** (opcional, para el LoRA de estilo): clónalo de github.com/ostris/ai-toolkit, sigue su instalación de Windows y pon la carpeta en `[training] ai_toolkit` y la de LoRAs de ComfyUI en `comfy_loras_dir`.
-9. **Godot**: `[godot] exe` (ruta del ejecutable, para playtest y grabar) en `forja.toml`, y `[godot] project` en cada perfil de `profiles/` (uno por juego; `forja link <carpeta>` lo crea). Otros motores: `[project] engine = "unity"` o `"unreal"` y la carpeta de assets en `assets_subdir`.
+9. **Motor del juego**: `forja link <carpeta del juego>` crea el perfil (detecta Godot, web, Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame; `--engine` lo fuerza). Godot: `[godot] exe` en `forja.toml` para playtest y grabar. Web: Playwright (lo instala `setup.ps1`; si no, usa Chrome o Edge) y `[web] url`/`start` en el perfil.
 10. `forja doctor` hasta `"listo": true`.
 11. **Prueba de arranque**: `forja --profile <juego> selftest` (o `--quick` sin 3D). Genera un asset mínimo de cada tipo, lo instala en Godot y crea la escena de prueba. Lee `pasos`: para cada `FALLO` aplica el `arreglo` indicado y repite hasta que no quede ninguno. Los `opcional` no bloquean.
 12. Dile al usuario que abra `assets/forja/_demo/forja_demo.tscn` en Godot y pulse F6 para verlo todo (ratón + WASD, P para el filtro PSX).
@@ -43,6 +43,8 @@ La lista de la compra con precios está en `COMPRAS.md`.
 - *Falta VRAM en TRELLIS.2*: cierra otras apps de GPU; baja la resolución en la plantilla.
 - *`forja` no se reconoce*: abre una terminal nueva tras `setup.ps1` (cambia el PATH) o usa `forja` en la carpeta de Forja.
 - *Playtest sin capturas*: Godot necesita ventana (no `--headless`); revisa `[godot] exe`.
+- *Playtest web: "No sé cómo arrancar el juego"*: pon `[web] url` (si ya está arrancado) o `[web] start` en el perfil.
+- *Unity/Unreal: modelos sin convertir*: la conversión a FBX usa Blender; revisa `[blender] exe`.
 - *QuadriFlow falló*: Forja usa decimate automáticamente; para personajes, Quad Remesher en vivo (skill forja-3d, paso 4).
 - *El rig sale raro*: la malla debe estar en A-pose o T-pose y de pie; repite el concepto con esa pose.
 - *Animaciones desplazadas o gigantes*: revisa `escala_cadera` en el JSON de `animate`; baja las animaciones de Mixamo con el mismo personaje y en 30 fps.

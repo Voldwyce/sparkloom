@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, audio, blender, cards, catalog, ccgs, comfy, engines, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -252,23 +252,38 @@ def parts_for(glb: Path) -> list[str]:
     return []
 
 
-def install(cfg, files: list[Path], kind_dir: str, name: str) -> list[str]:
+def engine_id(cfg) -> str:
+    return engines.get(cfg.get("project", "engine")).id
+
+
+def install(cfg, files: list[Path], kind_dir: str, name: str, extra: dict | None = None) -> list[str]:
+    """Deja los archivos en el proyecto del juego, en el formato de su motor."""
     proj = cfg.get("godot", "project")
     if not proj:
-        raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
-    engine = (cfg.get("project", "engine") or "godot").lower()
-    if engine != "godot":
-        dest = Path(proj) / cfg.get("godot", "assets_subdir").strip("/") / kind_dir / name
-        out = godot.install_plain(dest, files)
+        raise SystemExit("Configura [godot] project (carpeta del proyecto) en el perfil, o usa `forja link`")
+    eid = engine_id(cfg)
+    subdir = cfg.get("godot", "assets_subdir").strip("/")
+    if eid != "godot":
+        def convert(src, dest, colliders, target):
+            return blender.run(cfg.get("blender", "exe"), "convert_model.py",
+                               {"input": str(Path(src).resolve()), "output": str(Path(dest).resolve()),
+                                "colliders": colliders, "target": target})
+
+        def transcode(src, dest):
+            audio.write(Path(dest), audio.read(Path(src)))
+        res = engines.install(Path(proj), subdir, kind_dir, name, files, eid, convert, transcode,
+                              ppu=int(cfg.get("pixel", "size") or 32), extra=extra)
+        out = res["copiados"]
     else:
         psx = bool(cfg.get("godot", "psx"))
         nodes = [n for f in files if f.suffix.lower() in (".glb", ".gltf") for n in parts_for(f)] if psx else None
-        out = godot.install(Path(proj), cfg.get("godot", "assets_subdir").strip("/"), kind_dir, name, files,
-                            psx_nodes=nodes or None)
+        out = godot.install(Path(proj), subdir, kind_dir, name, files, psx_nodes=nodes or None)
     root = cfg.get("ccgs", "root")
     if root:  # CCGS pide una línea de procedencia por archivo de assets/
         models = [m["modelo"] for m in publish.models_in([cfg.workflow(w) for w in sorted(USED_WF)])]
-        ccgs.add_provenance(Path(root), [Path(f) for f in out if not str(f).endswith(".import")],
+        ccgs.add_provenance(Path(root), [Path(f) for f in out if not str(f).endswith((".import", ".meta"))
+                                         and not str(f).endswith("forja_manifest.json") and "/_forja/" not in
+                                         Path(f).as_posix()],
                             "Forja (ComfyUI + Blender, local)", models)
     return out
 
@@ -711,7 +726,7 @@ def cmd_kit(cfg, a):
     thumbs = [t for t in thumbs if t.is_file()]
     if thumbs:
         res["contact_sheet"] = str(pixel.contact_sheet(thumbs, cfg.out_dir / f"_kit_{name}.png", cols=4, cell=256))
-    if a.godot and cfg.get("godot", "project"):
+    if a.godot and cfg.get("godot", "project") and engine_id(cfg) == "godot":
         res["meshlibrary_script"] = godot.install_kit_script(Path(cfg.get("godot", "project")),
                                                              cfg.get("godot", "assets_subdir").strip("/"), name)
         res["nota"] = "En Godot abre forja_meshlibrary.gd y pulsa File > Run: crea el MeshLibrary para GridMap."
@@ -906,6 +921,9 @@ def cmd_demo(cfg, a):
     proj = cfg.get("godot", "project")
     if not proj:
         raise SystemExit("Configura [godot] project en forja.toml o en el perfil")
+    if engine_id(cfg) != "godot":
+        raise SystemExit("La escena de prueba es de Godot. En otros motores tienes forja_manifest.json con todo "
+                         "lo instalado y el ayudante de _forja/ para cargarlo.")
     res = godot.demo_scene(Path(proj), cfg.get("godot", "assets_subdir").strip("/"),
                            psx_post=bool(a.psx or cfg.get("godot", "psx")))
     res["como_verla"] = ("Abre la escena en Godot y pulsa F6. Ratón para mirar, WASD/Q/E para moverte, "
@@ -1010,7 +1028,9 @@ def cmd_selftest(cfg, a):
                                    f" (log: {r['log']})")
             return r
         step("playtest", smoke, optional=True)
-    if cfg.get("godot", "project"):
+    if cfg.get("godot", "project") and engine_id(cfg) != "godot":
+        step("motor", lambda: install(cfg, [out / "pocion_icon.png"], "_selftest", "pocion"), ("pixel",))
+    elif cfg.get("godot", "project"):
         def to_godot():
             done = []
             if "procesado" in ctx:
@@ -1073,8 +1093,9 @@ def gen_audio(cfg, kind: str, workflow: str, prompt: str, name: str, n: int, sec
 
 def install_audio(cfg, res: dict, kind_dir: str, randomizer: bool = False, loop: bool = False) -> list[str]:
     files = [Path(r["archivo"]) for r in res["audios"]]
-    copied = install(cfg, files, kind_dir, res["name"])
-    if (cfg.get("project", "engine") or "godot").lower() != "godot":
+    copied = install(cfg, files, kind_dir, res["name"],
+                     extra={"bucle": loop, "variaciones": randomizer and len(files) > 1, "sonido": res["kind"]})
+    if engine_id(cfg) != "godot":
         return copied
     proj = Path(cfg.get("godot", "project"))
     dest = proj / cfg.get("godot", "assets_subdir").strip("/") / kind_dir / res["name"]
@@ -1374,18 +1395,30 @@ def cmd_batch(cfg, a):
 # ------------------------------------------------------------------ playtest, vídeo y publicación
 def game_project(cfg, a) -> Path:
     proj = getattr(a, "project", None) or cfg.get("godot", "project")
-    if not proj or not (Path(proj) / "project.godot").is_file():
-        raise SystemExit("Necesito un proyecto de Godot: --project <carpeta> o [godot] project en el perfil")
+    if not proj or not Path(proj).is_dir():
+        raise SystemExit("Necesito la carpeta del juego: --project <carpeta> o [godot] project en el perfil")
     return Path(proj)
 
 
 def cmd_playtest(cfg, a):
     proj = game_project(cfg, a)
+    eid = engines.get(getattr(a, "engine", None) or cfg.get("project", "engine") or engines.detect(proj)[0]).id
     scen = playtest.load_scenario(Path(a.scenario) if a.scenario else None, a.scene, a.seconds)
     out = cfg.out_dir / "_playtest" / time.strftime("%Y%m%d-%H%M%S")
     movie = out / "partida.avi" if a.record else None
-    res = playtest.run(cfg.get("godot", "exe") or "godot", proj, scen, out, movie=movie, timeout=a.timeout,
-                       fps=a.fps, resolution=a.resolution)
+    if eid == "web":
+        res = webplay.run(proj, scen, out, url=a.url or cfg.get("web", "url") or None,
+                          start=cfg.get("web", "start") or None, record=a.record, resolution=a.resolution,
+                          timeout=a.timeout)
+        movie = Path(res.pop("video_bruto")) if res.get("video_bruto") else None
+    elif eid == "godot":
+        if not (proj / "project.godot").is_file():
+            raise SystemExit(f"No hay project.godot en {proj}")
+        res = playtest.run(cfg.get("godot", "exe") or "godot", proj, scen, out, movie=movie, timeout=a.timeout,
+                           fps=a.fps, resolution=a.resolution)
+    else:
+        raise SystemExit(f"El playtest automático funciona con Godot y con juegos web; {engines.get(eid).label} "
+                         "aún no (sus assets sí). Para grabar, usa OBS y pásale los vídeos a `forja trailer`.")
     shots = [Path(p) for p in res["capturas"] if Path(p).is_file()]
     if shots:
         res["hoja"] = str(pixel.contact_sheet(shots, out / "_capturas.png", cols=3, cell=420, checker=False))
@@ -1458,9 +1491,13 @@ def cmd_link(cfg, a):
     prof = Path(__file__).resolve().parent.parent / "profiles" / f"{name}.toml"
     if prof.exists() and not a.force:
         raise SystemExit(f"Ya existe {prof} (usa --force para rehacerlo)")
-    prof.write_text(ccgs.profile_toml(root, name, pal_file), encoding="utf-8")
-    eng = ccgs.engine(root)
-    res = {"perfil": name, "archivo": str(prof), "motor": eng, "ccgs": ccgs.is_ccgs(root),
+    eng, fw = (ccgs.engine(root), None) if ccgs.is_ccgs(root) else engines.detect(root)
+    if a.engine:
+        eng, fw = engines.get(a.engine).id, (a.engine if engines.get(a.engine).id == "web" and a.engine != "web"
+                                             else fw)
+    prof.write_text(ccgs.profile_toml(root, name, pal_file, eng, fw), encoding="utf-8")
+    res = {"perfil": name, "archivo": str(prof), "motor": engines.get(eng).label, "framework": fw,
+           "ccgs": ccgs.is_ccgs(root),
            "paleta": str(pal_file) if pal_file else None,
            "art_bible": str(root / "design/art/art-bible.md") if (root / "design/art/art-bible.md").is_file()
            else None,
@@ -1570,7 +1607,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--part-names", nargs="*")
     s.add_argument("--rig", action="store_true", help="personajes y criaturas: rig (y animaciones)")
     s.add_argument("--anims")
-    s.add_argument("--godot", action="store_true", help="copia el resultado al proyecto de Godot")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true", help="copia el resultado al proyecto de Godot")
     s.add_argument("--ref", nargs="+", help="imagen(es) de referencia para el concepto")
     s.add_argument("--name")
     s.add_argument("--extra")
@@ -1703,7 +1740,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--normals", help="carpeta de frames de normales con la misma estructura")
     s.set_defaults(fn=cmd_sheet)
 
-    s = sp.add_parser("godot", help="copia assets al proyecto de Godot (y crea .tscn para modelos)")
+    s = sp.add_parser("install", aliases=["godot"],
+                      help="copia assets al proyecto del juego en el formato de su motor (Godot: .tscn/.tres)")
     s.add_argument("files", nargs="+")
     s.add_argument("--kind", help="models | sprites | icons | tilesets | cards")
     s.add_argument("--name")
@@ -1718,7 +1756,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=4)
     s.add_argument("--variants", type=int, default=2)
     s.add_argument("--style")
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_kit)
 
@@ -1731,7 +1769,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--roughness", type=float, default=0.8)
     s.add_argument("--metallic", type=float, default=0.0)
     s.add_argument("--uv-scale", type=float, default=1.0)
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_material)
 
@@ -1770,7 +1808,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("reuse", help="trae un asset de otro juego al perfil actual")
     s.add_argument("asset", help="id del catálogo (perfil/nombre)")
     s.add_argument("--reprocess", action="store_true", help="vuelve a procesarlo con los presets de este juego")
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_reuse)
 
@@ -1787,7 +1825,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=4, help="variaciones")
     s.add_argument("--seconds", type=float, default=2.0)
     s.add_argument("--ui", action="store_true", help="sonido de interfaz (más corto y suave)")
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_sfx)
 
@@ -1795,7 +1833,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("desc")
     s.add_argument("--seconds", type=float, default=30)
     s.add_argument("--n", type=int, default=2)
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_ambience)
 
@@ -1805,7 +1843,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--loop", action="store_true", help="bucle sin corte para fondo de nivel")
     s.add_argument("--lyrics", help="texto o archivo con la letra (por defecto instrumental)")
     s.add_argument("--n", type=int, default=2)
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_music)
 
@@ -1823,7 +1861,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("text", nargs="?")
     s.add_argument("--id")
     s.add_argument("--script", help="dialogos.toml con [[linea]] personaje / texto / id")
-    s.add_argument("--godot", action="store_true")
+    s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.set_defaults(fn=cmd_voice)
 
     for cmd, fn, hlp in (("playtest", cmd_playtest, "juega solo con un escenario de pasos y recoge capturas y errores"),
@@ -1838,6 +1876,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--fps", type=int, default=30)
         s.add_argument("--resolution", default="1280x720")
         s.add_argument("--record", action="store_true", help="grabar vídeo además")
+        s.add_argument("--url", help="web: dirección del juego si ya está arrancado")
+        s.add_argument("--engine", help="forzar godot o web (por defecto, el del perfil o el detectado)")
         s.set_defaults(fn=fn)
 
     s = sp.add_parser("trailer", help="tráiler/vídeo corto: cortes al ritmo, momentos con acción y rótulos")
@@ -1869,6 +1909,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("link", help="conecta un proyecto (CCGS o cualquier carpeta de juego) y crea su perfil")
     s.add_argument("project")
     s.add_argument("--name", help="nombre del perfil (por defecto, el de la carpeta)")
+    s.add_argument("--engine", help="forzar motor/framework: " + ", ".join(engines.ENGINES) +
+                   " (o three, babylon, phaser, pixi...); por defecto se detecta")
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_link)
 

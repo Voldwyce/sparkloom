@@ -33,13 +33,8 @@ def engine(root: Path) -> str:
                                                                                        errors="ignore"), re.I)
         if m:
             return m.group(1).lower()
-    if (root / "project.godot").is_file():
-        return "godot"
-    if (root / "Assets").is_dir() and (root / "ProjectSettings").is_dir():
-        return "unity"
-    if any(root.glob("*.uproject")):
-        return "unreal"
-    return "godot"
+    from .engines import detect
+    return detect(root)[0]
 
 
 def palette_from_art_bible(root: Path, limit: int = 32) -> list[str]:
@@ -50,16 +45,34 @@ def palette_from_art_bible(root: Path, limit: int = 32) -> list[str]:
     return list(dict.fromkeys(c.lower() for c in cols))[:limit]
 
 
-def profile_toml(root: Path, name: str, palette_file: Path | None = None) -> str:
-    eng = engine(root)
-    sub = ASSET_ROOT.get(eng, "assets")
-    if eng in ("unity", "unreal"):
-        sub += "/Forja"
-    lines = [f"# Perfil creado por `forja link` para el proyecto CCGS {root.name}",
-             "# El estilo ([style]) lo rellena Claude leyendo design/art/art-bible.md", "",
-             "[project]", f'engine = "{eng}"', f'naming = "{NAMING.get(eng, "snake")}"', "",
-             "[ccgs]", f'root = "{root.resolve().as_posix()}"', "",
-             "[godot]", f'project = "{root.resolve().as_posix()}"', f'assets_subdir = "{sub}"', ""]
+def profile_toml(root: Path, name: str, palette_file: Path | None = None, eng: str | None = None,
+                 framework: str | None = None) -> str:
+    """Perfil para un proyecto: CCGS (con sus convenciones) o cualquier carpeta de juego."""
+    from . import engines
+    ccgs_proj = is_ccgs(root)
+    if eng is None:
+        eng, framework = (engine(root), None) if ccgs_proj else engines.detect(root)
+        if eng == "web" and framework is None:
+            framework = engines.detect(root)[1]
+    e = engines.get(eng)
+    if ccgs_proj:
+        sub = ASSET_ROOT.get(e.id, "assets") + ("/Forja" if e.id in ("unity", "unreal") else "")
+        naming = NAMING.get(e.id, "snake")
+    else:
+        sub, naming = engines.assets_dir(root, e), e.naming
+    lines = [f"# Perfil creado por `forja link` para {root.name} ({e.label})",
+             "# El estilo ([style]) lo rellena Claude leyendo el documento de arte del juego", "",
+             "[project]", f'engine = "{e.id}"', f'naming = "{naming}"']
+    if framework:
+        lines.append(f'framework = "{framework}"')
+    lines.append("")
+    if ccgs_proj:
+        lines += ["[ccgs]", f'root = "{root.resolve().as_posix()}"', ""]
+    lines += ["[godot]   # carpeta del proyecto y de assets (vale para cualquier motor)",
+              f'project = "{root.resolve().as_posix()}"', f'assets_subdir = "{sub}"', ""]
+    if e.id == "web":
+        lines += ["[web]   # para playtest y grabación", 'url = ""         # p. ej. http://localhost:5173 si ya lo tienes arrancado',
+                  'start = ""       # p. ej. "npm run dev" (Forja lo arranca y espera a la URL)', ""]
     if palette_file:
         lines += ["[pixel]", f'palette = "{palette_file.as_posix()}"', ""]
     lines += ["[style]", 'concept = ""', 'pixel = ""', 'audio = ""', 'music = ""', ""]

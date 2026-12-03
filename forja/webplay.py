@@ -1,0 +1,207 @@
+"""Playtest y grabación de juegos web (Three.js, Babylon, Phaser, PixiJS...) con un navegador real
+(Playwright + Chrome/Chromium), con los mismos escenarios que el playtest de Godot.
+
+Pasos: scene/url (ruta o URL), wait, key (+hold), action (tecla según [keys] del escenario),
+click [x, y], move [x, y], screenshot, expect (selector CSS o "js:expresión"), call/eval (JS), log.
+Se recogen errores de la consola y excepciones de la página, y los FPS reales del navegador.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import subprocess
+import time
+import urllib.request
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+WEBGL_ARGS = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+              "--autoplay-policy=no-user-gesture-required"]
+KEY_NAMES = {"space": "Space", "enter": "Enter", "esc": "Escape", "escape": "Escape", "up": "ArrowUp",
+             "down": "ArrowDown", "left": "ArrowLeft", "right": "ArrowRight", "shift": "Shift", "ctrl": "Control",
+             "tab": "Tab"}
+FPS_JS = """() => new Promise(r => { let n = 0; const t0 = performance.now();
+  function f(){ n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n * 1000 / (performance.now() - t0)); }
+  requestAnimationFrame(f); })"""
+
+
+def key_name(k: str) -> str:
+    k = str(k)
+    if len(k) == 1:
+        return f"Key{k.upper()}" if k.isalpha() else k
+    return KEY_NAMES.get(k.lower(), k)
+
+
+def _port_open(url: str) -> bool:
+    u = urlparse(url)
+    try:
+        with socket.create_connection((u.hostname or "127.0.0.1", u.port or (443 if u.scheme == "https" else 80)), 1):
+            return True
+    except OSError:
+        return False
+
+
+def wait_url(url: str, timeout: float = 60) -> bool:
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if _port_open(url):
+            try:
+                urllib.request.urlopen(url, timeout=3)
+                return True
+            except Exception:  # noqa: BLE001 - aún arrancando
+                pass
+        time.sleep(0.5)
+    return False
+
+
+def start_server(project: Path, start: str | None, url: str | None, port: int = 0) -> tuple:
+    """Devuelve (url, proceso o None). Sin comando ni URL: sirve la carpeta (o dist/) con un servidor estático."""
+    if url and _port_open(url):
+        return url, None
+    if start:
+        proc = subprocess.Popen(start, shell=True, cwd=project, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        target = url or "http://localhost:5173"
+        if not wait_url(target, 90):
+            proc.terminate()
+            raise SystemExit(f"El servidor ('{start}') no respondió en {target}. Pon [web] url con la dirección buena")
+        return target, proc
+    root = project / "dist" if (project / "dist" / "index.html").is_file() else project
+    if not (root / "index.html").is_file():
+        raise SystemExit("No sé cómo arrancar el juego: pon [web] url (si ya está arrancado) o [web] start "
+                         "(p. ej. \"npm run dev\") en el perfil")
+    port = port or _free_port()
+    import sys
+    proc = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"], cwd=root,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    target = f"http://127.0.0.1:{port}/"
+    if not wait_url(target, 20):
+        proc.terminate()
+        raise SystemExit("No pude servir la carpeta del juego")
+    return target, proc
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _browser(p, headless: bool = True):
+    try:
+        return p.chromium.launch(headless=headless, args=WEBGL_ARGS)
+    except Exception:  # noqa: BLE001 - sin el Chromium de Playwright: Chrome o Edge instalados
+        for channel in ("chrome", "msedge"):
+            try:
+                return p.chromium.launch(headless=headless, channel=channel, args=WEBGL_ARGS)
+            except Exception:  # noqa: BLE001
+                continue
+        exe = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
+        if exe:
+            return p.chromium.launch(headless=headless, executable_path=exe, args=WEBGL_ARGS)
+        raise SystemExit("No hay navegador: `python -m playwright install chromium` o instala Chrome")
+
+
+def run(project: Path, scenario: dict, out: Path, url: str | None = None, start: str | None = None,
+        record: bool = False, resolution: str = "1280x720", timeout: float = 300, headless: bool = True) -> dict:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as e:
+        raise SystemExit("Falta Playwright: pip install playwright (y `python -m playwright install chromium`)") from e
+    out.mkdir(parents=True, exist_ok=True)
+    w, h = (int(x) for x in resolution.lower().split("x"))
+    base, proc = start_server(project, start, url)
+    keys = {k: v for k, v in (scenario.get("keys") or {}).items()}
+    errors, warnings, failures, shots, fps, steps_log = [], [], [], [], [], []
+    t0 = time.time()
+    video = None
+    try:
+        with sync_playwright() as p:
+            browser = _browser(p, headless)
+            ctx_args = {"viewport": {"width": w, "height": h}}
+            if record:
+                ctx_args.update(record_video_dir=str(out / "_video"), record_video_size={"width": w, "height": h})
+            ctx = browser.new_context(**ctx_args)
+            page = ctx.new_page()
+            def on_console(m):
+                if m.type == "error":
+                    errors.append(m.text[:400])
+                elif m.type == "warning":
+                    warnings.append(m.text[:400])
+            page.on("console", on_console)
+            page.on("pageerror", lambda e: errors.append(f"{e}"[:400]))
+            page.goto(base, wait_until="load", timeout=60000)
+            page.mouse.move(w / 2, h / 2)
+
+            def note(step, ok, msg=""):
+                steps_log.append({"t": round(time.time() - t0, 2), "step": step, "ok": ok, "msg": msg})
+                if not ok:
+                    failures.append({"step": step, "msg": msg})
+
+            for step in scenario.get("steps", []):
+                if time.time() - t0 > timeout:
+                    failures.append({"step": step, "msg": "tiempo agotado"})
+                    break
+                try:
+                    if "scene" in step or "url" in step:
+                        target = step.get("url") or step["scene"]
+                        if str(target).startswith("res://"):
+                            note(step, True, "escena de Godot ignorada en web")
+                            continue
+                        page.goto(urljoin(base, target), wait_until="load")
+                        note(step, True)
+                    elif "wait" in step:
+                        page.wait_for_timeout(float(step["wait"]) * 1000)
+                        note(step, True)
+                    elif "key" in step or "action" in step:
+                        k = step.get("key") or keys.get(step["action"])
+                        if not k:
+                            note(step, False, f"acción '{step.get('action')}' sin tecla: añade [keys] al escenario")
+                            continue
+                        page.keyboard.down(key_name(k))
+                        page.wait_for_timeout(float(step.get("hold", 0.1)) * 1000)
+                        page.keyboard.up(key_name(k))
+                        note(step, True)
+                    elif "click" in step:
+                        x, y = step["click"]
+                        page.mouse.click(x, y, button="right" if step.get("button") == "right" else "left")
+                        note(step, True)
+                    elif "move" in step:
+                        page.mouse.move(*step["move"])
+                        note(step, True)
+                    elif "screenshot" in step:
+                        path = out / f"{len(shots):02d}_{step['screenshot']}.png"
+                        page.screenshot(path=str(path))
+                        shots.append(str(path))
+                        fps.append({"t": round(time.time() - t0, 2), "fps": round(page.evaluate(FPS_JS), 1)})
+                        note(step, True, str(path))
+                    elif "expect" in step:
+                        exp = str(step["expect"])
+                        if exp.startswith("/root"):
+                            note(step, True, "ruta de nodo de Godot ignorada en web")
+                            continue
+                        ok = bool(page.evaluate(exp[3:])) if exp.startswith("js:") else page.locator(exp).count() > 0
+                        note(step, ok, "" if ok else f"no se cumple: {exp}")
+                    elif "call" in step or "eval" in step:
+                        page.evaluate(step.get("eval") or step["call"])
+                        note(step, True)
+                    elif "log" in step:
+                        note(step, True, str(step["log"]))
+                    elif "quit" in step:
+                        break
+                except Exception as e:  # noqa: BLE001 - un paso fallido no para la prueba
+                    note(step, False, str(e)[:300])
+            ctx.close()
+            if record and page.video:
+                video = Path(page.video.path())
+            browser.close()
+    finally:
+        if proc:
+            proc.terminate()
+    report = {"screenshots": shots, "failures": failures, "fps": fps, "steps": steps_log,
+              "seconds": round(time.time() - t0, 1)}
+    (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    uniq = lambda xs: list(dict.fromkeys(xs))[:50]  # noqa: E731
+    return {"ok": not errors and not failures, "url": base, "fallos": failures, "errores_motor": uniq(errors),
+            "avisos_motor": uniq(warnings), "capturas": shots, "fps": fps, "video_bruto": str(video) if video else None,
+            "log": str(out / "report.json")}

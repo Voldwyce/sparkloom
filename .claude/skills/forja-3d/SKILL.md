@@ -1,6 +1,6 @@
 ---
 name: forja-3d
-description: Crea modelos 3D listos para Godot en local (objetos, armas, vehículos, edificios, personajes y criaturas), con limpieza, retopología, bake, colisiones, piezas móviles, rig y animaciones automáticos. Úsala cuando el usuario pida cualquier asset 3D para sus juegos.
+description: Crea modelos 3D listos para el motor del juego (Godot, web, Unity, Unreal...) en local (objetos, armas, vehículos, edificios, personajes y criaturas), con limpieza, retopología, bake, colisiones, piezas móviles, rig y animaciones automáticos. Úsala cuando el usuario pida cualquier asset 3D para un juego, en cualquier motor.
 ---
 
 # Forja 3D: de una descripción a un asset listo en Godot
@@ -105,9 +105,11 @@ forja_qr_remesh("<n>", tris=8000, symmetry_x=True)
 forja_qr_finish("<n>", r"<repo>/out/<n>/<n>.glb", tex=2048)
 ```
 
-## 8. En Godot
+## 8. En el motor
 
-`--godot` (o `forja godot <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
+Otros motores (según `[project] engine` del perfil): `--godot`/`--instalar` o `forja install <glb>` convierte con Blender: FBX con ejes de Unity o con colisiones `UCX_` para Unreal; GLB sin las mallas de colisión (van en `<n>_collision.glb`) para web, Bevy, raylib o Defold. Queda en `forja_manifest.json`. Lo de abajo es Godot.
+
+Godot: `--godot` (o `forja install <glb>`) copia a `assets/forja/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/forja_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
 
 ## Reglas
 

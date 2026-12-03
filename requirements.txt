@@ -3,3 +3,4 @@ pillow>=10
 scipy>=1.11
 pytest>=8
 pyyaml>=6
+playwright   # playtest y grabación de juegos web (opcional)

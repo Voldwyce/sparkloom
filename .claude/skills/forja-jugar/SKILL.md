@@ -1,17 +1,20 @@
 ---
 name: forja-jugar
-description: Prueba el juego solo (playtest automático con capturas y errores), graba partidas y monta tráilers o vídeos cortos al ritmo de la música. Úsala cuando el usuario pida probar el juego, comprobar que arranca, grabar gameplay, un tráiler, un vídeo para Steam o para TikTok/Reels/Shorts.
+description: Prueba el juego solo (playtest automático con capturas y errores, en Godot o en juegos web como Three.js, Phaser o PixiJS), graba partidas y monta tráilers o vídeos cortos al ritmo de la música. Úsala cuando el usuario pida probar el juego, comprobar que arranca, grabar gameplay, un tráiler, un vídeo para Steam o para TikTok/Reels/Shorts.
 ---
 
 # Forja Jugar: probar, grabar y montar
 
-Funciona con Godot 4 dentro del propio motor (un autoload que no hace nada salvo que se lance con `--forja-playtest`), así que vale en cualquier sistema. Requiere `[godot] exe` con la ruta de Godot y, para vídeo, ffmpeg.
+- **Godot 4**: dentro del propio motor (un autoload que no hace nada salvo que se lance con `--forja-playtest`). Requiere `[godot] exe`.
+- **Web** (Three.js, Babylon, PlayCanvas, Phaser, PixiJS...): navegador real con Playwright. Usa `[web] url` si el juego ya está arrancado, o `[web] start` (p. ej. `npm run dev`, y `url` con su dirección) para que Forja lo arranque; sin nada, sirve la carpeta (o `dist/`) con `index.html`. En web no hay Input Map: pon en el escenario una tabla `[keys]` (acción → tecla) o usa `key`. `expect` acepta un selector CSS o `js:expresión` (p. ej. `js:window.game.scene.isActive('Juego')`) y `eval` ejecuta JS.
+- **Unity, Unreal y otros**: aún no. Graba con OBS y usa `forja trailer` con esos vídeos.
+- Vídeo: ffmpeg.
 
 ## Probar
 
 - Humo rápido: `forja playtest --seconds 8` (arranca, captura cada segundo, recoge errores del motor). Lee `errores_motor`, `fallos` y abre `hoja` con Read.
 - Con un escenario: `forja playtest escenario.toml`. Pasos (`[[steps]]`): `scene`, `wait`, `action` (+`hold`), `key`, `click`, `move`, `screenshot`, `expect` (nodo que debe existir), `call` (método), `log`. Ejemplo en `godot_files/playtest/ejemplo.toml`.
-- Escribe tú el escenario a partir del juego: lee el Input Map de `project.godot` para usar sus acciones y la escena principal. Cubre el camino feliz (menú → jugar → mover → interactuar) con capturas en cada punto.
+- Escribe tú el escenario a partir del juego: en Godot, lee el Input Map de `project.godot` y la escena principal; en web, mira en el código qué teclas escucha y qué expone en `window` para comprobar el estado (si no expone nada, propón al usuario añadir un `window.__game` de depuración). Cubre el camino feliz (menú → jugar → mover → interactuar) con capturas en cada punto.
 - Si hay errores, arréglalos en el código del juego si el usuario lo ha pedido; si no, resúmelos (archivo y línea).
 - `ok: true` exige: código 0, sin errores del motor, sin fallos de pasos y sin tiempo agotado.
 

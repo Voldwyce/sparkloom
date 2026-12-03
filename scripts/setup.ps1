@@ -37,6 +37,9 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "Opcional: instala ffmpeg para sonido y tráilers (winget install Gyan.FFmpeg)." -ForegroundColor Yellow
 }
 
+# Navegador para probar juegos web (si falla, Forja usa Chrome o Edge instalados)
+& .\.venv\Scripts\python.exe -m playwright install chromium 2>$null
+
 & .\.venv\Scripts\python.exe -m pytest -q
 Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
 Write-Host "  forja doctor"

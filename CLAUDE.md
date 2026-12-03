@@ -7,7 +7,8 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - CLI: `forja <comando>` (o `python -m forja` desde esta carpeta). Todo devuelve JSON con rutas.
 - Skills: empieza por `forja` (entiende la petición y pregunta con opciones); luego `forja-3d`, `forja-pixel`, `forja-sonido`, `forja-jugar`, `forja-publicar`, `forja-lote`, `forja-ccgs`, `forja-setup` (en `.claude/skills/`; también como plugin vía `.claude-plugin/`).
 - Perfiles en `profiles/` (`--profile`, personales: no se suben a git; plantilla `_ejemplo.toml`; `forja link <carpeta>` crea uno). Dentro de un proyecto enlazado se elige solo.
-- Motor: Godot recibe recursos listos; `[project] engine` unity/unreal/otro recibe solo archivos. Nombres: `[project] naming` kebab | snake (CCGS) | pascal.
+- Motor: cualquiera (`forja/engines.py`): Godot recibe escenas y recursos; web, Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame reciben sus formatos (FBX/GLB, atlas, .meta, Paper2D, Tiled, WAV/M4A) y `forja_manifest.json`. `forja link` detecta el motor. Nombres: `[project] naming` kebab | snake | pascal.
+- Playtest/grabación: Godot (autoload) y web (Playwright). Unity/Unreal: aún no.
 - Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `forja_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y deja la última palabra al usuario en `review`.
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.
