@@ -1,0 +1,202 @@
+"""Cliente mínimo de la API de ComfyUI (sin dependencias externas).
+
+Los workflows se exportan desde ComfyUI en formato API ("Export (API)").
+Forja localiza los nodos a modificar por su TÍTULO (renómbralos en ComfyUI):
+
+  FORJA_PROMPT   texto positivo        FORJA_NEG    texto negativo
+  FORJA_IMAGE    LoadImage de entrada  FORJA_SEED   semilla
+  FORJA_SIZE     width/height          FORJA_BATCH  batch_size
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import random
+import shutil
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+SEED_KEYS = ("seed", "noise_seed")
+TEXT_KEYS = ("text", "prompt", "positive", "value", "string", "text_g")
+
+
+class ComfyError(RuntimeError):
+    pass
+
+
+# --------------------------------------------------------------- workflows
+def load_workflow(path: Path) -> dict:
+    if not path.is_file():
+        raise ComfyError(
+            f"No existe {path}. Exporta el workflow desde ComfyUI con 'Export (API)' "
+            "y guárdalo ahí (mira workflows/README.md)."
+        )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if "nodes" in data and "links" in data:
+        raise ComfyError(
+            f"{path.name} está en formato de interfaz, no de API. En ComfyUI usa "
+            "Workflow > Export (API)."
+        )
+    return data
+
+
+def _title(node: dict) -> str:
+    return str(node.get("_meta", {}).get("title", "")).strip().upper()
+
+
+def find(wf: dict, marker: str) -> list[str]:
+    return [nid for nid, n in wf.items() if _title(n).startswith(marker)]
+
+
+def markers(wf: dict) -> set[str]:
+    return {t.split()[0] for n in wf.values() if (t := _title(n)).startswith("FORJA_")}
+
+
+def _set_first(inputs: dict, keys, value) -> bool:
+    for k in keys:
+        if k in inputs and not isinstance(inputs[k], list):  # list = enlace a otro nodo
+            inputs[k] = value
+            return True
+    return False
+
+
+def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
+          width=None, height=None, batch=None) -> dict:
+    wf = json.loads(json.dumps(wf))  # copia profunda
+    if prompt is not None:
+        ids = find(wf, "FORJA_PROMPT")
+        if not ids:
+            raise ComfyError("El workflow no tiene ningún nodo titulado FORJA_PROMPT")
+        for nid in ids:
+            if not _set_first(wf[nid]["inputs"], TEXT_KEYS, prompt):
+                raise ComfyError(f"El nodo {nid} (FORJA_PROMPT) no tiene campo de texto")
+    if negative is not None:
+        for nid in find(wf, "FORJA_NEG"):
+            _set_first(wf[nid]["inputs"], TEXT_KEYS, negative)
+    if image is not None:
+        ids = find(wf, "FORJA_IMAGE") or [
+            nid for nid, n in wf.items() if n.get("class_type") == "LoadImage"]
+        if len(ids) != 1:
+            raise ComfyError("Necesito exactamente un nodo LoadImage o uno titulado FORJA_IMAGE")
+        wf[ids[0]]["inputs"]["image"] = image
+    seed = random.randint(0, 2**31 - 1) if seed is None else seed
+    targets = find(wf, "FORJA_SEED") or list(wf)
+    for i, nid in enumerate(targets):
+        ins = wf[nid].get("inputs", {})
+        _set_first(ins, SEED_KEYS + (("value",) if nid in find(wf, "FORJA_SEED") else ()), seed + i)
+    for nid in find(wf, "FORJA_SIZE"):
+        ins = wf[nid]["inputs"]
+        if width is not None and "width" in ins:
+            ins["width"] = width
+        if height is not None and "height" in ins:
+            ins["height"] = height
+    if batch is not None:
+        for nid in find(wf, "FORJA_BATCH"):
+            _set_first(wf[nid]["inputs"], ("batch_size", "amount"), batch)
+    return wf
+
+
+# ------------------------------------------------------------------ client
+class Comfy:
+    def __init__(self, url: str, output_dir: str | None = None, timeout: int = 1800):
+        self.url = url.rstrip("/")
+        self.output_dir = Path(output_dir) if output_dir else None
+        self.timeout = timeout
+        self.client_id = uuid.uuid4().hex
+
+    def _req(self, path: str, data: bytes | None = None, headers: dict | None = None) -> bytes:
+        req = urllib.request.Request(self.url + path, data=data, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise ComfyError(f"ComfyUI respondió {e.code} en {path}: {e.read()[:2000]!r}") from e
+        except urllib.error.URLError as e:
+            raise ComfyError(f"No puedo conectar con ComfyUI en {self.url}: {e.reason}") from e
+
+    def ping(self) -> dict:
+        return json.loads(self._req("/system_stats"))
+
+    def upload_image(self, path: Path) -> str:
+        boundary = uuid.uuid4().hex
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        name = f"forja_{uuid.uuid4().hex[:8]}_{path.name}"
+        body = b"".join([
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\n"
+            f"Content-Type: {mime}\r\n\r\n".encode(), path.read_bytes(), b"\r\n",
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n".encode(),
+            f"--{boundary}--\r\n".encode(),
+        ])
+        res = json.loads(self._req("/upload/image", body,
+                                   {"Content-Type": f"multipart/form-data; boundary={boundary}"}))
+        return (res.get("subfolder") + "/" if res.get("subfolder") else "") + res["name"]
+
+    def queue(self, wf: dict) -> str:
+        body = json.dumps({"prompt": wf, "client_id": self.client_id}).encode()
+        res = json.loads(self._req("/prompt", body, {"Content-Type": "application/json"}))
+        if res.get("node_errors"):
+            raise ComfyError(f"Errores en nodos: {json.dumps(res['node_errors'])[:2000]}")
+        return res["prompt_id"]
+
+    def wait(self, prompt_id: str) -> dict:
+        t0 = time.time()
+        while time.time() - t0 < self.timeout:
+            hist = json.loads(self._req(f"/history/{prompt_id}"))
+            if prompt_id in hist:
+                entry = hist[prompt_id]
+                status = entry.get("status", {})
+                if status.get("status_str") == "error":
+                    msgs = [m for m in status.get("messages", []) if m[0] == "execution_error"]
+                    raise ComfyError(f"La ejecución falló: {json.dumps(msgs)[:3000]}")
+                if status.get("completed", True):
+                    return entry
+            time.sleep(2)
+        raise ComfyError(f"Tiempo agotado ({self.timeout}s) esperando a ComfyUI")
+
+    def _download(self, filename: str, subfolder: str, kind: str, dest: Path) -> Path:
+        q = urllib.parse.urlencode({"filename": filename, "subfolder": subfolder, "type": kind})
+        target = dest / Path(filename).name
+        target.write_bytes(self._req(f"/view?{q}"))
+        return target
+
+    def collect(self, entry: dict, dest: Path, exts: tuple[str, ...], since: float) -> list[Path]:
+        dest.mkdir(parents=True, exist_ok=True)
+        got: list[Path] = []
+        for node_out in entry.get("outputs", {}).values():
+            for items in node_out.values():
+                if not isinstance(items, list):
+                    continue
+                for it in items:
+                    if isinstance(it, dict) and "filename" in it:
+                        fn, sub, kind = it["filename"], it.get("subfolder", ""), it.get("type", "output")
+                    elif isinstance(it, str) and it.lower().endswith(exts):
+                        p = Path(it.replace("\\", "/"))
+                        fn, sub, kind = p.name, str(p.parent).strip("."), "output"
+                    else:
+                        continue
+                    if kind == "temp" or not fn.lower().endswith(exts):
+                        continue
+                    try:
+                        got.append(self._download(fn, sub, kind, dest))
+                    except ComfyError:
+                        pass
+        if not got and self.output_dir and self.output_dir.is_dir():
+            # Plan B: buscar en la carpeta de salida de ComfyUI lo creado tras lanzar el job
+            for f in sorted(self.output_dir.rglob("*")):
+                if f.is_file() and f.suffix.lower() in exts and f.stat().st_mtime >= since - 1:
+                    got.append(Path(shutil.copy2(f, dest / f.name)))
+        return got
+
+    def run(self, wf: dict, dest: Path, exts: tuple[str, ...]) -> list[Path]:
+        since = time.time()
+        entry = self.wait(self.queue(wf))
+        files = self.collect(entry, dest, exts, since)
+        if not files:
+            raise ComfyError(
+                f"El workflow terminó pero no encontré archivos {exts}. Revisa que tenga un nodo "
+                "de guardado (SaveImage / SaveGLB) o configura comfy.output_dir en forja.toml.")
+        return files

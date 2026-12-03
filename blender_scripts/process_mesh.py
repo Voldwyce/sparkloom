@@ -1,0 +1,363 @@
+"""Convierte una malla generada por IA en un asset listo para Godot.
+
+Uso (lo lanza forja):  blender -b --python process_mesh.py -- args.json
+
+args: input, output, height, tris, tex, retopo (decimate|voxel|quadriflow|none),
+      voxel_res, normal_bake (bool), psx_tex (int|0), min_island (float),
+      preview_dir, name
+"""
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import bpy  # noqa: E402  (bpy antes que bmesh)
+import bmesh  # noqa: E402
+import mathutils  # noqa: E402
+
+import forja_common as fc  # noqa: E402
+
+
+# ------------------------------------------------------------------ helpers
+def select_only(*objs, active=None):
+    for o in list(bpy.context.scene.objects):
+        if o is not None:
+            o.select_set(False)
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = active or objs[-1]
+
+
+def join_meshes(objs):
+    meshes = [o for o in objs if o.type == "MESH"]
+    if not meshes:
+        raise RuntimeError("El archivo no contiene mallas")
+    for o in meshes:
+        o.data = o.data.copy()  # evita transformar datos compartidos dos veces
+        o.data.transform(o.matrix_world)
+        o.parent = None
+        o.matrix_world = mathutils.Matrix.Identity(4)
+    for o in list(objs):
+        if o.type != "MESH":
+            bpy.data.objects.remove(o, do_unlink=True)
+    if len(meshes) > 1:
+        select_only(*meshes, active=meshes[0])
+        bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active if len(meshes) > 1 else meshes[0]
+    return obj
+
+
+def clean(obj, merge_dist: float, min_island: float) -> dict:
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    v0 = len(bm.verts)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=merge_dist)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=merge_dist * 0.1)
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    # Elimina "islas" diminutas (basura flotante típica de la IA)
+    removed = 0
+    if min_island > 0 and bm.faces:
+        bm.faces.ensure_lookup_table()
+        seen, islands = set(), []
+        for f in bm.faces:
+            if f.index in seen:
+                continue
+            stack, isl = [f], []
+            seen.add(f.index)
+            while stack:
+                cur = stack.pop()
+                isl.append(cur)
+                for e in cur.edges:
+                    for nf in e.link_faces:
+                        if nf.index not in seen:
+                            seen.add(nf.index)
+                            stack.append(nf)
+            islands.append(isl)
+        total = len(bm.faces)
+        junk = [f for isl in islands if len(isl) < max(8, total * min_island) for f in isl]
+        if junk and len(junk) < total * 0.5:
+            removed = len(junk)
+            bmesh.ops.delete(bm, geom=junk, context="FACES")
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return {"merged_verts": v0 - len(me.vertices), "junk_faces_removed": removed}
+
+
+def normalize(obj, height):
+    mn, mx = fc.world_bbox([obj])
+    dims = mx - mn
+    s = (height / dims.z) if (height and dims.z > 0) else 1.0
+    center = mathutils.Vector(((mn.x + mx.x) / 2, (mn.y + mx.y) / 2, mn.z))
+    obj.data.transform(mathutils.Matrix.Diagonal((s, s, s, 1)) @ mathutils.Matrix.Translation(-center))
+    obj.data.update()
+    return s
+
+
+def face_count(obj):
+    return len(obj.data.polygons)
+
+
+def apply_modifier_eval(obj, mod):
+    dg = bpy.context.evaluated_depsgraph_get()
+    new = bpy.data.meshes.new_from_object(obj.evaluated_get(dg))
+    old = obj.data
+    obj.modifiers.remove(mod)
+    obj.data = new
+    bpy.data.meshes.remove(old)
+
+
+def tri_count(obj):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons)
+
+
+def decimate(obj, target_tris):
+    n = tri_count(obj)
+    if n <= target_tris:
+        return
+    mod = obj.modifiers.new("forja_dec", "DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = max(0.0005, target_tris / n)
+    mod.use_collapse_triangulate = False
+    apply_modifier_eval(obj, mod)
+
+
+def voxel(obj, height, res):
+    obj.data.remesh_voxel_size = max(height, 1e-3) / res
+    obj.data.use_remesh_preserve_volume = True
+    select_only(obj)
+    bpy.ops.object.voxel_remesh()
+
+
+def quadriflow(obj, target_tris) -> bool:
+    # QuadriFlow rechaza muchas mallas de vóxel densas: se prediezma antes
+    decimate(obj, target_tris * 6)
+    select_only(obj)
+    try:
+        r = bpy.ops.object.quadriflow_remesh(target_faces=max(50, int(target_tris // 2)), use_mesh_symmetry=False,
+                                             use_preserve_sharp=False, use_preserve_boundary=True,
+                                             seed=0)
+        return "FINISHED" in r
+    except RuntimeError as e:
+        print("QuadriFlow falló:", e)
+        return False
+
+
+def smooth_shading(obj, angle_deg=40):
+    me = obj.data
+    for p in me.polygons:
+        p.use_smooth = True
+    try:
+        me.set_sharp_from_angle(angle=math.radians(angle_deg))
+    except AttributeError:
+        pass
+
+
+def uv_unwrap(obj, margin):
+    me = obj.data
+    while me.uv_layers:
+        me.uv_layers.remove(me.uv_layers[0])
+    me.uv_layers.new(name="UVMap")
+    select_only(obj)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=margin)
+    try:
+        bpy.ops.uv.pack_islands(margin=margin)
+    except RuntimeError:
+        pass
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def new_material(obj, name, tex, normal_tex=None, nearest=False):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Roughness"].default_value = 0.85
+    img_node = nt.nodes.new("ShaderNodeTexImage")
+    img_node.image = tex
+    img_node.interpolation = "Closest" if nearest else "Linear"
+    nt.links.new(img_node.outputs["Color"], bsdf.inputs["Base Color"])
+    nmap_node = None
+    if normal_tex is not None:
+        nimg = nt.nodes.new("ShaderNodeTexImage")
+        nimg.image = normal_tex
+        nmap_node = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(nimg.outputs["Color"], nmap_node.inputs["Color"])
+        nt.links.new(nmap_node.outputs["Normal"], bsdf.inputs["Normal"])
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+    return mat, img_node
+
+
+def bake(scene, high, low, img_node, image, kind, extrusion, margin):
+    nt = low.active_material.node_tree
+    for n in nt.nodes:
+        n.select = False
+    img_node.select = True
+    nt.nodes.active = img_node
+    select_only(high, low, active=low)
+    b = scene.render.bake
+    b.use_selected_to_active = True
+    b.cage_extrusion = extrusion
+    b.margin = margin
+    if kind == "DIFFUSE":
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True,
+                            cage_extrusion=extrusion, margin=margin)
+    else:
+        bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT", use_selected_to_active=True,
+                            cage_extrusion=extrusion, margin=margin)
+
+
+def save_image(img, path, size=None):
+    if size and img.size[0] != size:
+        img.scale(size, size)
+    img.filepath_raw = path
+    img.file_format = "PNG"
+    img.save()
+
+
+def stats(obj) -> dict:
+    me = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    nm = sum(1 for e in bm.edges if len(e.link_faces) != 2)
+    bm.free()
+    mn, mx = fc.world_bbox([obj])
+    d = mx - mn
+    return {"verts": len(me.vertices), "faces": len(me.polygons),
+            "tris": sum(len(p.vertices) - 2 for p in me.polygons),
+            "quads_pct": round(100 * sum(1 for p in me.polygons if len(p.vertices) == 4)
+                               / max(1, len(me.polygons)), 1),
+            "non_manifold_edges": nm, "dims_m": [round(d.x, 3), round(d.y, 3), round(d.z, 3)]}
+
+
+def previews(scene, obj, out_dir, name, size=384) -> list:
+    os.makedirs(out_dir, exist_ok=True)
+    fc.setup_cycles(scene, samples=24)
+    fc.add_light_rig(scene)
+    scene.render.resolution_x = scene.render.resolution_y = size
+    scene.render.film_transparent = False
+    mn, mx = fc.world_bbox([obj])
+    center = (mn + mx) / 2
+    radius = max((mx - mn).length / 2, 1e-3)
+    cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam.data.lens = 50
+    dist = radius / math.tan(cam.data.angle / 2) * 0.95
+    paths = []
+    views = [("front", 0), ("34", 45), ("side", 90), ("back", 180)]
+    for label, ang in views:
+        a = math.radians(ang)
+        cam.location = center + mathutils.Vector((math.sin(a) * dist, -math.cos(a) * dist, dist * 0.35))
+        fc.look_at(cam, center)
+        p = os.path.join(out_dir, f"{name}_{label}.png")
+        scene.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        paths.append(p)
+    # Vista de alambre para revisar la topología
+    wire = obj.copy()
+    wire.data = obj.data.copy()
+    scene.collection.objects.link(wire)
+    m = wire.modifiers.new("w", "WIREFRAME")
+    m.thickness = radius * 0.004
+    m.use_replace = True
+    wmat = bpy.data.materials.new("forja_wire")
+    wmat.use_nodes = True
+    bs = next(n for n in wmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bs.inputs["Base Color"].default_value = (0.02, 0.02, 0.02, 1)
+    wire.data.materials.clear()
+    wire.data.materials.append(wmat)
+    a = math.radians(45)
+    cam.location = center + mathutils.Vector((math.sin(a) * dist, -math.cos(a) * dist, dist * 0.35))
+    fc.look_at(cam, center)
+    p = os.path.join(out_dir, f"{name}_wire.png")
+    scene.render.filepath = p
+    bpy.ops.render.render(write_still=True)
+    paths.append(p)
+    bpy.data.objects.remove(wire, do_unlink=True)
+    bpy.data.objects.remove(cam, do_unlink=True)
+    return paths
+
+
+# --------------------------------------------------------------------- main
+def run(a):
+    fc.reset_scene()
+    scene = bpy.context.scene
+    name = a.get("name") or os.path.splitext(os.path.basename(a["output"]))[0]
+    out_dir = os.path.dirname(os.path.abspath(a["output"]))
+    os.makedirs(out_dir, exist_ok=True)
+
+    high = join_meshes(fc.import_any(a["input"]))
+    high.name = f"{name}_high"
+    in_stats = {"faces": face_count(high), "tris": tri_count(high)}
+    scale = normalize(high, a.get("height"))
+    mn, mx = fc.world_bbox([high])
+    size = max((mx - mn).length, 1e-3)
+    cleaned = clean(high, merge_dist=size * 1e-5, min_island=a.get("min_island", 0.002))
+
+    low = high.copy()
+    low.data = high.data.copy()
+    low.name = name
+    scene.collection.objects.link(low)
+
+    retopo = a.get("retopo", "decimate")
+    target = int(a.get("tris", 3000))  # presupuesto en triángulos
+    height = (mx - mn).z
+    used = retopo
+    if retopo in ("voxel", "quadriflow"):
+        voxel(low, height, a.get("voxel_res", 256))
+    if retopo == "quadriflow":
+        if not quadriflow(low, target):
+            used = "voxel+decimate (QuadriFlow falló)"
+            decimate(low, target)
+    elif retopo in ("decimate", "voxel"):
+        decimate(low, target)
+    smooth_shading(low, a.get("sharp_angle", 40))
+
+    tex = int(a.get("tex", 1024))
+    psx_tex = int(a.get("psx_tex") or 0)
+    has_source_tex = any(n.type == "TEX_IMAGE" for m in high.data.materials
+                         if m and m.node_tree for n in m.node_tree.nodes)
+    baked = {}
+    if retopo != "none" or not high.data.uv_layers:
+        uv_unwrap(low, margin=a.get("uv_margin", 0.01))
+        fc.setup_cycles(scene, samples=4)
+        color = bpy.data.images.new(f"{name}_albedo", tex, tex, alpha=False)
+        normal = None
+        if a.get("normal_bake", True) and not psx_tex:
+            normal = bpy.data.images.new(f"{name}_normal", tex, tex, alpha=False)
+            normal.colorspace_settings.name = "Non-Color"
+        mat, cnode = new_material(low, f"M_{name}", color, normal, nearest=bool(psx_tex))
+        ext = size * a.get("cage", 0.015)
+        margin = max(4, tex // 128)
+        bake(scene, high, low, cnode, color, "DIFFUSE", ext, margin)
+        save_image(color, os.path.join(out_dir, f"{name}_albedo.png"), psx_tex or None)
+        baked["albedo"] = f"{name}_albedo.png"
+        if normal is not None:
+            nnode = next(n for n in mat.node_tree.nodes
+                         if n.type == "TEX_IMAGE" and n.image == normal)
+            bake(scene, high, low, nnode, normal, "NORMAL", ext, margin)
+            save_image(normal, os.path.join(out_dir, f"{name}_normal.png"))
+            baked["normal"] = f"{name}_normal.png"
+
+    bpy.data.objects.remove(high, do_unlink=True)
+    select_only(low)
+    bpy.ops.export_scene.gltf(filepath=os.path.abspath(a["output"]), export_format="GLB",
+                              use_selection=True, export_apply=True, export_yup=True)
+    out_stats = stats(low)
+    prev = previews(scene, low, a.get("preview_dir") or out_dir, name) if a.get("preview", True) else []
+    return {"output": os.path.abspath(a["output"]), "retopo": used, "scale_applied": scale,
+            "input": in_stats, "cleanup": cleaned, "result": out_stats, "textures": baked,
+            "source_had_textures": has_source_tex, "previews": prev}
+
+
+if __name__ == "__main__":
+    fc.main_guard(run)

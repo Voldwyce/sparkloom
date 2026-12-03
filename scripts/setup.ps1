@@ -1,0 +1,28 @@
+# Prepara Forja en Windows: entorno de Python, dependencias y forja.toml.
+# Uso (PowerShell, desde la carpeta del repo):  .\scripts\setup.ps1
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path $PSScriptRoot -Parent)
+
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
+    Write-Host "Instala Python 3.11 o superior (python.org) y vuelve a ejecutar." -ForegroundColor Red
+    exit 1
+}
+python -c "import sys; assert sys.version_info >= (3, 11), 'Necesitas Python 3.11+'"
+
+if (-not (Test-Path .venv)) { python -m venv .venv }
+& .\.venv\Scripts\python.exe -m pip install --upgrade pip | Out-Null
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+if (-not (Test-Path forja.toml)) {
+    Copy-Item forja.example.toml forja.toml
+    Write-Host "Creado forja.toml: revisa las rutas de Blender y ComfyUI." -ForegroundColor Yellow
+}
+
+# Ruta típica de Blender: la sugiere si existe
+$blender = Get-ChildItem "C:\Program Files\Blender Foundation" -Recurse -Filter blender.exe -ErrorAction SilentlyContinue |
+    Sort-Object FullName -Descending | Select-Object -First 1
+if ($blender) { Write-Host "Blender encontrado: $($blender.FullName)" -ForegroundColor Green }
+
+& .\.venv\Scripts\python.exe -m pytest -q
+Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
+Write-Host "  .\.venv\Scripts\python.exe -m forja doctor"

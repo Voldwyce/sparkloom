@@ -1,0 +1,111 @@
+"""Utilidades compartidas por los scripts de Blender de Forja."""
+import json
+import math
+import sys
+import traceback
+
+import bpy
+import mathutils
+
+MARK = "FORJA_RESULT "
+
+
+def args() -> dict:
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if not argv:
+        return {}
+    with open(argv[0], encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def emit(result: dict):
+    print(MARK + json.dumps(result), flush=True)
+
+
+def main_guard(fn):
+    try:
+        emit(fn(args()))
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        emit({"error": f"{type(e).__name__}: {e}"})
+        sys.exit(1)
+
+
+def reset_scene():
+    # read_homefile mantiene las preferencias (addons como Quad Remesher)
+    bpy.ops.wm.read_homefile(use_empty=True)
+
+
+def import_any(path: str) -> list:
+    before = set(bpy.data.objects)
+    low = path.lower()
+    if low.endswith((".glb", ".gltf")):
+        bpy.ops.import_scene.gltf(filepath=path)
+    elif low.endswith(".obj"):
+        bpy.ops.wm.obj_import(filepath=path)
+    elif low.endswith(".fbx"):
+        bpy.ops.import_scene.fbx(filepath=path)
+    elif low.endswith(".ply"):
+        bpy.ops.wm.ply_import(filepath=path)
+    elif low.endswith(".stl"):
+        bpy.ops.wm.stl_import(filepath=path)
+    else:
+        raise ValueError(f"Formato no soportado: {path}")
+    return [o for o in bpy.data.objects if o not in before]
+
+
+def enable_gpu() -> str | None:
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except KeyError:
+        return None
+    for t in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
+        try:
+            prefs.compute_device_type = t
+        except TypeError:
+            continue
+        prefs.get_devices()
+        devs = [d for d in prefs.devices if d.type == t]
+        if devs:
+            for d in prefs.devices:
+                d.use = d.type == t
+            return t
+    return None
+
+
+def setup_cycles(scene, samples: int = 16):
+    scene.render.engine = "CYCLES"
+    dev = enable_gpu()
+    scene.cycles.device = "GPU" if dev else "CPU"
+    scene.cycles.samples = samples
+    try:
+        scene.cycles.use_denoising = False
+    except AttributeError:
+        pass
+    return dev
+
+
+def world_bbox(objs):
+    pts = [o.matrix_world @ mathutils.Vector(c) for o in objs for c in o.bound_box]
+    mn = mathutils.Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+    mx = mathutils.Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    return mn, mx
+
+
+def look_at(obj, target):
+    direction = mathutils.Vector(target) - obj.location
+    obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
+def add_light_rig(scene, strength: float = 3.0, world_gray: float = 0.45):
+    world = bpy.data.worlds.new("forja_world")
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    bg.inputs[0].default_value = (world_gray, world_gray, world_gray, 1)
+    bg.inputs[1].default_value = 1.0
+    scene.world = world
+    sun = bpy.data.objects.new("forja_sun", bpy.data.lights.new("forja_sun", "SUN"))
+    sun.data.energy = strength
+    sun.rotation_euler = (math.radians(50), 0, math.radians(35))
+    scene.collection.objects.link(sun)
+    return sun

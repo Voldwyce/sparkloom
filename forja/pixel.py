@@ -1,0 +1,350 @@
+"""Postprocesado de pixel art: de una imagen "estilo pixel" de IA a pixel art real.
+
+Pasos: quitar fondo -> detectar/forzar la cuadrícula -> reducir a píxel real ->
+paleta (k-means en OKLab o paleta fija) -> limpiar píxeles sueltos -> contorno ->
+encajar en lienzo.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+
+PALETTES_DIR = Path(__file__).resolve().parent.parent / "palettes"
+
+
+# ------------------------------------------------------------------- color
+def _srgb_to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_oklab(rgb: np.ndarray) -> np.ndarray:
+    """rgb uint8 (...,3) -> OKLab float (...,3)."""
+    c = _srgb_to_linear(rgb.astype(np.float64) / 255.0)
+    m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929],
+                   [0.2119034982, 0.6806995451, 0.1073969566],
+                   [0.0883024619, 0.2817188376, 0.6299787005]])
+    m2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468],
+                   [1.9779984951, -2.4285922050, 0.4505937099],
+                   [0.0259040371, 0.7827717662, -0.8086757660]])
+    lms = np.cbrt(c @ m1.T)
+    return lms @ m2.T
+
+
+def load_palette(spec: str) -> np.ndarray:
+    """Nombre (palettes/<nombre>.hex), ruta a .hex/.gpl, o lista 'ff0000,00ff00'."""
+    p = Path(spec)
+    if not p.is_file():
+        p = PALETTES_DIR / f"{spec}.hex"
+    if p.is_file():
+        lines = p.read_text(encoding="utf-8").splitlines()
+        cols = []
+        for ln in lines:
+            ln = ln.strip()
+            if p.suffix == ".gpl":
+                parts = ln.split()
+                if len(parts) >= 3 and all(x.isdigit() for x in parts[:3]):
+                    cols.append([int(x) for x in parts[:3]])
+            elif ln and not ln.startswith(("#", ";")) or (ln.startswith("#") and len(ln) == 7):
+                h = ln.lstrip("#")[:6]
+                if len(h) == 6:
+                    cols.append([int(h[i:i + 2], 16) for i in (0, 2, 4)])
+    else:
+        cols = [[int(h.strip().lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+                for h in spec.split(",") if h.strip()]
+    if not cols:
+        raise ValueError(f"Paleta vacía o no encontrada: {spec}")
+    return np.array(cols, dtype=np.uint8)
+
+
+def kmeans_palette(rgb: np.ndarray, k: int, iters: int = 30, seed: int = 0,
+                   merge: float = 0.04) -> np.ndarray:
+    """k-means++ en OKLab sobre píxeles (N,3) uint8. Devuelve (k,3) uint8."""
+    uniq, counts = np.unique(rgb.reshape(-1, 3), axis=0, return_counts=True)
+    if len(uniq) <= k:
+        return uniq.astype(np.uint8)
+    lab = to_oklab(uniq)
+    w = counts.astype(np.float64)
+    rng = np.random.default_rng(seed)
+    centers = [lab[rng.choice(len(lab), p=w / w.sum())]]
+    for _ in range(1, k):
+        d = np.min(((lab[:, None] - np.array(centers)[None]) ** 2).sum(-1), axis=1)
+        prob = d * w
+        centers.append(lab[rng.choice(len(lab), p=prob / prob.sum())])
+    C = np.array(centers)
+    for _ in range(iters):
+        lbl = np.argmin(((lab[:, None] - C[None]) ** 2).sum(-1), axis=1)
+        newC = np.array([np.average(lab[lbl == j], axis=0, weights=w[lbl == j])
+                         if np.any(lbl == j) else C[j] for j in range(k)])
+        if np.allclose(newC, C, atol=1e-6):
+            break
+        C = newC
+    lbl = np.argmin(((lab[:, None] - C[None]) ** 2).sum(-1), axis=1)
+    # Devuelve el color REAL más representativo de cada grupo (evita colores "barro")
+    out = []
+    for j in range(k):
+        m = lbl == j
+        if m.any():
+            idx = np.argmin(((lab[m] - C[j]) ** 2).sum(-1))
+            out.append((uniq[m][idx], w[m].sum()))
+    # Fusiona colores casi idénticos (k mayor que los colores reales de la imagen)
+    out.sort(key=lambda t: -t[1])
+    keep: list = []
+    for col, _ in out:
+        lab_c = to_oklab(col[None])[0]
+        if all(np.linalg.norm(lab_c - to_oklab(k[None])[0]) > merge for k in keep):
+            keep.append(col)
+    return np.array(keep, dtype=np.uint8)
+
+
+def map_to_palette(img: Image.Image, pal: np.ndarray) -> Image.Image:
+    a = np.array(img.convert("RGBA"))
+    rgb = a[..., :3].reshape(-1, 3)
+    d = ((to_oklab(rgb)[:, None] - to_oklab(pal)[None]) ** 2).sum(-1)
+    a[..., :3] = pal[np.argmin(d, axis=1)].reshape(a.shape[:2] + (3,))
+    a[a[..., 3] == 0] = 0
+    return Image.fromarray(a, "RGBA")
+
+
+# -------------------------------------------------------------- background
+def has_alpha(img: Image.Image) -> bool:
+    a = np.array(img.convert("RGBA"))[..., 3]
+    return (a < 250).mean() > 0.01
+
+
+def remove_background(img: Image.Image, tol: float = 0.06) -> Image.Image:
+    """Si no trae transparencia: quita la región del color de fondo conectada al borde."""
+    img = img.convert("RGBA")
+    if has_alpha(img):
+        return img
+    a = np.array(img)
+    border = np.concatenate([a[0, :, :3], a[-1, :, :3], a[:, 0, :3], a[:, -1, :3]])
+    bg = np.median(border, axis=0)
+    dist = np.sqrt(((to_oklab(a[..., :3]) - to_oklab(bg.astype(np.uint8)[None, None])) ** 2).sum(-1))
+    cand = dist < tol
+    lbl, _ = ndimage.label(cand)
+    edge_labels = np.unique(np.concatenate([lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]))
+    mask = np.isin(lbl, edge_labels[edge_labels > 0])
+    a[mask, 3] = 0
+    return Image.fromarray(a, "RGBA")
+
+
+# -------------------------------------------------------------------- grid
+def detect_cell(img: Image.Image, lo: int = 3, hi: int = 64) -> tuple[int, int, int]:
+    """Estima el tamaño de "píxel falso" y su desfase (cell, off_x, off_y).
+
+    Para cada periodo c mide qué fracción de la energía de bordes cae cerca de una
+    rejilla de paso c. El periodo real concentra casi toda la energía; sus múltiplos
+    solo una parte. Se elige el periodo más grande que concentra >= 75 %.
+    """
+    g = np.array(img.convert("RGBA")).astype(np.float64)
+    g = g[..., :3] * (g[..., 3:4] / 255.0)
+    g = ndimage.median_filter(g, size=(3, 3, 1))  # quita ruido/grano de la IA
+    dx = np.abs(np.diff(g, axis=1)).sum(axis=2)
+    dy = np.abs(np.diff(g, axis=0)).sum(axis=2)
+    thr = 40.0  # solo bordes claros entre colores
+    ex = np.where(dx > thr, dx, 0).sum(axis=0)
+    ey = np.where(dy > thr, dy, 0).sum(axis=1)
+
+    def lattice(prof, c):
+        n = len(prof) // c * c
+        folded = prof[:n].reshape(-1, c).sum(0)
+        w = max(1, c // 8)
+        win = sum(np.roll(folded, -j) for j in range(-w, w + 1))
+        k = int(np.argmax(win))
+        return win[k] / (folded.sum() + 1e-9), (k + 1) % c, (2 * w + 1) / c
+
+    best = None
+    for c in range(lo, min(hi, len(ex) // 4, len(ey) // 4) + 1):
+        fx, px, bx = lattice(ex, c)
+        fy, py, by = lattice(ey, c)
+        frac, base = (fx + fy) / 2, (bx + by) / 2
+        if frac >= 0.75 and frac - base >= 0.3:
+            best = (c, px, py)
+    return best or (1, 0, 0)
+
+
+def downscale_cells(img: Image.Image, cell: int, ox: int = 0, oy: int = 0) -> Image.Image:
+    """Un píxel por celda: mediana del centro de la celda (ignora bordes difusos)."""
+    a = np.array(img.convert("RGBA"))
+    h, w = a.shape[:2]
+    nx, ny = (w - ox) // cell, (h - oy) // cell
+    out = np.zeros((ny, nx, 4), np.uint8)
+    m = max(0, cell // 4)
+    for j in range(ny):
+        for i in range(nx):
+            y0, x0 = oy + j * cell, ox + i * cell
+            blk = a[y0 + m:y0 + cell - m, x0 + m:x0 + cell - m].reshape(-1, 4)
+            opaque = blk[blk[:, 3] >= 128]
+            if len(opaque) * 2 >= len(blk):
+                out[j, i, :3] = np.median(opaque[:, :3], axis=0)
+                out[j, i, 3] = 255
+    return Image.fromarray(out, "RGBA")
+
+
+def resize_to(img: Image.Image, size: int) -> Image.Image:
+    """Reduce el lado mayor a `size` píxeles usando celdas (para imágenes sin cuadrícula clara)."""
+    w, h = img.size
+    cell = max(w, h) / size
+    a = np.array(img.convert("RGBA"))
+    nx, ny = max(1, round(w / cell)), max(1, round(h / cell))
+    out = np.zeros((ny, nx, 4), np.uint8)
+    for j in range(ny):
+        for i in range(nx):
+            y0, y1 = int(j * cell), max(int(j * cell) + 1, int((j + 1) * cell))
+            x0, x1 = int(i * cell), max(int(i * cell) + 1, int((i + 1) * cell))
+            m = int((y1 - y0) * 0.2)
+            blk = a[y0 + m:y1 - m or None, x0 + m:x1 - m or None].reshape(-1, 4)
+            if blk.size == 0:
+                blk = a[y0:y1, x0:x1].reshape(-1, 4)
+            opaque = blk[blk[:, 3] >= 128]
+            if len(opaque) * 2 >= len(blk):
+                out[j, i, :3] = np.median(opaque[:, :3], axis=0)
+                out[j, i, 3] = 255
+    return Image.fromarray(out, "RGBA")
+
+
+# ----------------------------------------------------------------- cleanup
+def binarize_alpha(img: Image.Image, thr: int = 128) -> Image.Image:
+    a = np.array(img.convert("RGBA"))
+    a[..., 3] = np.where(a[..., 3] >= thr, 255, 0)
+    return Image.fromarray(a, "RGBA")
+
+
+def remove_orphans(img: Image.Image, passes: int = 1) -> Image.Image:
+    """Sustituye píxeles aislados (sin vecino 4-conexo del mismo color) por el color mayoritario."""
+    a = np.array(img.convert("RGBA"))
+    h, w = a.shape[:2]
+    for _ in range(passes):
+        key = (a[..., 0].astype(np.int64) << 24 | a[..., 1].astype(np.int64) << 16
+               | a[..., 2].astype(np.int64) << 8 | a[..., 3])
+        pad = np.pad(key, 1, constant_values=-1)
+        nbrs = np.stack([pad[:-2, 1:-1], pad[2:, 1:-1], pad[1:-1, :-2], pad[1:-1, 2:]])
+        lonely = (a[..., 3] == 255) & ~(nbrs == key[None]).any(0)
+        ys, xs = np.nonzero(lonely)
+        changed = False
+        for y, x in zip(ys, xs):
+            vals = [v for v in nbrs[:, y, x] if v >= 0 and (v & 0xFF) == 255]
+            if len(vals) < 3:
+                continue  # punta o detalle legítimo en el borde: se respeta
+            u, c = np.unique(vals, return_counts=True)
+            if c.max() >= 2:
+                v = int(u[np.argmax(c)])
+                a[y, x] = [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, 255]
+                changed = True
+        if not changed:
+            break
+    return Image.fromarray(a, "RGBA")
+
+
+def trim(img: Image.Image) -> Image.Image:
+    bbox = img.getchannel("A").getbbox()
+    return img.crop(bbox) if bbox else img
+
+
+def add_outline(img: Image.Image, color=(20, 16, 24), diagonal: bool = False,
+                do_trim: bool = True) -> Image.Image:
+    if do_trim:
+        img = trim(img)
+    a = np.array(img.convert("RGBA"))
+    a = np.pad(a, ((1, 1), (1, 1), (0, 0)))
+    solid = a[..., 3] == 255
+    st = np.ones((3, 3), bool) if diagonal else ndimage.generate_binary_structure(2, 1)
+    ring = ndimage.binary_dilation(solid, st) & ~solid
+    a[ring] = [*color, 255]
+    return Image.fromarray(a, "RGBA")
+
+
+def fit_canvas(img: Image.Image, w: int, h: int | None = None, anchor: str = "bottom") -> Image.Image:
+    h = h or w
+    img = trim(img)
+    if img.width > w or img.height > h:
+        s = min(w / img.width, h / img.height)
+        img = img.resize((max(1, int(img.width * s)), max(1, int(img.height * s))), Image.NEAREST)
+    canvas = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    x = (w - img.width) // 2
+    y = h - img.height if anchor == "bottom" else (h - img.height) // 2
+    canvas.paste(img, (x, y), img)
+    return canvas
+
+
+def upscale(img: Image.Image, factor: int) -> Image.Image:
+    return img.resize((img.width * factor, img.height * factor), Image.NEAREST)
+
+
+# --------------------------------------------------------------- pipeline
+def pixelize(img: Image.Image, *, size: int | None = None, cell: int | str = "auto",
+             colors: int = 16, palette: np.ndarray | None = None,
+             outline: tuple | None = (20, 16, 24), canvas: int | None = None,
+             orphans: bool = True, bg_tol: float = 0.06) -> tuple[Image.Image, dict]:
+    info: dict = {}
+    img = remove_background(img, bg_tol)
+    if cell == "auto":
+        c, ox, oy = detect_cell(img)
+        info["cell_detected"] = c
+    else:
+        c, ox, oy = int(cell), 0, 0
+    if c > 1:
+        small = trim(binarize_alpha(downscale_cells(img, c, ox, oy)))
+        if size and max(small.size) > size:
+            info["resized_from"] = small.size
+            small = resize_to(small, size)
+    elif size:
+        small = resize_to(trim(img), size)
+    else:
+        small = img
+    small = binarize_alpha(small)
+    a = np.array(small)
+    opaque = a[a[..., 3] == 255][:, :3]
+    if len(opaque):
+        pal = palette if palette is not None else kmeans_palette(opaque, colors)
+        small = map_to_palette(small, pal)
+        info["palette"] = ["%02x%02x%02x" % tuple(c) for c in pal]
+    if orphans:
+        small = remove_orphans(small)
+    if outline:
+        small = add_outline(small, outline)
+    else:
+        small = trim(small)
+    if canvas:
+        small = fit_canvas(small, canvas)
+    info["size"] = small.size
+    return small, info
+
+
+def shared_palette(images: list[Image.Image], colors: int) -> np.ndarray:
+    """Paleta común para varios frames (coherencia en animaciones)."""
+    px = [np.array(binarize_alpha(i)).reshape(-1, 4) for i in images]
+    px = np.concatenate([p[p[:, 3] == 255][:, :3] for p in px])
+    return kmeans_palette(px, colors)
+
+
+# ----------------------------------------------------------- contact sheet
+def contact_sheet(paths: list[Path], out: Path, cols: int = 4, cell: int = 256,
+                  checker: bool = True) -> Path:
+    """Hoja de contactos numerada para revisar resultados de un vistazo."""
+    n = len(paths)
+    cols = min(cols, n) or 1
+    rows = (n + cols - 1) // cols
+    sheet = Image.new("RGBA", (cols * cell, rows * (cell + 18)), (40, 40, 46, 255))
+    d = ImageDraw.Draw(sheet)
+    font = ImageFont.load_default()
+    for k, p in enumerate(paths):
+        im = Image.open(p).convert("RGBA")
+        s = min(cell / im.width, cell / im.height)
+        fac = max(1, int(s)) if s >= 1 else s
+        im = (im.resize((im.width * fac, im.height * fac), Image.NEAREST) if s >= 1
+              else im.resize((max(1, int(im.width * s)), max(1, int(im.height * s))), Image.LANCZOS))
+        x, y = (k % cols) * cell, (k // cols) * (cell + 18)
+        if checker:
+            for cy in range(0, cell, 16):
+                for cx in range(0, cell, 16):
+                    if (cx // 16 + cy // 16) % 2:
+                        d.rectangle([x + cx, y + cy, x + cx + 15, y + cy + 15], fill=(55, 55, 62, 255))
+        sheet.paste(im, (x + (cell - im.width) // 2, y + (cell - im.height) // 2), im)
+        d.text((x + 4, y + cell + 3), f"{k}: {Path(p).name}"[:40], fill=(230, 230, 230, 255), font=font)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out)
+    return out
