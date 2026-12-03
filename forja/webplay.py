@@ -126,6 +126,57 @@ def _browser(p, headless: bool = True):
         raise SystemExit("No hay navegador: `python -m playwright install chromium` o instala Chrome")
 
 
+def do_step(page, step: dict, base: str, keys: dict, out: Path, shots: list, fps: list) -> dict:
+    """Ejecuta un paso en la página. Lo usan el playtest, el explorador y el modo de control."""
+    try:
+        if "scene" in step or "url" in step:
+            target = step.get("url") or step["scene"]
+            if str(target).startswith("res://"):
+                return {"ok": True, "msg": "escena de Godot ignorada en web"}
+            page.goto(urljoin(base, target), wait_until="load")
+            return {"ok": True}
+        if "wait" in step:
+            page.wait_for_timeout(float(step["wait"]) * 1000)
+            return {"ok": True}
+        if "key" in step or "action" in step:
+            k = step.get("key") or keys.get(step["action"])
+            if not k:
+                return {"ok": False, "msg": f"acción '{step.get('action')}' sin tecla: añade [keys] al escenario"}
+            page.keyboard.down(key_name(k))
+            page.wait_for_timeout(float(step.get("hold", 0.1)) * 1000)
+            page.keyboard.up(key_name(k))
+            return {"ok": True}
+        if "click" in step:
+            x, y = step["click"]
+            page.mouse.click(x, y, button="right" if step.get("button") == "right" else "left")
+            return {"ok": True}
+        if "move" in step:
+            page.mouse.move(*step["move"])
+            return {"ok": True}
+        if "screenshot" in step:
+            path = out / f"{len(shots):02d}_{step['screenshot']}.png"
+            page.screenshot(path=str(path))
+            shots.append(str(path))
+            fps.append({"t": round(time.time(), 2), "fps": round(page.evaluate(FPS_JS), 1)})
+            return {"ok": True, "msg": str(path), "path": str(path)}
+        if "expect" in step:
+            exp = str(step["expect"])
+            if exp.startswith("/root"):
+                return {"ok": True, "msg": "ruta de nodo de Godot ignorada en web"}
+            ok = bool(page.evaluate(exp[3:])) if exp.startswith("js:") else page.locator(exp).count() > 0
+            return {"ok": ok, "msg": "" if ok else f"no se cumple: {exp}"}
+        if "call" in step or "eval" in step or "get" in step:
+            val = page.evaluate(step.get("eval") or step.get("call") or step["get"])
+            return {"ok": True, "value": val}
+        if "actions" in step:
+            return {"ok": True, "value": sorted(keys) or ["(web: sin Input Map; usa key)"]}
+        if "log" in step:
+            return {"ok": True, "msg": str(step["log"])}
+        return {"ok": False, "msg": "paso desconocido"}
+    except Exception as e:  # noqa: BLE001 - un paso fallido no para la prueba
+        return {"ok": False, "msg": str(e)[:300]}
+
+
 def run(project: Path, scenario: dict, out: Path, url: str | None = None, start: str | None = None,
         record: bool = False, resolution: str = "1280x720", timeout: float = 300, headless: bool = True) -> dict:
     try:
@@ -166,55 +217,10 @@ def run(project: Path, scenario: dict, out: Path, url: str | None = None, start:
                 if time.time() - t0 > timeout:
                     failures.append({"step": step, "msg": "tiempo agotado"})
                     break
-                try:
-                    if "scene" in step or "url" in step:
-                        target = step.get("url") or step["scene"]
-                        if str(target).startswith("res://"):
-                            note(step, True, "escena de Godot ignorada en web")
-                            continue
-                        page.goto(urljoin(base, target), wait_until="load")
-                        note(step, True)
-                    elif "wait" in step:
-                        page.wait_for_timeout(float(step["wait"]) * 1000)
-                        note(step, True)
-                    elif "key" in step or "action" in step:
-                        k = step.get("key") or keys.get(step["action"])
-                        if not k:
-                            note(step, False, f"acción '{step.get('action')}' sin tecla: añade [keys] al escenario")
-                            continue
-                        page.keyboard.down(key_name(k))
-                        page.wait_for_timeout(float(step.get("hold", 0.1)) * 1000)
-                        page.keyboard.up(key_name(k))
-                        note(step, True)
-                    elif "click" in step:
-                        x, y = step["click"]
-                        page.mouse.click(x, y, button="right" if step.get("button") == "right" else "left")
-                        note(step, True)
-                    elif "move" in step:
-                        page.mouse.move(*step["move"])
-                        note(step, True)
-                    elif "screenshot" in step:
-                        path = out / f"{len(shots):02d}_{step['screenshot']}.png"
-                        page.screenshot(path=str(path))
-                        shots.append(str(path))
-                        fps.append({"t": round(time.time() - t0, 2), "fps": round(page.evaluate(FPS_JS), 1)})
-                        note(step, True, str(path))
-                    elif "expect" in step:
-                        exp = str(step["expect"])
-                        if exp.startswith("/root"):
-                            note(step, True, "ruta de nodo de Godot ignorada en web")
-                            continue
-                        ok = bool(page.evaluate(exp[3:])) if exp.startswith("js:") else page.locator(exp).count() > 0
-                        note(step, ok, "" if ok else f"no se cumple: {exp}")
-                    elif "call" in step or "eval" in step:
-                        page.evaluate(step.get("eval") or step["call"])
-                        note(step, True)
-                    elif "log" in step:
-                        note(step, True, str(step["log"]))
-                    elif "quit" in step:
-                        break
-                except Exception as e:  # noqa: BLE001 - un paso fallido no para la prueba
-                    note(step, False, str(e)[:300])
+                if "quit" in step:
+                    break
+                r = do_step(page, step, base, keys, out, shots, fps)
+                note(step, r["ok"], r.get("msg", ""))
             ctx.close()
             if record and page.video:
                 video = Path(page.video.path())

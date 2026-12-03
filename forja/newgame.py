@@ -45,7 +45,10 @@ def git_init(dest: Path) -> bool:
     return subprocess.run(["git", "init", "-q"], cwd=dest).returncode == 0
 
 
-def enable_plugin(dest: Path) -> Path:
+GAMEDEV_BUNDLE = {"godot": "godot", "unity": "unity", "unreal": "unreal", "web": "web-engines"}
+
+
+def enable_plugin(dest: Path, engine: str | None = None, gamedev_skills: bool = True) -> Path:
     """Activa el plugin de Forja en este proyecto, solo en esta máquina (settings.local.json, fuera de git):
     Claude Code pedirá confirmación la primera vez que abras el proyecto."""
     f = dest / ".claude" / "settings.local.json"
@@ -54,6 +57,11 @@ def enable_plugin(dest: Path) -> Path:
     data.setdefault("extraKnownMarketplaces", {})["forja"] = {
         "source": {"source": "directory", "path": FORJA_HOME.as_posix()}}
     data.setdefault("enabledPlugins", {})["forja@forja"] = True
+    if gamedev_skills:   # guías de código de juego (Apache-2.0): juice, UI/UX, audio, procedural, por motor
+        data["extraKnownMarketplaces"]["awesome-gamedev-agent-skills"] = {
+            "source": {"source": "github", "repo": "gamedev-skills/awesome-gamedev-agent-skills"}}
+        data["enabledPlugins"]["router@awesome-gamedev-agent-skills"] = True
+        data["enabledPlugins"][f"{GAMEDEV_BUNDLE.get(engine or '', 'other-engines')}@awesome-gamedev-agent-skills"] = True
     f.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     gi = dest / ".gitignore"
     text = gi.read_text(encoding="utf-8") if gi.is_file() else ""

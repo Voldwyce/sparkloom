@@ -33,6 +33,18 @@ def to_oklab(rgb: np.ndarray) -> np.ndarray:
     return lms @ m2.T
 
 
+def from_oklab(lab: np.ndarray) -> np.ndarray:
+    """OKLab float (...,3) -> rgb float 0-255 (...,3)."""
+    m2i = np.array([[1.0, 0.3963377774, 0.2158037573], [1.0, -0.1055613458, -0.0638541728],
+                    [1.0, -0.0894841775, -1.2914855480]])
+    m1i = np.array([[4.0767416621, -3.3077115913, 0.2309699292], [-1.2684380046, 2.6097574011, -0.3413193965],
+                    [-0.0041960863, -0.7034186147, 1.7076147010]])
+    lin = (lab @ m2i.T) ** 3 @ m1i.T
+    lin = np.clip(lin, 0, 1)
+    srgb = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(lin, 1 / 2.4) - 0.055)
+    return srgb * 255
+
+
 def load_palette(spec: str) -> np.ndarray:
     """Nombre (palettes/<nombre>.hex), ruta a .hex/.gpl, o lista 'ff0000,00ff00'."""
     p = Path(spec)

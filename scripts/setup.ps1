@@ -37,6 +37,16 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "Opcional: instala ffmpeg para sonido y tráilers (winget install Gyan.FFmpeg)." -ForegroundColor Yellow
 }
 
+# spritefx (MIT): efectos visuales de pixel art de calidad, como motor de `forja vfx`
+if (-not (Test-Path externos\spritefx)) {
+    New-Item -ItemType Directory -Force externos | Out-Null
+    git clone --depth 1 https://github.com/HoangLong256/spritefx externos\spritefx
+}
+if (-not (Test-Path externos\spritefx\.venv)) {
+    python -m venv externos\spritefx\.venv
+    & externos\spritefx\.venv\Scripts\python.exe -m pip install -e externos\spritefx | Out-Null
+}
+
 # Navegador para probar juegos web (si falla, Forja usa Chrome o Edge instalados)
 & .\.venv\Scripts\python.exe -m playwright install chromium 2>$null
 

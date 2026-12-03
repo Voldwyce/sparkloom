@@ -102,3 +102,29 @@ export async function pixiLoadSheet(forja, key, PIXI) {
   const e = entry(forja, key);
   return PIXI.Assets.load(url(forja, e.atlas));
 }
+
+// ---------------------------------------------------------------- música por capas (Web Audio)
+/** Capas sincronizadas de `forja music-layers`. const m = await layeredMusic(forja, 'tema'); m.start(); m.setIntensity(1) */
+export async function layeredMusic(forja, key, ctx = new (window.AudioContext || window.webkitAudioContext)()) {
+  const e = entry(forja, key);
+  const files = (e.audio || []).map(group => playable(group));
+  const buffers = await Promise.all(files.map(async f => ctx.decodeAudioData(await (await fetch(url(forja, f))).arrayBuffer())));
+  const gains = buffers.map((_, i) => { const g = ctx.createGain(); g.gain.value = i === 0 ? 1 : 0; g.connect(ctx.destination); return g; });
+  let sources = [];
+  return {
+    ctx,
+    start() {
+      const t = ctx.currentTime + 0.05;
+      sources = buffers.map((b, i) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.connect(gains[i]); s.start(t); return s; });
+    },
+    stop() { sources.forEach(s => s.stop()); sources = []; },
+    setIntensity(v, fade = 1.5) {
+      const n = gains.length;
+      gains.forEach((g, i) => {
+        const start = i / Math.max(1, n - 1) - 0.5 / Math.max(1, n - 1);
+        const k = i === 0 ? 1 : Math.min(1, Math.max(0, (v - start) * (n - 1)));
+        g.gain.setTargetAtTime(k, ctx.currentTime, fade / 3);
+      });
+    },
+  };
+}

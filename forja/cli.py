@@ -1135,6 +1135,8 @@ def cmd_ambience(cfg, a):
 
 
 def cmd_music(cfg, a):
+    if getattr(a, "stinger", False):
+        a.seconds, a.loop = min(a.seconds, 4.0), False
     name = a.name or slugify(a.desc)
     lyrics = Path(a.lyrics).read_text(encoding="utf-8") if a.lyrics and Path(a.lyrics).is_file() else a.lyrics
     prompt = ", ".join(x for x in (a.desc, cfg.get("style", "music") or "", "game soundtrack") if x)
@@ -1215,11 +1217,16 @@ def cmd_voice(cfg, a):
         try:
             r = speak(cfg, who, text, lid)
             info = r["audios"][0]
+            from . import speech
+            lips = speech.lipsync(Path(info["archivo"]), text)
+            info["labios"] = str(Path(info["archivo"]).with_name(Path(info["archivo"]).stem + "_labios.json"))
+            info["labios_metodo"] = lips["metodo"]
             manifest[lid] = {"personaje": who, "texto": text, "archivo": Path(info["archivo"]).name,
+                             "labios": Path(info["labios"]).name,
                              "carpeta": slugify(who), "segundos": info["segundos"]}
             out.append({"id": lid, **info})
             if a.godot:
-                install(cfg, [Path(info["archivo"])], "audio/voces", slugify(who))
+                install(cfg, [Path(info["archivo"]), Path(info["labios"])], "audio/voces", slugify(who))
         except (Exception, SystemExit) as e:  # noqa: BLE001
             errors[lid] = str(e)[:300]
     manifest_f.parent.mkdir(parents=True, exist_ok=True)
@@ -1549,7 +1556,9 @@ def cmd_new(cfg, a):
             steps.append(f"carpeta preparada: crea el proyecto con {eng.label} dentro")
     if newgame.git_init(dest):
         steps.append("repositorio git nuevo (sin commits)")
-    steps.append(f"plugin de Forja activado para este proyecto en {newgame.enable_plugin(dest).name}")
+    steps.append("plugins activados para este proyecto en "
+                 f"{newgame.enable_plugin(dest, eng.id, not a.sin_skills_externas).name}: Forja"
+                 + ("" if a.sin_skills_externas else " y awesome-gamedev-agent-skills (guías de código por motor)"))
     web = eng.id == "web"
     link = link_project(dest, slug, a.engine or ("web" if template else None), force=a.force,
                         web_start="npm run dev" if web else "", web_url="http://localhost:5173" if web else "")
@@ -1902,6 +1911,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--seconds", type=float, default=90)
     s.add_argument("--loop", action="store_true", help="bucle sin corte para fondo de nivel")
     s.add_argument("--lyrics", help="texto o archivo con la letra (por defecto instrumental)")
+    s.add_argument("--stinger", action="store_true", help="pieza corta (3 s) para victoria, derrota, descubrir algo...")
     s.add_argument("--n", type=int, default=2)
     s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
@@ -1982,6 +1992,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dir", help="carpeta donde crearlo (por defecto, la actual)")
     s.add_argument("--dim", choices=["2d", "3d"], default="3d", help="Godot sin plantilla: escena 2D o 3D")
     s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
+    s.add_argument("--sin-skills-externas", action="store_true",
+                   help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0)")
     s.set_defaults(fn=cmd_new)
 
     s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios: ver, pasar a lote y marcar estado")
@@ -1992,6 +2004,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--all", action="store_true", help="incluir fichas que no están en Needed")
     s.add_argument("--out", help="archivo del lote")
     s.set_defaults(fn=cmd_ccgs)
+
+    from . import cli_extra
+    cli_extra.add_parsers(sp)
 
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")

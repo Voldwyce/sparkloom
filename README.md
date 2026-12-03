@@ -54,6 +54,21 @@ Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md +
 | Publicar con algo olvidado | `publish-check`: claves, archivos, nombres, licencias, créditos |
 | Repetir los mismos errores | Notas de campo que Claude consulta antes de cada tarea |
 
+## De dónde sale cada cosa
+
+Forja no reinventa lo que ya existe y es bueno: lo integra. Todo local y con licencia que permite vender el juego.
+
+| Parte | Qué usa |
+|---|---|
+| Imágenes y pixel art | Z-Image Turbo, FLUX.2 klein 4B, SDXL + LoRAs de pixel art (ComfyUI) |
+| 3D | TRELLIS.2, Make-It-Animatable, UniRig, Blender, Quad Remesher |
+| Efectos visuales | [spritefx](https://github.com/HoangLong256/spritefx) (MIT); Wan 2.2 imagen a vídeo (Apache 2.0); procedural propio |
+| Interfaz | el modelo de imagen del perfil + recorte y 9-slice automáticos; procedural propio |
+| Sonido | ACE-Step 1.5, Stable Audio, Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
+| Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, por motor; `forja new` lo activa |
+| Diseño y producción | [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) (MIT) |
+| Probar | Godot (autoload propio), Playwright (web) |
+
 ## Instalación (Windows)
 
 1. Compra e instala lo de [COMPRAS.md](COMPRAS.md) (~172 €; el sonido no cuesta nada).
@@ -93,6 +108,27 @@ forja new "Prototipo" --template ninguna --engine phaser   # sin plantilla: esqu
 Con plantilla (por defecto, [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)): la clona sin su historial y empieza un repositorio nuevo, activa el plugin de Forja solo en tu máquina (`.claude/settings.local.json`; Claude Code te pide confirmarlo al abrir el proyecto) y crea el perfil del juego. Después: `claude`, `/setup-engine <motor>` y `/start`. `--template` acepta otra URL o carpeta.
 
 Sin plantilla (`--template ninguna`): Godot (proyecto con escena 2D o 3D, `--dim`) o web con Vite (Three.js, Phaser, PixiJS, Babylon o canvas) que ya se ve y se prueba con `forja playtest`; en el resto de motores prepara la carpeta y el perfil para que crees el proyecto con su editor.
+
+## De la idea a la tienda
+
+```bash
+forja new "Mi juego" --engine godot                      # proyecto + CCGS + plugins + perfil
+forja make3d / pixel / tileset / sprites3d ...           # assets (ver arriba)
+forja vfx explosion --godot ; forja juice                # efectos y "juice"
+forja ui --ai --style madera ; forja ui --from-pieces ...  # interfaz con IA (o --style sin --ai)
+forja level mazmorra --tileset out/.../hierba.png --godot  # niveles comprobados
+forja sfx / ambience / music / music-layers / voice      # sonido, música adaptativa, voces con labios
+forja verify                                             # ¿carga todo en el motor?
+forja play start ; forja play do '{"key":"D"}'           # Claude juega mirando la pantalla
+forja explore --steps 300 ; forja sim "<cmd {seed}>"     # buscar fallos y equilibrar
+forja i18n extract --langs en fr ; forja i18n export     # idiomas
+forja a11y ; forja optimize --platform web               # accesibilidad y tamaño
+forja build ; forja store-art --title "Mi juego"         # builds e imágenes de tienda
+forja record ; forja trailer --format 16x9 9x16          # tráiler
+forja presskit info.toml ; forja publish-check           # prensa, licencias, declaración de IA
+forja publish-itch build/windows yo/mi-juego windows     # subir (Steam: forja steam ...)
+forja status ; forja radar                               # cómo va el juego; modelos nuevos
+```
 
 ## Motores y frameworks
 

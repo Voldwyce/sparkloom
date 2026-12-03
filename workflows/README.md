@@ -119,3 +119,12 @@ Un nodo de TTS de la comunidad (ComfyUI Manager: busca Qwen3-TTS, Chatterbox o K
 Si el workflow tiene ambos, `forja cast --desc` diseña la voz una vez y luego todas las líneas se clonan de esa muestra, así suena igual siempre.
 
 **No uses** MusicGen, AudioGen ni XTTS: sus pesos no permiten uso comercial.
+
+## Efectos visuales con IA (opcional)
+
+### `vfx_video_api.json` (Wan 2.2 imagen a vídeo, Apache 2.0)
+Plantilla oficial de ComfyUI *Wan 2.2 14B Image to Video* (o la 5B si tienes menos VRAM). `FORJA_IMAGE` en el Load Image de la imagen inicial, `FORJA_PROMPT` en el texto, `FORJA_SEED` en el sampler. Que termine en un nodo que guarde el vídeo (Save Video / Video Combine). Forja genera antes la imagen clave del efecto sobre fondo negro, saca los fotogramas, convierte el negro en transparencia y lo pasa a pixel art.
+
+Hay un LoRA de Wan 2.2 para animar sprites en pixel art (`styly-agents/Wan2-2-pixel-animate`), pero su ficha no aclara la licencia del adaptador: úsalo solo si lo confirmas.
+
+El motor recomendado para efectos de pixel art no es la IA sino **spritefx** (MIT): lo instala `scripts/setup.ps1` en `externos/spritefx`.

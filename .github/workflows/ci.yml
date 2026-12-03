@@ -1,0 +1,32 @@
+# Forja · pruebas en cada cambio: Python, Blender (bpy), navegador (Playwright) y Godot de verdad.
+name: ci
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.5.1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Dependencias
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg xvfb
+          pip install -r requirements.txt pyflakes
+          pip install bpy || echo "bpy no disponible para esta versión de Python: se saltan las pruebas de Blender"
+          python -m playwright install --with-deps chromium
+      - name: Godot (sin ventana)
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot && chmod +x /usr/local/bin/godot
+          godot --version
+      - name: Lint
+        run: python -m pyflakes forja tests
+      - name: Pruebas (incluye Godot real con FORJA_GODOT)
+        env:
+          FORJA_GODOT: godot
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python -m pytest -q

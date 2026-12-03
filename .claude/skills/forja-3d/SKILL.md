@@ -117,3 +117,7 @@ Godot: `--godot` (o `forja install <glb>`) copia a `assets/forja/models/<n>/` y 
 - **Nunca** Hunyuan3D (licencia excluye la UE).
 - Respuestas cortas en español con la imagen de revisión. No borres variantes descartadas.
 - Para muchos assets a la vez, usa la skill `forja-lote`.
+
+## 9. Animación sin esqueleto
+
+Criaturas simples, objetos y enemigos flotantes: `forja anim modelo.glb --anims respirar flotar girar balanceo latir --godot` añade acciones en bucle al GLB. Para humanoides, el rig de Mixamo (sección 7). Modelos de texto a movimiento: Kimodo de NVIDIA (código Apache-2.0, pesos con licencia de NVIDIA) es la opción a vigilar; HY-Motion es de Tencent (revisa su licencia como con Hunyuan3D).

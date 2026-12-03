@@ -72,3 +72,19 @@ Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
 - Nunca entregues una imagen sin pasar por Forja.
 - Solo motores gratis con uso comercial permitido.
 - Para listas largas, usa la skill `forja-lote`.
+
+## Efectos visuales, interfaz, animación y variantes
+
+- **Efectos** (`forja vfx <efecto> --godot`), tres motores:
+  1. **spritefx** (por defecto si está en `externos/spritefx`): la mejor calidad en pixel art. Efectos de serie: explosion, humo, fuego, chispas, impacto, magia, curar, polvo, tajo, rayo, portal, veneno, hielo, agua, meteoro, laser, escudo, fuegos, agujero_negro (o cualquier ejemplo de spritefx). Para un efecto **nuevo o a medida**, lee `externos/spritefx/SKILL.md` y sus `references/`, escribe el JSON del efecto (con la paleta del juego) y pásalo con `--spec efecto.json`; su auditoría para el build si algo está mal.
+  2. **IA** (`--motor ia --desc "..."`): imagen clave + Wan 2.2 imagen a vídeo; para efectos pintados o muy concretos. Más lento; revisa los frames.
+  3. **procedural** (`--motor procedural`): sin instalar nada (también `destello`); `--smooth` para juegos que no son pixel art.
+  En Godot deja también un `GPUParticles2D` listo; en web, la config de partículas de Phaser en el manifiesto; spritefx añade capa aditiva y emisiva.
+- **Juice**: `forja juice` (y la skill `game-feel` de awesome-gamedev-agent-skills para aplicarlo bien) instala sacudida de cámara, pausa al golpear, destellos, aplastar/estirar y números flotantes (Godot: autoload `Juice`; web: `juice.js`). Úsalo al montar combates o saltos: sin juice, un juego se siente plano.
+- **Interfaz**, dos caminos:
+  - **Con IA** (mejor para juegos con estética propia): `forja ui --ai --style <estilo> [--desc "ornate fantasy wood and gold"]` → el modelo de imagen del perfil dibuja una hoja de elementos y Forja los recorta en `_piezas.png` (con número y tipo probable). Mira la hoja, elige y monta: `forja ui --name <mismo> --from-pieces --map panel=3 boton_normal=5 barra_fondo=7 barra_relleno=8 casilla=9 --godot` (calcula márgenes 9-slice y deriva hover/pulsado/desactivado si no los eliges).
+  - **Procedural** (rápido y limpio): `forja ui --style pixel|redondeado|scifi|madera|minimal --font-size 8 --godot`.
+  Ambos dan tema de Godot (`_tema.tres`), CSS en web o bordes 9-slice en Unity. Revisa `contraste_texto` (≥ 4.5). Las guías de diseño de interfaz (HUD, foco con mando, zonas seguras) están en la skill `game-ui-ux` de awesome-gamedev-agent-skills.
+- **Fuentes**: `forja font <ttf> --size 8` → fuente bitmap nítida (BMFont) con tildes, ñ, ¿ y ¡. Usa fuentes con licencia OFL.
+- **Animar sin rig** (2D): `forja anim sprite.png --anims respirar saltitos golpe muerte --godot` (también flotar, girar, latir, temblar).
+- **Variantes de color**: `forja recolor enemigo.png --n 3` (élite, veneno, hielo...).

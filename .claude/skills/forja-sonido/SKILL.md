@@ -20,11 +20,18 @@ Todo local con `forja` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medida
 
 Escribe los prompts en inglés y concretos: material, acción, distancia y espacio ("heavy wooden door slam in a small tiled bathroom, close"). Para música: género, tempo, instrumentos y emoción, sin nombres de artistas.
 
+## Música que cambia con el juego
+
+- `forja music-layers tema.ogg --godot` → capas calma / tensión / combate, sincronizadas y en compases completos (Demucs si está instalado; si no, por bandas). En Godot: `AudioStreamSynchronized` + `ForjaMusic.set_intensity(0..1)`; en web: `layeredMusic(...).setIntensity()`.
+- Piezas cortas (victoria, derrota, cofre, subir de nivel): `forja music "<descripción>" --stinger`.
+- Variantes del mismo tema (exploración y combate): mismo prompt con el mismo bpm y la tonalidad, cambiando solo la energía.
+
 ## Voces (reparto fijo)
 
 1. Una voz por personaje, una vez: `cast "Nombre" --desc "anciana ronca, habla despacio"` (la diseña con el modelo de voz y guarda una muestra) o `cast "Nombre" --ref audio.wav` (clona; **solo con permiso de quien habla**). `cast --list` enseña el reparto.
 2. Diálogos: `voice "Nombre" "texto"` o, para muchos, un `dialogos.toml` con `[[linea]]` (`personaje`, `texto`, `id`) y `voice --script dialogos.toml --godot`. Deja `dialogos.json` (id → archivo y texto) para que el juego lo cargue.
-3. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
+3. Cada línea sale con sus bocas (`<id>_labios.json`, formato Rhubarb): Rhubarb Lip Sync (MIT) si está instalado, si no por volumen. En Godot, `ForjaLipsync` las aplica a un AnimatedSprite2D con las bocas A-H y X. Subtítulos de una escena: `forja subs <ids...> [--names]` → SRT y VTT.
+4. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
 
 Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marcados en el manifiesto (`bucle: true`) y en Godot con la importación en bucle.
 

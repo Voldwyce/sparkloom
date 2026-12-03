@@ -29,6 +29,9 @@ assets_subdir = "assets/forja"
 engine = "godot"           # godot | unity | unreal | web | otro
 naming = "kebab"           # kebab | snake (CCGS) | pascal
 
+[vfx]
+spritefx = "externos/spritefx"   # motor de efectos (lo clona scripts/setup.ps1); vacío = procedural de Forja
+
 [training]                 # LoRA de estilo por juego (forja train-style)
 ai_toolkit = ""            # carpeta de ai-toolkit (github.com/ostris/ai-toolkit)
 comfy_loras_dir = "C:/ComfyUI/models/loras"
@@ -51,6 +54,7 @@ pixel_zimage = "workflows/pixel_zimage_api.json"
 pixel_flux = "workflows/pixel_flux_api.json"
 pixel_sdxl = "workflows/pixel_sdxl_api.json"
 pixel_zimage_alt = "workflows/pixel_zimage_alt_api.json"
+vfx_video = "workflows/vfx_video_api.json"            # efectos con IA (Wan 2.2 imagen a vídeo)
 audio_sfx = "workflows/audio_sfx_api.json"            # efectos (Stable Audio)
 audio_ambience = "workflows/audio_ambience_api.json"  # ambientes (opcional: si no, usa audio_sfx)
 audio_music = "workflows/audio_music_api.json"        # música (ACE-Step 1.5)

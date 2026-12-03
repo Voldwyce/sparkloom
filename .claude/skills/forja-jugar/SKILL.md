@@ -1,6 +1,6 @@
 ---
 name: forja-jugar
-description: Prueba el juego solo (playtest automático con capturas y errores, en Godot o en juegos web como Three.js, Phaser o PixiJS), graba partidas y monta tráilers o vídeos cortos al ritmo de la música. Úsala cuando el usuario pida probar el juego, comprobar que arranca, grabar gameplay, un tráiler, un vídeo para Steam o para TikTok/Reels/Shorts.
+description: Prueba el juego (playtest con guion, partida paso a paso mirando la pantalla, explorador automático que busca fallos y simulaciones de balance), graba partidas y monta tráilers. Godot y juegos web (Three.js, Phaser, PixiJS...). Úsala para probar el juego, buscar bugs, equilibrar números, grabar gameplay o hacer un tráiler.
 ---
 
 # Forja Jugar: probar, grabar y montar
@@ -17,6 +17,22 @@ description: Prueba el juego solo (playtest automático con capturas y errores, 
 - Escribe tú el escenario a partir del juego: en Godot, lee el Input Map de `project.godot` y la escena principal; en web, mira en el código qué teclas escucha y qué expone en `window` para comprobar el estado (si no expone nada, propón al usuario añadir un `window.__game` de depuración). Cubre el camino feliz (menú → jugar → mover → interactuar) con capturas en cada punto.
 - Si hay errores, arréglalos en el código del juego si el usuario lo ha pedido; si no, resúmelos (archivo y línea).
 - `ok: true` exige: código 0, sin errores del motor, sin fallos de pasos y sin tiempo agotado.
+
+## Jugar tú mirando la pantalla (el probador con criterio)
+
+Para comprobar algo concreto o buscar fallos como lo haría una persona:
+1. `forja play start` → abre el juego y devuelve la primera captura (ábrela con Read).
+2. Decide la siguiente acción mirando la imagen y `forja play do '[{"action": "jump", "hold": 0.2}, {"key": "D", "hold": 1}]'` → hace los pasos y devuelve captura nueva, `errores_nuevos` y FPS. También: `{"get": "/root/Main/Player", "props": ["position", "health"]}` (Godot) o `{"eval": "window.__game.player.x"}` (web) para leer el estado, y `{"actions": true}` para ver los controles.
+3. Repite. Apunta lo raro con su captura: se queda atascado, algo se ve mal, un texto se corta, un número no cuadra.
+4. `forja play stop` al terminar. Resume al usuario los problemas encontrados, cada uno con la captura.
+
+## Explorador automático (sin mirar)
+
+`forja explore --steps 200` pulsa los controles al azar (en Godot, las acciones del Input Map; en web, `--keys`) y avisa de errores del motor o de la consola, pantallas negras, imagen congelada y caídas de FPS. Úsalo después de cambios grandes y antes de publicar. Mira `hoja` y las capturas de cada problema.
+
+## Balance (simulaciones)
+
+`forja sim "<comando con {seed}>" --runs 500 [--param dificultad=1,2,3]`: el comando ejecuta la lógica del juego sin gráficos y escribe al final una línea JSON con lo que se mide (`{"gana": true, "turnos": 14}`). Si el juego no tiene ese punto de entrada, escríbelo (un script de simulación que use las mismas reglas/datos del juego). Lee medias, p5/p95 y tasas, y propone cambios concretos de números.
 
 ## Grabar
 

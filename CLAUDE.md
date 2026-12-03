@@ -9,7 +9,9 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Juego nuevo: `forja new "Nombre" --engine <motor>` (plantilla CCGS + plugin + perfil; `--template ninguna` = esqueleto Godot o web con Vite).
 - Perfiles en `profiles/` (`--profile`, personales: no se suben a git; plantilla `_ejemplo.toml`; `forja link <carpeta>` crea uno). Dentro de un proyecto enlazado se elige solo.
 - Motor: cualquiera (`forja/engines.py`): Godot recibe escenas y recursos; web, Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame reciben sus formatos (FBX/GLB, atlas, .meta, Paper2D, Tiled, WAV/M4A) y `forja_manifest.json`. `forja link` detecta el motor. Nombres: `[project] naming` kebab | snake | pascal.
-- Playtest/grabación: Godot (autoload) y web (Playwright). Unity/Unreal: aún no.
+- Playtest/grabación: Godot (autoload) y web (Playwright). Unity/Unreal: aún no. `forja play` = Claude juega mirando la pantalla; `explore` busca fallos solo; `sim` equilibra números.
+- Antes de construir algo nuevo, busca si ya existe una skill, modelo o herramienta buena con licencia comercial (como spritefx para efectos o awesome-gamedev-agent-skills para guías de código) e intégralo en vez de reinventarlo.
+- Tras instalar assets: `forja verify`.
 - Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `forja_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y deja la última palabra al usuario en `review`.
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.

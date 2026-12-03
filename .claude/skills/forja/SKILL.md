@@ -37,6 +37,17 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Una mancha o zona fea en la textura | `forja-3d` → `fix-texture` |
 | "Que todo tenga el mismo estilo" | LoRA de estilo (ver abajo) |
 | Efectos, ambientes, música, voces, diálogos | `forja-sonido` |
+| Música que cambia con la acción, piezas cortas de victoria | `forja-sonido` (`music-layers`, `--stinger`) |
+| Efectos visuales (explosión, magia, chispas...), juice | `forja-pixel` (`vfx`, `juice`) |
+| Interfaz: menús, botones, barras, fuente | `forja-pixel` (`ui`, `font`) |
+| Animar algo que no es humanoide (slime, moneda, fantasma, torreta) | `forja anim` (2D desde un sprite, 3D en un GLB) |
+| Variantes de color (enemigo élite, equipos) | `forja recolor` |
+| Niveles o mapas | `forja-niveles` |
+| Que Claude juegue mirando la pantalla, buscar fallos, balance | `forja-jugar` (`play`, `explore`, `sim`) |
+| ¿Funciona en el motor? | `forja verify` (tras instalar cosas, siempre) |
+| Idiomas, subtítulos, daltonismo, tamaño de la build | `forja-publicar` |
+| Exportar, subir a itch o Steam, imágenes de tienda, kit de prensa | `forja-publicar` |
+| ¿Cómo va el juego? | `forja status` (y abre `_estado.html`) |
 | Probar el juego, ver si arranca, grabar, tráiler, vídeo corto | `forja-jugar` |
 | Publicar, créditos, declaración de IA, secretos | `forja-publicar` |
 | Proyecto de Claude-Code-Game-Studios, fichas de `/asset-spec` | `forja-ccgs` |
@@ -91,6 +102,10 @@ Cuando un perfil tenga **15 o más assets aprobados**, propónselo al usuario (u
 3. Pon en el perfil `[style] lora`, `lora_trigger` y comprueba que los workflows tienen el nodo `FORJA_LORA`.
 4. Genera 3 assets de prueba con y sin LoRA (`lora_strength` 0 y 0.8) y enséñaselos lado a lado.
 
-## 8. Aprender por el camino
+## 8. Comprobar siempre
+
+Después de instalar assets en un proyecto: `forja verify`. Si falla algo, arréglalo antes de seguir.
+
+## 9. Aprender por el camino
 
 Antes de algo que ya falló alguna vez, `forja notes find "<tema>"`. Cuando descubras un fallo y su arreglo, o un ajuste que funciona, guárdalo con `forja notes add` (skill `forja-publicar`).

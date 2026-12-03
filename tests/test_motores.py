@@ -251,7 +251,10 @@ def test_new_from_template(repo_tmp, capsys):
     dest = repo_tmp / "juegos" / "mi-juego"
     assert (dest / "CLAUDE.md").is_file() and res["perfil"]["ccgs"]
     loc = json.loads((dest / ".claude/settings.local.json").read_text())
-    assert loc["enabledPlugins"] == {"forja@forja": True}
+    assert loc["enabledPlugins"] == {"forja@forja": True, "router@awesome-gamedev-agent-skills": True,
+                                     "web-engines@awesome-gamedev-agent-skills": True}
+    assert loc["extraKnownMarketplaces"]["awesome-gamedev-agent-skills"]["source"]["repo"] == \
+        "gamedev-skills/awesome-gamedev-agent-skills"
     assert loc["extraKnownMarketplaces"]["forja"]["source"]["source"] == "directory"
     assert json.loads((dest / ".claude/settings.json").read_text()) == {"hooks": {}}   # la de CCGS intacta
     p = tomllib.loads((repo_tmp / "profiles/mi-juego.toml").read_text())

@@ -159,7 +159,7 @@ def _unity_guid(path: Path) -> str:
 
 
 def unity_texture_meta(path: Path, size: tuple[int, int], ppu: int, sprites: list[tuple[str, list[int]]] | None,
-                       pixel_art: bool = True) -> str:
+                       pixel_art: bool = True, border: int = 0) -> str:
     """.meta de una textura para Unity: sprite con filtro de punto y sin compresión; con `sprites`,
     hoja cortada en frames (Unity cuenta la Y desde abajo)."""
     w, h = size
@@ -171,6 +171,7 @@ def unity_texture_meta(path: Path, size: tuple[int, int], ppu: int, sprites: lis
              "    wrapV: 1", "    wrapW: 1", "  nPOTScale: 0", "  lightmap: 0", "  compressionQuality: 50",
              f"  spriteMode: {2 if sprites else 1}", "  spriteExtrude: 1", "  spriteMeshType: 0",
              "  alignment: 7", "  spritePivot: {x: 0.5, y: 0}", f"  spritePixelsToUnits: {ppu}",
+             f"  spriteBorder: {{x: {border}, y: {border}, z: {border}, w: {border}}}",
              "  alphaUsage: 1", "  alphaIsTransparency: 1", "  textureType: 8", "  textureShape: 1",
              "  platformSettings:", "  - serializedVersion: 3", "    buildTarget: DefaultTexturePlatform",
              "    maxTextureSize: 8192", "    textureFormat: -1", "    textureCompression: 0",
