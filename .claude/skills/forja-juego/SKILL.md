@@ -13,6 +13,9 @@ motor, elige por lo que pide la experiencia (2D/3D, plataforma, herramientas), n
 - `crear`: un juego con el bucle completo: controles claros, progresión, ganar/perder, reiniciar, arte con intención y respuesta al jugador.
 - `función`: localiza dónde vive el estado que cambia y por dónde entra; implementa y revisa lo que está al lado.
 - `bug`: reprodúcelo o reúne pruebas, encuentra la causa, el arreglo mínimo, y repite el recorrido afectado.
+  Antes de investigar, pasa el error por `forja fallos buscar` (los resultados de `playtest` y `explore` ya traen
+  `fallos_conocidos`). Si es nuevo, al arreglarlo apúntalo con `forja fallos anotar` (firma, causa y arreglo
+  comprobado): cuando salga en 2 proyectos pasará a regla. Antes de programar algo grande, mira `forja fallos reglas`.
 - `pulir`: cada cambio de arte, sonido, controles o rendimiento ligado a una mejora concreta que nota el jugador.
 - `refactor`: mejora la estructura sin cambiar lo que se ve ni cómo se juega.
 
@@ -20,7 +23,10 @@ Una función o un bug **no** son una excusa para rediseñar el juego. Lo que el 
 
 ## 2. Crear un juego
 
-1. **Diseño en una página**: fantasía del jugador, acciones principales, bucle, controles, progresión, ganar/perder/reiniciar, alcance de la primera versión y dirección visual. Si hay CCGS, en su documento de diseño.
+1. **Diseño en una página**: si el juego es de uno de estos géneros, lee antes su guía de diseño en `generos/`
+   (mecánicas, diseño de niveles, sensaciones, errores típicos): `platformer.md` (plataformas), `top_down.md` (vista
+   cenital, acción, roguelite), `tower_defense.md`, `grid_logic.md` (puzles y tableros por casillas), `ui_heavy.md`
+   (cartas, gestión, novelas visuales, menús). Son guías de diseño, no de código: valen para cualquier motor. Fantasía del jugador, acciones principales, bucle, controles, progresión, ganar/perder/reiniciar, alcance de la primera versión y dirección visual. Si hay CCGS, en su documento de diseño.
 2. **Lista de assets** (`forja assets init`, luego `forja assets add <id> <tipo> --rol "..." --spec "..."` por cada uno): qué necesita el juego y para qué. Usa como `id` el mismo nombre con el que Forja lo instalará.
 3. **Porción jugable pequeña primero**: input real, reglas, presentación y reinicio conectados, antes de producir contenido en masa. Prueba la suposición más arriesgada (si el arte o el sonido son el centro de la experiencia, con un asset representativo). Una maqueta gris demuestra su propósito, no que el juego divierta.
 4. **Producción**: reutiliza lo que sirva y genera con Forja el resto (personajes, enemigos, objetos, escenarios, efectos, interfaz, sonido). Mantén identidad, paleta, escala, anclas y tiempos coherentes (`forja-pixel`, `forja-3d`, `forja-sonido`). Código para geometría simple, partículas y UI dinámica; arte de producción para lo que el jugador mira. Nunca sustituyas arte de producción por marcadores solo porque es más cómodo.
@@ -44,5 +50,8 @@ Antes de estimar cuánto se tarda en algo, comprueba que se puede llegar. Sigue 
 Sigue `forja-multijugador`: salas, quién ejecuta las reglas, desconexiones y reconexión, y pruebas con jugadores separados.
 
 ---
+Las guías de `generos/` vienen de OpenGame (CUHK MMLab, commit c9bea37, Apache 2.0, ver `generos/LICENSE-OpenGame`), sin
+cambios; el registro de fallos (`forja fallos`) sigue la idea de su Debug Skill, con su semilla web traducida.
+
 Adaptado de las skills `game-studio`, `game-qa`, `web-game-studio` y `game-tuning` de OhMyGame
 (WhiteTowerAI/ohmygame-skills, Apache 2.0), reescritas para Forja.

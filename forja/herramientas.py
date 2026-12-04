@@ -80,6 +80,41 @@ def install_qremeshify(blender_exe: str | None = None, zip_path: Path | None = N
     return res
 
 
+# -------------------------------------------------------------------- SpriteCast
+SC_GIT = "https://github.com/Sunghwan0112/spritecast"
+SC_COMMIT = "e07fe2082d59af3dfa3c1006c4b4011378efc634"  # 0.38.1, probada con el enganche de Forja
+
+
+def spritecast_dir() -> Path:
+    return EXTERNOS / "spritecast"
+
+
+def spritecast_installed(base: Path | None = None) -> bool:
+    from .spritecast import scripts_dir  # noqa: PLC0415
+    return (scripts_dir(base or spritecast_dir()) / "forjadraw.py").is_file()
+
+
+def install_spritecast(dest: Path | None = None, commit: str | None = SC_COMMIT, src: Path | None = None) -> dict:
+    """Clona SpriteCast (o copia src), lo fija en una versión probada y engancha el dibujo al ComfyUI local."""
+    from . import spritecast  # noqa: PLC0415
+    dest = dest or spritecast_dir()
+    if src:
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git", "docs"))
+    elif not (dest / "skills" / "spritecast").is_dir():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "-q", "--filter=blob:none", SC_GIT, str(dest)], check=True)
+    if commit and (dest / ".git").exists():
+        subprocess.run(["git", "-C", str(dest), "checkout", "-q", "--", "."], check=True)  # quita el enganche viejo
+        subprocess.run(["git", "-C", str(dest), "checkout", "-q", commit], check=True)
+    spritecast.apply_patch(dest)
+    return {"spritecast": str(dest), "version": commit or "local", "licencia": "MIT (Sunghwan Baek)",
+            "scripts": str(spritecast.scripts_dir(dest)),
+            "dependencias": "pip install scipy onnxruntime  (el resto ya lo usa Forja)",
+            "plugin_opcional": [f'claude plugin marketplace add "{dest}"', "claude plugin install spritecast@spritecast"]}
+
+
 # --------------------------------------------------------------------- Aseprite
 def aseprite_dir() -> Path:
     return EXTERNOS / "aseprite"

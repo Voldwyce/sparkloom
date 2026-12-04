@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 bpy = pytest.importorskip("bpy")
 SCRIPTS = Path(__file__).resolve().parent.parent / "blender_scripts"
@@ -73,6 +74,16 @@ def test_process_mesh_qremeshify(tmp_path):
     assert res["retopo"] == "qremeshify", res
     assert res["result"]["quads_pct"] > 90
     assert 0.5 * 2000 <= res["result"]["tris"] <= 1.5 * 2000, res["qremeshify"]
+
+
+def test_sprite_stack(tmp_path):
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    res = run_script("sprite_stack.py", {"input": str(src), "out": str(tmp_path / "capas.png"), "width": 16}, tmp_path)
+    assert "error" not in res, res
+    im = Image.open(tmp_path / "capas.png")
+    assert im.width == res["ancho"] * res["capas"] and im.height == res["alto"]
+    assert res["voxeles"] > 50 and im.getchannel("A").getbbox()
 
 
 def test_render_sprites(tmp_path):

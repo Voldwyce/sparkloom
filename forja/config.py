@@ -39,6 +39,7 @@ DEFAULTS = {
         "rig_unirig": "workflows/rig_unirig_api.json",
         "vfx_video": "workflows/vfx_video_api.json",
         "hdri": "workflows/hdri_api.json",
+        "spritecast": "workflows/spritecast_api.json",
         "splat": "workflows/splat_api.json",
         "audio_sfx": "workflows/audio_sfx_api.json",
         "audio_ambience": "workflows/audio_ambience_api.json",

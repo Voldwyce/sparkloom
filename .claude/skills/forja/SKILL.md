@@ -32,6 +32,8 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Objeto, arma, vehículo, edificio, personaje o criatura **3D** | `forja-3d` (`make3d --kind ...`) |
 | Sprite, retrato, icono, tileset, cartas, animación **2D** | `forja-pixel` |
 | Personaje 2D animado de calidad | `forja-3d` (personaje + rig) y luego `forja-pixel` (`sprites3d`) |
+| Personaje, monstruo o NPC 2D en 8 direcciones **sin modelo 3D**, sentado en tus muebles, o todo al mismo ángulo isométrico | `forja-spritecast` (`forja spritecast ...`, dibuja tu ComfyUI sobre un maniquí 3D) |
+| Pixel art que gira en falso 3D (coche, árbol, edificio cenital) | `forja apilar modelo.glb` (desde 3D) o la skill `sprite-stacking` (desde 4 vistas) |
 | Varios assets o "déjalo generando" | `forja-lote` |
 | Piezas para construir niveles (paredes, suelos, puertas) | `forja-3d` → `kit` |
 | Textura/material de suelo, pared, madera, metal para 3D | `forja-3d` → `material` |
@@ -56,6 +58,8 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Niveles o mapas | `forja-niveles` |
 | Que Claude juegue mirando la pantalla, buscar fallos, balance | `forja-jugar` (`play`, `explore`, `sim`) |
 | ¿Funciona en el motor? | `forja verify` (tras instalar cosas, siempre) |
+| Un error que ya salió antes / qué suele fallar | `forja fallos buscar` / `forja fallos reglas` (skill `forja-juego`) |
+| Diseñar plataformas, top-down, tower defense, puzles de casillas o juegos de mucha interfaz | `forja-juego` (guías en `generos/`) |
 | Idiomas, subtítulos, daltonismo, tamaño de la build | `forja-publicar` |
 | Exportar, subir a itch o Steam, imágenes de tienda, kit de prensa | `forja-publicar` |
 | ¿Cómo va el juego? | `forja status` (y abre `_estado.html`) |

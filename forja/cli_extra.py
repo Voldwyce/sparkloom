@@ -4,11 +4,13 @@ procedural, accesibilidad, variantes de color, estado y radar. Se registran en b
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 from pathlib import Path
@@ -16,7 +18,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import anim, ccgs, engines, explore, extras, i18n, levels, music_layers, optimize, pixel, play, playtest
-from . import herramientas, release, review, sheet, sim, speech, trailer, ui, ui_ai, verify, vfx, vfx_engines, webplay
+from . import fallos, herramientas, release, review, sheet, sim, speech, trailer, ui, ui_ai, verify, vfx, vfx_engines, webplay
 
 
 def C():
@@ -118,6 +120,7 @@ def cmd_explore(cfg, a):
                           start=cfg.get("web", "start") or None, resolution=a.resolution, timeout=a.timeout)
     else:
         raise SystemExit("El explorador funciona con Godot y con juegos web")
+    fallos.annotate(res, root.name, eid)
     ana = explore.analyze_frames(res.get("capturas", []))
     res["problemas"] = ana["problemas"]
     res["caidas_fps"] = explore.fps_drops(res.get("fps", []), a.min_fps)
@@ -996,7 +999,10 @@ def cmd_servir(cfg, a):
 
 def cmd_herramienta(cfg, a):
     try:
-        if a.nombre == "qremeshify":
+        if a.nombre == "spritecast":
+            res = herramientas.install_spritecast()
+            res["uso"] = "skill forja-sprites-3d (Claude lanza sus scripts con tu ComfyUI)"
+        elif a.nombre == "qremeshify":
             res = herramientas.install_qremeshify(cfg.get("blender", "exe"),
                                                   Path(a.zip) if a.zip else None, en_blender=a.en_blender)
             res["uso"] = "forja process modelo.glb --kind character  (retopo auto ya lo usa)"
@@ -1008,9 +1014,109 @@ def cmd_herramienta(cfg, a):
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
+def cmd_spritecast(cfg, a):
+    """Lanza un script de SpriteCast dibujando con el ComfyUI local."""
+    from . import spritecast  # noqa: PLC0415
+    root = herramientas.spritecast_dir()
+    if not herramientas.spritecast_installed(root):
+        raise SystemExit("Instálalo antes: forja herramienta spritecast")
+    if not cfg.has_workflow(spritecast.WF):
+        raise SystemExit("Falta workflows/spritecast_api.json (workflows/README.md, sección SpriteCast)")
+    script = spritecast.scripts_dir(root) / (a.script if a.script.endswith(".py") else a.script + ".py")
+    if not script.is_file():
+        raise SystemExit(f"No existe {script.name}. Scripts: " + ", ".join(
+            sorted(p.stem for p in spritecast.scripts_dir(root).glob("*.py") if p.stem != "forjadraw")))
+    env = {**os.environ, **spritecast.env(herramientas.REPO, os.environ.get("FORJA_PROFILE"))}
+    args = list(a.args)
+    if args and args[0] == "--":
+        args = args[1:]
+    raise SystemExit(subprocess.run([sys.executable, str(script), *args], env=env,
+                                    cwd=a.cwd or os.getcwd()).returncode)
+
+
+def cmd_apilar(cfg, a):
+    """Sprite stacking desde un modelo 3D: corte exacto en Blender + horneado en N direcciones."""
+    from . import blender, stacking  # noqa: PLC0415
+    src = Path(a.modelo)
+    out = Path(a.out or Path(cfg.get("out_dir") or "out") / "apilado" / src.stem)
+    out.mkdir(parents=True, exist_ok=True)
+    strip = out / f"{src.stem}_capas.png"
+    if src.suffix.lower() == ".png":  # ya es una tira (de la skill sprite-stacking o hecha a mano)
+        shutil.copy(src, strip)
+        res = {"output": str(strip), "capas": a.capas}
+    else:
+        res = blender.run(cfg.get("blender", "exe"), "sprite_stack.py",
+                          {"input": str(src.resolve()), "out": str(strip.resolve()), "width": a.ancho,
+                           "slices": a.capas or 0})
+        if "error" in res:
+            raise SystemExit(res["error"])
+    if a.colores:
+        stacking.quantize_strip(strip, a.colores)
+    slices = stacking.shade(stacking.load_strip(strip, res.get("capas") or a.capas), a.sombra)
+    kw = {"squash": a.squash, "spacing": a.espaciado, "outline": None if a.sin_contorno else (20, 16, 24, 255)}
+    sheet, frames = stacking.bake(slices, a.direcciones, **kw)
+    sheet.save(out / f"{src.stem}_{a.direcciones}dir.png")
+    gif = stacking.preview_gif(stacking.bake(slices, 48, **kw)[1], out / f"{src.stem}_giro.gif")
+    res.update({"tira": str(strip), "capas": len(slices), "hoja_direcciones": str(out / f"{src.stem}_{a.direcciones}dir.png"),
+                "celda": [sheet.width // a.direcciones, sheet.height], "vista_previa": str(gif),
+                "siguiente": "Mira la vista previa. Para girar en tiempo real usa la tira con la skill sprite-stacking "
+                             "(references/engines.md); para objetos que no giran, la hoja horneada basta."})
+    C().say(res)
+
+
+def cmd_fallos(cfg, a):
+    if a.accion == "buscar":
+        txt = (sys.stdin.read() if a.texto in (None, "-") else
+               Path(a.texto).read_text(encoding="utf-8", errors="replace") if Path(a.texto).is_file() else a.texto)
+        m = fallos.match(txt.splitlines(), motor=a.motor)
+        C().say({"conocidos": m} if m else {"conocidos": [], "nota": "Nada conocido. Cuando lo arregles: forja fallos anotar"})
+    elif a.accion == "anotar":
+        if not (a.texto and a.patron and a.causa and a.arreglo):
+            raise SystemExit("forja fallos anotar <id> --patron REGEX --causa '...' --arreglo '...' [--motor godot|web] [--proyecto X]")
+        C().say(fallos.add(a.texto, a.patron, a.causa, a.arreglo, a.motor or "todos", a.proyecto))
+    elif a.accion == "reglas":
+        r = fallos.rules(motor=a.motor)
+        C().say({"reglas": [{k: e[k] for k in ("id", "motor", "causa", "arreglo", "proyectos")} for e in r],
+                 "nota": "Revisa estas antes de programar: ya fallaron en 2 o más proyectos."})
+    else:
+        d = fallos.load()
+        C().say({"entradas": len(d["entradas"]), "reglas": len(fallos.rules(d)),
+                 "aprendidas": [e["id"] for e in d["entradas"] if e.get("origen") == "aprendido"],
+                 "mas_vistas": sorted(((e.get("veces", 0), e["id"]) for e in d["entradas"]), reverse=True)[:8]})
+
+
 def add_parsers(sp):
-    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite")
-    s.add_argument("nombre", choices=["qremeshify", "aseprite"])
+    s = sp.add_parser("fallos", help="registro de fallos que aprende entre proyectos (buscar, anotar, reglas, lista)")
+    s.add_argument("accion", choices=["buscar", "anotar", "reglas", "lista"])
+    s.add_argument("texto", nargs="?", help="buscar: texto, archivo de log o - (entrada); anotar: id")
+    s.add_argument("--patron")
+    s.add_argument("--causa")
+    s.add_argument("--arreglo")
+    s.add_argument("--motor", choices=["godot", "web", "todos"])
+    s.add_argument("--proyecto")
+    s.set_defaults(fn=cmd_fallos)
+
+    s = sp.add_parser("apilar", help="sprite stacking: modelo 3D (o tira PNG) → capas + sprites en N direcciones")
+    s.add_argument("modelo", help=".glb/.fbx/.obj, o una tira de capas .png")
+    s.add_argument("--ancho", type=int, default=48, help="px del lado mayor visto desde arriba (32 retro, 48-96 detallado)")
+    s.add_argument("--capas", type=int, help="nº de capas (por defecto, proporcional a la altura)")
+    s.add_argument("--direcciones", type=int, default=16)
+    s.add_argument("--colores", type=int, default=24, help="paleta (0 = sin reducir)")
+    s.add_argument("--squash", type=float, default=0.75, help="inclinación de cámara: 1 cenital, 0.75 vista 3/4")
+    s.add_argument("--espaciado", type=float, default=1.0)
+    s.add_argument("--sombra", type=float, default=0.2, help="oscurece las capas bajas (0 = nada)")
+    s.add_argument("--sin-contorno", action="store_true")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_apilar)
+
+    s = sp.add_parser("spritecast", help="ejecuta un script de SpriteCast dibujando con tu ComfyUI (sin OpenAI)")
+    s.add_argument("script", help="charpipe, isoprop, pixelart, creature, seat, export...")
+    s.add_argument("args", nargs=argparse.REMAINDER)
+    s.add_argument("--cwd", help="carpeta de trabajo (por defecto la actual)")
+    s.set_defaults(fn=cmd_spritecast)
+
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D)")
+    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast"])
     s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
     s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")
     s.add_argument("--version", help="aseprite: etiqueta a compilar (por defecto la última estable)")

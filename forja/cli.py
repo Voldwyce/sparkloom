@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import aseprite, audio, herramientas, blender, cards, catalog, ccgs, comfy, engines, newgame, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
+from . import aseprite, audio, fallos, herramientas, blender, cards, catalog, ccgs, comfy, engines, newgame, webplay, notes, playtest, publish, trailer, godot, materials, pixel, presets, review, sheet, tileset, training
 from .config import list_profiles, load
 
 
@@ -476,6 +476,8 @@ def cmd_doctor(cfg, a):
         rep["aseprite"] = f"OK ({aseprite.find_exe(cfg.get('aseprite', 'exe'))})"
     except aseprite.AsepriteError as e:
         rep["aseprite"] = f"opcional: {e}"
+    rep["spritecast"] = ("OK (dibuja con workflows/spritecast_api.json)" if herramientas.spritecast_installed()
+                         else "opcional: forja herramienta spritecast")
     rep["qremeshify"] = ("OK (retopología en quads gratis)" if herramientas.qremeshify_installed()
                          else "opcional: forja herramienta qremeshify")
     lib = cfg.get("animations", "library")
@@ -1465,6 +1467,7 @@ def cmd_playtest(cfg, a):
     else:
         raise SystemExit(f"El playtest automático funciona con Godot y con juegos web; {engines.get(eid).label} "
                          "aún no (sus assets sí). Para grabar, usa OBS y pásale los vídeos a `forja trailer`.")
+    fallos.annotate(res, proj.name, eid)
     shots = [Path(p) for p in res["capturas"] if Path(p).is_file()]
     if shots:
         res["hoja"] = str(pixel.contact_sheet(shots, out / "_capturas.png", cols=3, cell=420, checker=False))

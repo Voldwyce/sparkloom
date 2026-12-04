@@ -21,6 +21,8 @@ Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQue
 | Edificios / vehículos en isométrico | `sprites3d <glb> --camera iso --dirs 4` |
 | Plataformas / vista lateral | `sprites3d <glb> --camera lateral` (derecha e izquierda) |
 | Top-down (shooter, coches, naves) | `sprites3d <glb> --camera cenital` |
+| Objeto que gira suave en top-down (coche, árbol, torre) en falso 3D | `apilar <glb> --ancho 48` (tira de capas + 16 direcciones; skill `sprite-stacking` para pintarlo en tiempo real) |
+| Personaje/NPC/monstruo en 8 direcciones sin modelo 3D propio, o sentado en muebles | skill `forja-spritecast` |
 | Luces 2D (estilo 2D-HD) | `sprites3d ... --normals` |
 | Imágenes que ya tiene | `pixelize ruta/*.png` |
 

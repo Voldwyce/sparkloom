@@ -66,12 +66,14 @@ Forja no reinventa lo que ya existe y es bueno: lo integra. Todo local y con lic
 | Interfaz | el modelo de imagen del perfil + recorte y 9-slice automáticos; procedural propio |
 | Sonido | ACE-Step 1.5, MOSS-SoundEffect v2.0 (o Stable Audio), Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
 | Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, por motor; `forja new` lo activa |
-| Diseño y producción | [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) (MIT) |
+| Sprites sobre guía 3D | [SpriteCast](https://github.com/Sunghwan0112/spritecast) (MIT) con Qwen-Image-Edit-2511 o FLUX.2 klein 4B en vez de OpenAI; movimientos de Quaternius (CC0) |
+| Sprite stacking | [sprite-stacking](https://github.com/danielwh2/sprite-stacking) (MIT) + corte exacto de modelos 3D propio (`forja apilar`) |
+| Diseño y producción | [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) (MIT); guías de género y registro de fallos de [OpenGame](https://github.com/leigest519/OpenGame) (Apache-2.0) |
 | Probar | Godot (autoload propio), Playwright (web) |
 
 ## Instalación (Windows)
 
-1. Compra e instala lo de [COMPRAS.md](COMPRAS.md) (~172 €; el sonido no cuesta nada).
+1. Mira [COMPRAS.md](COMPRAS.md): lo imprescindible es gratis (0 €; el sonido no cuesta nada).
 2. `.\scripts\setup.ps1` (también deja el comando `forja` disponible en cualquier carpeta). Para sonido y vídeo, ffmpeg: `winget install Gyan.FFmpeg`.
 3. Exporta los workflows de ComfyUI: [workflows/README.md](workflows/README.md).
 4. Ajusta `forja.toml` (rutas de Blender y Godot) y crea un perfil por juego (`forja link <carpeta del juego>` o `profiles/_ejemplo.toml`).

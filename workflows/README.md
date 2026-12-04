@@ -82,6 +82,17 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 - Lo usan `views`, `refine` y `concept/make3d --ref`.
 - Revisa siempre que la vista generada sea el mismo objeto: si inventa cosas, mejor no usarla.
 
+### `spritecast_api.json` (SpriteCast: dibujar sobre la guía 3D, opcional)
+Lo usa `forja spritecast` (skill `forja-spritecast`). Edición con **varias referencias**: la 1 es siempre la guía (maniquí,
+bloques o modelo renderizado con la cámara del juego) y las siguientes, el diseño del personaje y el estilo.
+- Modelo: **Qwen-Image-Edit-2511** (Apache 2.0; hasta 3 referencias con `TextEncodeQwenImageEditPlus`, mejor consistencia
+  de personaje; con la LoRA Lightning de 4 pasos va rápido) o **FLUX.2 klein 4B** (Apache 2.0; hasta 4 referencias, cabe
+  en ~13 GB). **No** FLUX.2 klein 9B ni FLUX.2 dev: licencia no comercial.
+- Nodos: `FORJA_PROMPT` en el texto, `FORJA_IMAGE`, `FORJA_IMAGE_2`, `FORJA_IMAGE_3` (y `FORJA_IMAGE_4` si el modelo
+  admite 4) en los *Load Image*, `FORJA_SIZE` en el latente vacío y `FORJA_SEED` en el sampler. Si SpriteCast manda más
+  imágenes que huecos, Forja junta las sobrantes en la última; si manda menos, repite la guía.
+- Sin `FORJA_NEG`: los prompts de SpriteCast ya dicen lo que no debe aparecer.
+
 ### `trellis2_mv_api.json` (varias vistas, opcional)
 - Solo si tu nodo de TRELLIS en ComfyUI admite varias imágenes de entrada (el TRELLIS original tenía modo multi-imagen; compruébalo en el nodo que instales). Tres *Load Image*: `FORJA_IMAGE`, `FORJA_IMAGE_SIDE`, `FORJA_IMAGE_BACK`.
 - Si no existe, Forja usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.

@@ -19,6 +19,6 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Antes de generar, busca en el catálogo (`find`) por si ya existe (`reuse`). Antes de algo que ya falló, `notes find`; si aprendes algo útil, `notes add`.
 - Primera puesta en marcha o algo raro: `selftest` (y `demo` para verlo en Godot).
 - MCP del proyecto (`.mcp.json`): `blender` (Quad Remesher en vivo, si lo tiene) y `aseprite` (retoques).
-- Herramientas gratis en `externos/` (no se suben a git): `forja herramienta qremeshify` y `forja herramienta aseprite` (compila Aseprite; su EULA prohíbe repartir el ejecutable: no lo empaquetes, ni lo subas, ni lo metas en el zip de Forja).
+- Herramientas gratis en `externos/` (no se suben a git): `forja herramienta qremeshify`, `forja herramienta spritecast` y `forja herramienta aseprite` (compila Aseprite; su EULA prohíbe repartir el ejecutable: no lo empaquetes, ni lo subas, ni lo metas en el zip de Forja).
 - Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`); `godot_files/` es GDScript para Godot 4. Tests: `python -m pytest -q`.
 - Responde en el idioma del usuario y con respuestas cortas.
