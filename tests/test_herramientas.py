@@ -48,7 +48,7 @@ def test_orden_de_compilacion():
 
 
 def test_aseprite_compilado_se_encuentra_solo(tmp_path, monkeypatch):
-    exe = tmp_path / "build" / "bin" / "aseprite"
+    exe = h.aseprite_exe(tmp_path)  # aseprite.exe en Windows, aseprite en Linux/macOS
     exe.parent.mkdir(parents=True)
     exe.write_text("")
     monkeypatch.setattr(h, "aseprite_dir", lambda: tmp_path)
