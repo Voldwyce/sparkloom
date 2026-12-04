@@ -1,0 +1,95 @@
+{
+  "1": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "Hola, viajero."
+    },
+    "_meta": {
+      "title": "SPARKLOOM_PROMPT"
+    }
+  },
+  "2": {
+    "class_type": "PrimitiveStringMultiline",
+    "inputs": {
+      "value": "voz grave de hombre mayor, cálida y pausada"
+    },
+    "_meta": {
+      "title": "SPARKLOOM_VOICE_DESC"
+    }
+  },
+  "4": {
+    "class_type": "SparkloomQwen3TTSDesign",
+    "inputs": {
+      "model_variant": "Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+      "text": [
+        "1",
+        0
+      ],
+      "voice_description": [
+        "2",
+        0
+      ],
+      "language": "Spanish",
+      "seed": 1,
+      "temperature": 0.9,
+      "top_k": 50,
+      "top_p": 1.0,
+      "repetition_penalty": 1.05,
+      "max_new_tokens": 2048
+    }
+  },
+  "5": {
+    "class_type": "SaveAudioAdvanced",
+    "inputs": {
+      "audio": [
+        "4",
+        0
+      ],
+      "filename_prefix": "sparkloom/voz_diseno",
+      "format": "flac"
+    }
+  },
+  "6": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": "muestra.wav"
+    },
+    "_meta": {
+      "title": "SPARKLOOM_AUDIO"
+    }
+  },
+  "8": {
+    "class_type": "SparkloomQwen3TTSClone",
+    "inputs": {
+      "model_variant": "Qwen3-TTS-12Hz-1.7B-Base",
+      "text": [
+        "1",
+        0
+      ],
+      "ref_audio": [
+        "6",
+        0
+      ],
+      "ref_text": "",
+      "x_vector_only_mode": true,
+      "language": "Spanish",
+      "seed": 1,
+      "temperature": 0.9,
+      "top_k": 50,
+      "top_p": 1.0,
+      "repetition_penalty": 1.05,
+      "max_new_tokens": 2048
+    }
+  },
+  "9": {
+    "class_type": "SaveAudioAdvanced",
+    "inputs": {
+      "audio": [
+        "8",
+        0
+      ],
+      "filename_prefix": "sparkloom/voz_clon",
+      "format": "flac"
+    }
+  }
+}

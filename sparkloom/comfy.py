@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import random
+import re
 import shutil
 import time
 import urllib.error
@@ -78,6 +79,22 @@ def _set_first(inputs: dict, keys, value) -> bool:
     return False
 
 
+def _drop_downstream(wf: dict, roots: list[str]) -> None:
+    """Borra los nodos dados y todo lo que depende de ellos (su rama hasta la salida)."""
+    gone = set(roots)
+    changed = True
+    while changed:
+        changed = False
+        for nid, n in wf.items():
+            if nid in gone:
+                continue
+            if any(isinstance(v, list) and len(v) == 2 and str(v[0]) in gone for v in n.get("inputs", {}).values()):
+                gone.add(nid)
+                changed = True
+    for nid in gone:
+        wf.pop(nid, None)
+
+
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
           width=None, height=None, batch=None, mesh=None, images: dict | None = None,
           lora: tuple[str, float] | None = None, fields: dict | None = None) -> dict:
@@ -90,6 +107,10 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         for nid in ids:
             if not _set_first(wf[nid]["inputs"], TEXT_KEYS, prompt):
                 raise ComfyError(f"El nodo {nid} (SPARKLOOM_PROMPT) no tiene campo de texto")
+            bpm = re.search(r"(\d{2,3})\s*bpm", prompt, re.I)
+            ins = wf[nid]["inputs"]
+            if bpm and isinstance(ins.get("bpm"), int) and 30 <= int(bpm.group(1)) <= 300:
+                ins["bpm"] = int(bpm.group(1))  # ACE-Step 1.5: el tempo va en su propio campo
     if negative is not None:
         neg_ids = find(wf, "SPARKLOOM_NEG")
         for nid in neg_ids:
@@ -126,6 +147,16 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         for nid in ids:
             if not _set_first(wf[nid]["inputs"], FIELD_KEYS.get(marker, ("value",)), value):
                 raise ComfyError(f"El nodo {nid} ({marker}) no tiene un campo reconocible")
+        if marker == "SPARKLOOM_DURATION":  # ACE-Step 1.5: el codificador de texto también lleva la duración
+            for nid in find(wf, "SPARKLOOM_PROMPT"):
+                ins = wf[nid]["inputs"]
+                if isinstance(ins.get("duration"), (int, float)):
+                    ins["duration"] = value
+    # Voz con dos ramas (diseñar y clonar): se quita la que no se usa en esta llamada
+    given = set(fields or {})
+    for unused, used in (("SPARKLOOM_AUDIO", "SPARKLOOM_VOICE_DESC"), ("SPARKLOOM_VOICE_DESC", "SPARKLOOM_AUDIO")):
+        if used in given and unused not in given and find(wf, unused):
+            _drop_downstream(wf, find(wf, unused))
     for nid in find(wf, "SPARKLOOM_LORA"):
         ins = wf[nid]["inputs"]
         if lora:

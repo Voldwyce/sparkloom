@@ -1,0 +1,62 @@
+{
+  "1": {
+    "class_type": "MossSoundEffectV2Loader",
+    "inputs": {
+      "model": "MOSS-SoundEffect-v2.0",
+      "device": "auto",
+      "dtype": "bfloat16",
+      "vram_management": "auto"
+    }
+  },
+  "2": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 3.0
+    },
+    "_meta": {
+      "title": "SPARKLOOM_DURATION"
+    }
+  },
+  "3": {
+    "class_type": "MossSoundEffectV2Generate",
+    "inputs": {
+      "pipeline": [
+        "1",
+        0
+      ],
+      "prompt": "sword swing whoosh",
+      "negative_prompt": "",
+      "seconds": [
+        "2",
+        0
+      ],
+      "steps": 100,
+      "cfg_scale": 4.0,
+      "sigma_shift": 5.0,
+      "seed": 0
+    },
+    "_meta": {
+      "title": "SPARKLOOM_PROMPT"
+    }
+  },
+  "4": {
+    "class_type": "SaveAudioAdvanced",
+    "inputs": {
+      "audio": [
+        "3",
+        0
+      ],
+      "filename_prefix": "sparkloom/sfx",
+      "format": "flac"
+    }
+  },
+  "5": {
+    "class_type": "MossSoundEffectV2Unload",
+    "inputs": {
+      "audio": [
+        "3",
+        0
+      ]
+    }
+  }
+}

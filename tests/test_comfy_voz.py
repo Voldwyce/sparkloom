@@ -1,0 +1,37 @@
+from sparkloom import comfy
+
+
+def _wf():
+    n = lambda ct, ins, t=None: {"class_type": ct, "inputs": ins, **({"_meta": {"title": t}} if t else {})}
+    return {
+        "1": n("PrimitiveStringMultiline", {"value": ""}, "SPARKLOOM_PROMPT"),
+        "2": n("PrimitiveStringMultiline", {"value": ""}, "SPARKLOOM_VOICE_DESC"),
+        "4": n("VoiceDesign", {"text": ["1", 0], "voice_description": ["2", 0]}),
+        "5": n("SaveAudio", {"audio": ["4", 0]}),
+        "6": n("LoadAudio", {"audio": "a.wav"}, "SPARKLOOM_AUDIO"),
+        "8": n("VoiceClone", {"text": ["1", 0], "ref_audio": ["6", 0]}),
+        "9": n("SaveAudio", {"audio": ["8", 0]}),
+    }
+
+
+def test_voz_quita_la_rama_que_no_se_usa():
+    a = comfy.patch(_wf(), prompt="hola", fields={"SPARKLOOM_VOICE_DESC": "grave"})
+    assert sorted(a) == ["1", "2", "4", "5"]
+    b = comfy.patch(_wf(), prompt="hola", fields={"SPARKLOOM_AUDIO": "x.wav"})
+    assert sorted(b) == ["1", "6", "8", "9"] and b["6"]["inputs"]["audio"] == "x.wav"
+
+
+def test_duracion_ace_step_en_el_codificador():
+    wf = {"1": {"class_type": "TextEncodeAceStepAudio1.5", "inputs": {"tags": "", "lyrics": "", "duration": 120},
+                "_meta": {"title": "SPARKLOOM_PROMPT"}},
+          "2": {"class_type": "EmptyAceStep1.5LatentAudio", "inputs": {"seconds": 120},
+                "_meta": {"title": "SPARKLOOM_DURATION"}}}
+    out = comfy.patch(wf, prompt="lofi", fields={"SPARKLOOM_DURATION": 30})
+    assert out["1"]["inputs"]["duration"] == 30 and out["2"]["inputs"]["seconds"] == 30
+
+
+def test_bpm_de_la_descripcion():
+    wf = {"1": {"class_type": "TextEncodeAceStepAudio1.5", "inputs": {"tags": "", "bpm": 95},
+                "_meta": {"title": "SPARKLOOM_PROMPT"}}}
+    assert comfy.patch(wf, prompt="calm village, 90 bpm")["1"]["inputs"]["bpm"] == 90
+    assert comfy.patch(wf, prompt="calm village")["1"]["inputs"]["bpm"] == 95

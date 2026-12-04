@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import secrets
 import socket
 import time
@@ -113,12 +114,32 @@ def make_handler(out_dir: Path, token: str, profile: str):
         def log_message(self, *a):
             pass
 
-        def _ok(self, body: bytes, ct="text/html; charset=utf-8", code=200):
+        def _ok(self, body: bytes, ct="text/html; charset=utf-8", code=200, extra: dict | None = None):
             self.send_response(code)
             self.send_header("Content-Type", ct)
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
+
+        def _media(self, data: bytes, ct: str):
+            """Audio y vídeo con Range: sin él Chrome no reproduce ni deja avanzar."""
+            m = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            if not m or not (m.group(1) or m.group(2)):
+                self._ok(data, ct, extra={"Accept-Ranges": "bytes"})
+                return
+            n = len(data)
+            if m.group(1):
+                start, end = int(m.group(1)), int(m.group(2) or n - 1)
+            else:
+                start, end = max(0, n - int(m.group(2))), n - 1
+            end = min(end, n - 1)
+            if start >= n or start > end:
+                self._ok(b"", ct, 416, {"Content-Range": f"bytes */{n}"})
+                return
+            self._ok(data[start:end + 1], ct, 206, {"Accept-Ranges": "bytes", "Content-Range": f"bytes {start}-{end}/{n}"})
 
         def _auth(self, q) -> bool:
             if q.get("t", [""])[0] != token:
@@ -158,7 +179,11 @@ def make_handler(out_dir: Path, token: str, profile: str):
                 if root not in p.parents or not p.is_file() or p.suffix.lower() not in SERVE:
                     self._ok(b"no", "text/plain", 404)
                     return
-                self._ok(p.read_bytes(), SERVE[p.suffix.lower()])
+                ct = SERVE[p.suffix.lower()]
+                if ct.startswith(("audio/", "video/")):
+                    self._media(p.read_bytes(), ct)
+                else:
+                    self._ok(p.read_bytes(), ct)
             else:
                 self._ok(b"no", "text/plain", 404)
 
