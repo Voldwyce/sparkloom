@@ -33,6 +33,10 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Sprite, retrato, icono, tileset, cartas, animación **2D** | `sparkloom-pixel` |
 | Personaje 2D animado de calidad | `sparkloom-3d` (personaje + rig) y luego `sparkloom-pixel` (`sprites3d`) |
 | Personaje, monstruo o NPC 2D en 8 direcciones **sin modelo 3D**, sentado en tus muebles, o todo al mismo ángulo isométrico | `sparkloom-spritecast` (`sparkloom spritecast ...`, dibuja tu ComfyUI sobre un maniquí 3D) |
+| Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
+| Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
+| Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
+| Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
 | Pixel art que gira en falso 3D (coche, árbol, edificio cenital) | `sparkloom apilar modelo.glb` (desde 3D) o la skill `sprite-stacking` (desde 4 vistas) |
 | Varios assets o "déjalo generando" | `sparkloom-lote` |
 | Piezas para construir niveles (paredes, suelos, puertas) | `sparkloom-3d` → `kit` |

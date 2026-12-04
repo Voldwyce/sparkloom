@@ -21,6 +21,8 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import comfy
+
 PORT = 8765
 MODELS = {
     "image": {
@@ -100,6 +102,8 @@ class Jobs:
         self.sem = threading.Semaphore(1)  # una generación a la vez: la GPU es una
         self.runner = runner
         self.config = config
+        self.cfg = None      # pruebas: configuración y cliente de ComfyUI ya hechos
+        self.client = None
 
     def submit(self, req: dict) -> dict:
         jid = uuid.uuid4().hex
@@ -183,7 +187,10 @@ def make_handler(jobs: Jobs):
             return self._json(404, {"error": "ruta desconocida"})
 
         def do_POST(self):  # noqa: N802
-            if self.path.split("?")[0].rstrip("/") != "/v1/jobs":
+            route = self.path.split("?")[0].rstrip("/")
+            if route == "/v1/paint":
+                return self._paint()
+            if route != "/v1/jobs":
                 return self._json(404, {"error": "ruta desconocida"})
             n = int(self.headers.get("content-length") or 0)
             if n > 60_000_000:
@@ -195,6 +202,30 @@ def make_handler(jobs: Jobs):
             if req.get("model") not in MODELS.get(req.get("kind"), {}):
                 return self._json(400, {"error": f"modelo desconocido: {req.get('kind')}/{req.get('model')}"})
             return self._json(200, jobs.submit(req))
+
+        def _paint(self):
+            """trompe: una vista del nivel, síncrona (trompe espera la imagen para seguir con la siguiente)."""
+            from . import config, patchgg  # noqa: PLC0415
+            n = int(self.headers.get("content-length") or 0)
+            if n > 60_000_000:
+                return self._json(413, {"error": "demasiado grande"})
+            try:
+                req = json.loads(self.rfile.read(n) or b"{}")
+                if not req.get("image"):
+                    return self._json(400, {"error": "falta la imagen"})
+                cfg = jobs.cfg or config.load(jobs.config)
+                with jobs.sem:
+                    png = patchgg.paint(req, cfg, jobs.root / "nivel", client=jobs.client)
+            except (patchgg.PatchError, comfy.ComfyError) as e:
+                return self._json(502, {"error": str(e)})
+            except (ValueError, KeyError) as e:
+                return self._json(400, {"error": f"{type(e).__name__}: {e}"})
+            self.send_response(200)
+            self.send_header("content-type", "image/png")
+            self.send_header("content-length", str(len(png)))
+            self.end_headers()
+            self.wfile.write(png)
+            return None
     return H
 
 

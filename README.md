@@ -67,6 +67,8 @@ Sparkloom no reinventa lo que ya existe y es bueno: lo integra. Todo local y con
 | Sonido | ACE-Step 1.5, MOSS-SoundEffect v2.0 (o Stable Audio), Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
 | Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, por motor; `sparkloom new` lo activa |
 | Sprites sobre guía 3D | [SpriteCast](https://github.com/Sunghwan0112/spritecast) (MIT) con Qwen-Image-Edit-2511 o FLUX.2 klein 4B en vez de OpenAI; movimientos de Quaternius (CC0) |
+| Niveles texturizados | [trompe](https://github.com/patch-gg/trompe) (Apache-2.0) con tu ComfyUI en vez de fal |
+| Animar criaturas | [anymove](https://github.com/patch-gg/anymove) (Apache-2.0) con Wan 2.2 local en vez de MiniMax en fal (experimental) |
 | Sprite stacking | [sprite-stacking](https://github.com/danielwh2/sprite-stacking) (MIT) + corte exacto de modelos 3D propio (`sparkloom apilar`) |
 | Diseño y producción | [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) (MIT); guías de género y registro de fallos de [OpenGame](https://github.com/leigest519/OpenGame) (Apache-2.0) |
 | Probar | Godot (autoload propio), Playwright (web) |

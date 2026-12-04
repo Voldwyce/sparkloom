@@ -999,7 +999,13 @@ def cmd_servir(cfg, a):
 
 def cmd_herramienta(cfg, a):
     try:
-        if a.nombre == "spritecast":
+        if a.nombre in ("trompe", "anymove"):
+            from . import patchgg  # noqa: PLC0415
+            fn = patchgg.install_trompe if a.nombre == "trompe" else patchgg.install_anymove
+            res = fn(deps=not a.sin_deps)
+            res["uso"] = ("sparkloom nivel esbozo.glb --estilo '...' (skill sparkloom-nivel)" if a.nombre == "trompe"
+                          else "sparkloom anymove <herramienta> ... (skill sparkloom-anymove)")
+        elif a.nombre == "spritecast":
             res = herramientas.install_spritecast()
             res["uso"] = "skill sparkloom-sprites-3d (Claude lanza sus scripts con tu ComfyUI)"
         elif a.nombre == "qremeshify":
@@ -1085,7 +1091,150 @@ def cmd_fallos(cfg, a):
                  "mas_vistas": sorted(((e.get("veces", 0), e["id"]) for e in d["entradas"]), reverse=True)[:8]})
 
 
+def _bridge_thread(cfg, port: int):
+    """Arranca el puente de Sparkloom en segundo plano (trompe le pide cada vista). Devuelve (servidor, puerto)."""
+    import threading  # noqa: PLC0415
+    from . import bridge  # noqa: PLC0415
+    for p in (port, 0):
+        try:
+            srv = bridge.serve(p, config=str(cfg.path) if cfg.path else None)
+            break
+        except OSError:  # puerto ocupado (quizá ya corre `sparkloom servir`): uno libre
+            continue
+    else:
+        raise SystemExit("No puedo abrir el puente de Sparkloom")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+def cmd_nivel(cfg, a):
+    """Texturiza un nivel entero (trompe) pintando con el ComfyUI local."""
+    from . import patchgg  # noqa: PLC0415
+    root = patchgg.trompe_dir()
+    if not patchgg.trompe_installed(root):
+        raise SystemExit("Instálalo antes: sparkloom herramienta trompe")
+    if not a.plan and not a.seguir:
+        if not (cfg.has_workflow("nivel_pintar") or cfg.has_workflow("edit")):
+            raise SystemExit("Falta workflows/nivel_pintar_api.json o edit_api.json (workflows/README.md, sección trompe)")
+        if not a.estilo:
+            raise SystemExit("Di los materiales con --estilo, sin nombrar objetos: 'piedra caliza gastada y yeso ocre, tejas de barro'")
+    src = Path(a.esbozo).resolve()
+    if not src.is_file():
+        raise SystemExit(f"No existe {src}")
+    lv = root / "levels"
+    lv.mkdir(exist_ok=True)
+    shutil.copy(src, lv / src.name)
+    rid = a.seguir or a.id or re.sub(r"[^\w.-]", "-", src.stem)
+    args = ["--level", f"levels/{src.name}", "--id", rid, "--first", "local-edit", "--fill", "local-fill",
+            "--views", str(a.vistas), "--spacing", str(a.separacion), "--aerial", str(a.aereas),
+            "--roofs", str(a.tejados), "--holes", str(a.huecos), "--atlas", str(a.atlas),
+            "--view-size", str(a.tam_vista)]
+    if a.estilo:
+        args += ["--style", a.estilo]
+    if a.tejado:
+        args += ["--roof-style", a.tejado]
+    if a.luz:
+        args += ["--lighting", a.luz]
+    if a.plan:
+        args.append("--plan-only")
+    if a.seguir:
+        args = [x for x in args if x not in ("--id", rid)] + ["--resume", a.seguir]
+    srv, port = (None, None) if a.plan else _bridge_thread(cfg, int(cfg.get("review", "port") or 8765))
+    env = {**os.environ}
+    if port:
+        env["SPARKLOOM_BRIDGE"] = f"http://127.0.0.1:{port}"
+    node = shutil.which("node") or shutil.which("node.exe")
+    if not node:
+        raise SystemExit("Falta Node.js: winget install OpenJS.NodeJS.LTS")
+    try:
+        p = subprocess.run([node, "scripts/texture.mjs", *args], cwd=root, env=env)
+    finally:
+        if srv:
+            srv.shutdown()
+    if p.returncode != 0:
+        raise SystemExit(p.returncode)
+    run = root / "runs" / rid
+    res = {"id": rid, "plan": bool(a.plan)}
+    if not a.plan and (run / "level_textured.glb").exists():
+        out = Path(a.out or Path(cfg.get("out_dir") or "out") / "nivel" / rid)
+        out.mkdir(parents=True, exist_ok=True)
+        for f in ("level_textured.glb", "texture.png", "sky.jpg", "run.json"):
+            if (run / f).exists():
+                shutil.copy(run / f, out / f)
+        res.update({"glb": str(out / "level_textured.glb"), "textura": str(out / "texture.png"),
+                    "vistas_guardadas": str(run),
+                    "siguiente": "Míralo en el motor con luz real. Huecos o zonas pobres: sparkloom nivel ... --seguir "
+                                 f"{rid} --vistas 30 (pinta solo lo que falta)."})
+    C().say(res)
+
+
+def _git_bash() -> str | None:
+    if os.name != "nt":
+        return shutil.which("bash")
+    sh = herramientas.find_git_sh()  # el bash de Git, no el de WSL (System32\bash.exe)
+    if sh:
+        b = Path(sh).with_name("bash.exe")
+        return str(b if b.exists() else sh)
+    return None
+
+
+def cmd_anymove(cfg, a):
+    """Ejecuta una herramienta de anymove con el vídeo local (ComfyUI) por defecto."""
+    from . import patchgg  # noqa: PLC0415
+    root = patchgg.anymove_dir()
+    if not patchgg.anymove_installed(root):
+        raise SystemExit("Instálalo antes: sparkloom herramienta anymove")
+    env = {**os.environ, "SPARKLOOM_ROOT": str(herramientas.REPO), "ANYMOVE_VIDEO": os.environ.get("ANYMOVE_VIDEO", "local"),
+           "PYTHONUTF8": "1"}
+    if cfg.path:
+        env["SPARKLOOM_CONFIG"] = str(cfg.path)
+    bl = cfg.get("blender", "exe")
+    if bl:
+        env["BLENDER"] = bl
+    args = list(a.args)
+    if args and args[0] == "--":
+        args = args[1:]
+    vpy = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    py = str(vpy) if vpy.exists() else sys.executable
+    tool = a.herramienta
+    if tool in ("python", "py"):
+        cmd = [py, *args]
+    elif tool.endswith(".py") or (root / "tools" / f"{tool}.py").exists():
+        cmd = [py, str(root / "tools" / (tool if tool.endswith(".py") else tool + ".py")), *args]
+    elif (root / "tools" / f"{tool}.sh").exists():
+        bash = _git_bash()
+        if not bash:
+            raise SystemExit("anymove necesita Git Bash (winget install Git.Git)")
+        cmd = [bash, f"tools/{tool}.sh", *args]
+    else:
+        tools = sorted({p.stem for p in (root / "tools").iterdir() if p.suffix in (".sh", ".py") and not p.stem.startswith("_")})
+        raise SystemExit(f"No existe la herramienta {tool}. Hay: {', '.join(tools)}, o 'python -m mocap.<módulo>'")
+    raise SystemExit(subprocess.run(cmd, cwd=root, env=env).returncode)
+
+
 def add_parsers(sp):
+    s = sp.add_parser("nivel", help="texturiza un nivel 3D entero desde su esbozo gris (trompe + tu ComfyUI)")
+    s.add_argument("esbozo", help=".glb con UVs, Y arriba y, mejor, materiales con nombre (muros, tejado, suelo...)")
+    s.add_argument("--estilo", help="materiales, nunca objetos: 'piedra caliza gastada y yeso ocre, tejas de barro'")
+    s.add_argument("--tejado", help="material de los tejados (pasadas de tejado)")
+    s.add_argument("--vistas", type=int, default=60)
+    s.add_argument("--separacion", type=float, default=4.0, help="metros entre puntos de cámara")
+    s.add_argument("--tejados", type=int, default=0, help="vistas de dron sobre los tejados")
+    s.add_argument("--aereas", type=int, default=0, help="vistas del anillo alto y del exterior")
+    s.add_argument("--huecos", type=int, default=8, help="vistas para rellenar lo que no ha visto nadie")
+    s.add_argument("--luz", choices=["overcast", "outdoor", "indoor"], help="overcast (por defecto): textura sin sombras")
+    s.add_argument("--atlas", type=int, default=4096)
+    s.add_argument("--tam-vista", type=int, default=1024)
+    s.add_argument("--plan", action="store_true", help="solo planifica cámaras y dice cuántas vistas (no pinta)")
+    s.add_argument("--seguir", metavar="ID", help="continúa una pasada: pinta solo lo que falta o quedó pobre")
+    s.add_argument("--id")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_nivel)
+    s = sp.add_parser("anymove", help="animaciones de criaturas desde un vídeo de dos cámaras (anymove + tu ComfyUI)")
+    s.add_argument("herramienta", help="film, capture, prep, rig, train, pack... (tools/*.sh o *.py) o 'python'")
+    s.add_argument("args", nargs=argparse.REMAINDER)
+    s.set_defaults(fn=cmd_anymove)
+
     s = sp.add_parser("fallos", help="registro de fallos que aprende entre proyectos (buscar, anotar, reglas, lista)")
     s.add_argument("accion", choices=["buscar", "anotar", "reglas", "lista"])
     s.add_argument("texto", nargs="?", help="buscar: texto, archivo de log o - (entrada); anotar: id")
@@ -1116,7 +1265,8 @@ def add_parsers(sp):
     s.set_defaults(fn=cmd_spritecast)
 
     s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D)")
-    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast"])
+    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove"])
+    s.add_argument("--sin-deps", action="store_true", help="trompe/anymove: no instalar sus dependencias (npm, torch)")
     s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
     s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")
     s.add_argument("--version", help="aseprite: etiqueta a compilar (por defecto la última estable)")

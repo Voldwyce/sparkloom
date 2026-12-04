@@ -32,6 +32,7 @@ FIELD_KEYS = {
     "SPARKLOOM_LYRICS": ("lyrics", "value", "string", "text"),
     "SPARKLOOM_VOICE_DESC": ("instruct", "instruction", "voice_description", "description", "text", "value", "string"),
     "SPARKLOOM_AUDIO": ("audio", "audio_file", "file", "reference_audio", "audio_prompt"),
+    "SPARKLOOM_FRAMES": ("length", "num_frames", "frames", "frame_count", "value"),
 }
 MESH_KEYS = ("model_file", "mesh_path", "file_path", "mesh_file", "glb_path", "path", "file",
              "filename", "mesh", "model")

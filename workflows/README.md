@@ -93,6 +93,26 @@ bloques o modelo renderizado con la cámara del juego) y las siguientes, el dise
   imágenes que huecos, Sparkloom junta las sobrantes en la última; si manda menos, repite la guía.
 - Sin `SPARKLOOM_NEG`: los prompts de SpriteCast ya dicen lo que no debe aparecer.
 
+### `nivel_pintar_api.json` y `nivel_rellenar_api.json` (trompe: niveles enteros, opcionales)
+Los usa `sparkloom nivel` (skill `sparkloom-nivel`). Si no existen, usa `edit_api.json` y `inpaint_api.json`.
+- **nivel_pintar**: edición de una vista entera. Le llega el render gris del nivel (o con parte ya pintada) y una
+  descripción de cómo debe quedar. **FLUX.2 klein 4B** (Apache 2.0) en modo edición: `SPARKLOOM_IMAGE`,
+  `SPARKLOOM_PROMPT`, `SPARKLOOM_SIZE` (cuadrado, 1024) y `SPARKLOOM_SEED`.
+- **nivel_rellenar**: inpainting. Lo mismo más *Load Image (as Mask)* canal rojo con título `SPARKLOOM_MASK` (blanco =
+  pintar). FLUX.2 klein 4B con *InpaintModelConditioning* o un modelo de inpaint SDXL.
+- Que el modelo **no mueva los bordes**: trompe proyecta cada píxel sobre la geometría y un borde desplazado deja
+  costuras. Si los ves, baja la *denoise* del relleno o sube los pasos.
+
+### `anymove_video_api.json` (anymove: vídeo de dos cámaras, opcional)
+Lo usa `sparkloom anymove film` (skill `sparkloom-anymove`). Si no existe, usa `vfx_video_api.json`.
+- Plantilla oficial *Wan 2.2 14B Image to Video* (Apache 2.0; con GGUF Q4/Q5 si tienes 12–16 GB) o *Wan 2.2 5B TI2V*.
+- `SPARKLOOM_IMAGE` en el Load Image, `SPARKLOOM_PROMPT` en el texto, `SPARKLOOM_SEED` en el sampler y
+  `SPARKLOOM_SIZE` en el nodo *WanImageToVideo*: Sparkloom pone ancho, alto (el aspecto del fotograma de referencia,
+  832 de ancho) y la duración (5 s × fps + 1). Si la duración va en otro nodo, ponle `SPARKLOOM_FRAMES`.
+- fps en `sparkloom.toml > [anymove] fps`: 16 para la 14B, 24 para la 5B. Ancho en `[anymove] width`.
+- Termina en *Save Video* / *Video Combine* (MP4).
+- Desactiva cualquier LoRA de velocidad que cambie el encuadre: las dos cámaras deben quedarse quietas.
+
 ### `trellis2_mv_api.json` (varias vistas, opcional)
 - Solo si tu nodo de TRELLIS en ComfyUI admite varias imágenes de entrada (el TRELLIS original tenía modo multi-imagen; compruébalo en el nodo que instales). Tres *Load Image*: `SPARKLOOM_IMAGE`, `SPARKLOOM_IMAGE_SIDE`, `SPARKLOOM_IMAGE_BACK`.
 - Si no existe, Sparkloom usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.

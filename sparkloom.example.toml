@@ -40,6 +40,10 @@ base_model = "Tongyi-MAI/Z-Image"
 steps = 2000
 rank = 16
 
+[anymove]                  # sparkloom anymove: vídeo local de dos cámaras (Wan 2.2)
+fps = 16                   # 16 para Wan 2.2 14B, 24 para la 5B
+width = 832
+
 [review]
 port = 8765
 

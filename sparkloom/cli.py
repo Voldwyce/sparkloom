@@ -478,6 +478,10 @@ def cmd_doctor(cfg, a):
         rep["aseprite"] = f"opcional: {e}"
     rep["spritecast"] = ("OK (dibuja con workflows/spritecast_api.json)" if herramientas.spritecast_installed()
                          else "opcional: sparkloom herramienta spritecast")
+    from . import patchgg  # noqa: PLC0415
+    rep["trompe"] = ("OK (sparkloom nivel)" if patchgg.trompe_installed() else "opcional: sparkloom herramienta trompe")
+    rep["anymove"] = ("OK (sparkloom anymove)" if patchgg.anymove_installed()
+                      else "opcional: sparkloom herramienta anymove")
     rep["qremeshify"] = ("OK (retopología en quads gratis)" if herramientas.qremeshify_installed()
                          else "opcional: sparkloom herramienta qremeshify")
     lib = cfg.get("animations", "library")

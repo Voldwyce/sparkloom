@@ -42,7 +42,9 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 - Blender, blender-mcp, aseprite-live-mcp, Godot 4
 - QRemeshify (GPL-3; Sparkloom lo usa como programa aparte, no lo incluye), Packer-IO y UnwrellaConnect (MIT)
 - SpriteCast (MIT; se instala aparte en `externos/`), sprite-stacking (MIT), guías y semilla de fallos de OpenGame (Apache 2.0), Qwen-Image-Edit-2511 y FLUX.2 klein 4B (Apache 2.0)
-- Descartados: la API de OpenAI y Tripo/Meshy que usa SpriteCast por defecto (de pago, en la nube); FLUX.2 klein 9B y dev (no comerciales)
+- trompe y anymove (Apache 2.0, patch.gg; se instalan aparte en `externos/`), Wan 2.2 (Apache 2.0)
+- Opcional de pago: MiniMax H3 Max en fal para anymove (~0,26 $ por clip de 5 s) si Wan 2.2 no sincroniza las dos vistas de un movimiento
+- Descartados: la API de OpenAI y Tripo/Meshy que usa SpriteCast por defecto, fal para trompe (se pinta en local), crowdbricks (corre en Python/TensorRT, no se exporta a los motores) (de pago, en la nube); FLUX.2 klein 9B y dev (no comerciales)
 - Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
 - 3D de alto nivel: three.js WebGPU (MIT), Spark (MIT, Gaussian splats en three.js), TripoSplat (MIT), Qwen 360 Diffusion (MIT), gltf-transform y KTX-Software (KTX2), Steam Audio (Apache 2.0, sonido espacial con oclusión; para Godot, godot-steam-audio, MIT)
 - Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), MOSS-SoundEffect v2.0 (Apache 2.0, efectos y ambientes), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)

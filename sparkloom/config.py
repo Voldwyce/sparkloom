@@ -40,6 +40,9 @@ DEFAULTS = {
         "vfx_video": "workflows/vfx_video_api.json",
         "hdri": "workflows/hdri_api.json",
         "spritecast": "workflows/spritecast_api.json",
+        "nivel_pintar": "workflows/nivel_pintar_api.json",      # trompe: primera vista (si falta, usa edit)
+        "nivel_rellenar": "workflows/nivel_rellenar_api.json",  # trompe: rellenos con máscara (si falta, inpaint)
+        "anymove_video": "workflows/anymove_video_api.json",    # anymove: vídeo de dos cámaras (si falta, vfx_video)
         "splat": "workflows/splat_api.json",
         "audio_sfx": "workflows/audio_sfx_api.json",
         "audio_ambience": "workflows/audio_ambience_api.json",
