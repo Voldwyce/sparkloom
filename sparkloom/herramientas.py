@@ -181,10 +181,20 @@ def build_command(src: Path, system: str | None = None, vcvars: str | None = Non
             return ["cmd", "/d", "/s", "/c", f'call "{vcvars}" && ninja -C build aseprite']
         return ["ninja", "-C", "build", "aseprite"]
     if _os_name(system) == "windows":
-        # Igual que build.cmd: carga vcvars64 y añade '.;' para que Git Bash no invalide el PATH de cl.exe
-        inner = f'call "{vcvars}" && set "PATH=.;%PATH%" && "{git_sh}" build.sh --auto --norun'
+        # El build.cmd oficial (añade '.;' al PATH y lanza build.ps1, que pone Git\bin delante y llama a sh.exe):
+        # llamar a sh.exe por ruta absoluta hacía que Git Bash perdiera el PATH de cl.exe
+        # '.\' explícito: con NoDefaultCurrentDirectoryInExePath, cmd no busca en la carpeta actual
+        inner = f'call "{vcvars}" && .\\build.cmd --auto --norun'
         return ["cmd", "/d", "/s", "/c", inner]
     return ["bash", "build.sh", "--auto", "--norun"]
+
+
+def to_cmdline(cmd: list[str]) -> list[str] | str:
+    """`cmd /c` con comillas dentro: subprocess las escaparía como \\" y cmd.exe no lo entiende.
+    Se pasa como cadena: con /s, cmd quita las comillas de fuera y ejecuta el interior tal cual."""
+    if cmd[:4] == ["cmd", "/d", "/s", "/c"]:
+        return 'cmd /d /s /c "' + cmd[4] + '"'
+    return cmd
 
 
 def compile_aseprite(dest: Path | None = None, tag: str | None = None, instalar_deps: bool = False,
@@ -219,7 +229,8 @@ def compile_aseprite(dest: Path | None = None, tag: str | None = None, instalar_
     cmd = build_command(dest, vcvars=find_vcvars(), git_sh=find_git_sh(),
                         incremental=(dest / "build" / "CMakeCache.txt").exists())
     log("Compilando Aseprite (la primera vez tarda 10-30 min)...")
-    p = subprocess.run(cmd, cwd=dest, env=env)
+    # stdin vacío: build.cmd termina con `pause`
+    p = subprocess.run(to_cmdline(cmd), cwd=dest, env=env, stdin=subprocess.DEVNULL)
     exe = aseprite_exe(dest)
     if p.returncode != 0 or not exe.exists():
         raise HerramientaError(f"La compilación falló (código {p.returncode}). Mira la salida de arriba.")

@@ -37,9 +37,12 @@ def test_orden_de_compilacion():
     assert h.build_command(Path("x"), "Linux") == ["bash", "build.sh", "--auto", "--norun"]
     cmd = h.build_command(Path("x"), "Windows", vcvars=r"C:\VS\vcvars64.bat", git_sh=r"C:\Git\bin\sh.exe")
     assert cmd[:4] == ["cmd", "/d", "/s", "/c"]
-    assert "vcvars64.bat" in cmd[4] and "PATH=.;%PATH%" in cmd[4] and "build.sh --auto --norun" in cmd[4]
+    assert "vcvars64.bat" in cmd[4] and r".\build.cmd --auto --norun" in cmd[4]
     assert h.build_command(Path("x"), "Linux", incremental=True) == ["ninja", "-C", "build", "aseprite"]
     assert "ninja -C build aseprite" in h.build_command(Path("x"), "Windows", vcvars="v.bat", incremental=True)[4]
+    line = h.to_cmdline(cmd)
+    assert line.startswith('cmd /d /s /c "call "C:\\VS\\vcvars64.bat"') and '\\"' not in line
+    assert h.to_cmdline(["bash", "build.sh"]) == ["bash", "build.sh"]
     assert h.aseprite_exe(Path("b"), "Windows").name == "aseprite.exe"
     assert h.aseprite_exe(Path("b"), "Linux") == Path("b/build/bin/aseprite")
 
