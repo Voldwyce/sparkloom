@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from forja import audio, cli, godot
+from sparkloom import audio, cli, godot
 
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
 
@@ -69,20 +69,20 @@ def env(tmp_path):
     wf = tmp_path / "wf"
     wf.mkdir()
     base = {"1": {"class_type": "TextEncodeAceStepAudio", "inputs": {"tags": "", "text": ""},
-                  "_meta": {"title": "FORJA_PROMPT"}},
-            "2": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": 10}, "_meta": {"title": "FORJA_DURATION"}},
-            "3": {"class_type": "KSampler", "inputs": {"seed": 1}, "_meta": {"title": "FORJA_SEED"}}}
+                  "_meta": {"title": "SPARKLOOM_PROMPT"}},
+            "2": {"class_type": "EmptyLatentAudio", "inputs": {"seconds": 10}, "_meta": {"title": "SPARKLOOM_DURATION"}},
+            "3": {"class_type": "KSampler", "inputs": {"seed": 1}, "_meta": {"title": "SPARKLOOM_SEED"}}}
     music = dict(base, **{"4": {"class_type": "PrimitiveStringMultiline", "inputs": {"value": ""},
-                                "_meta": {"title": "FORJA_LYRICS"}}})
-    voice = {"1": {"class_type": "TTS", "inputs": {"text": ""}, "_meta": {"title": "FORJA_PROMPT"}},
-             "2": {"class_type": "PrimitiveString", "inputs": {"value": ""}, "_meta": {"title": "FORJA_VOICE_DESC"}},
-             "3": {"class_type": "LoadAudio", "inputs": {"audio": ""}, "_meta": {"title": "FORJA_AUDIO"}}}
+                                "_meta": {"title": "SPARKLOOM_LYRICS"}}})
+    voice = {"1": {"class_type": "TTS", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}},
+             "2": {"class_type": "PrimitiveString", "inputs": {"value": ""}, "_meta": {"title": "SPARKLOOM_VOICE_DESC"}},
+             "3": {"class_type": "LoadAudio", "inputs": {"audio": ""}, "_meta": {"title": "SPARKLOOM_AUDIO"}}}
     for n, w in (("sfx", base), ("music", music), ("voice", voice)):
         (wf / f"{n}.json").write_text(json.dumps(w))
     proj = tmp_path / "juego"
     proj.mkdir()
     (proj / "project.godot").write_text("[application]\n")
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'''out_dir = "{(tmp_path / 'out').as_posix()}"
 [comfy]
 url = "http://127.0.0.1:{srv.server_port}"
@@ -149,7 +149,7 @@ def test_cast_and_dialogue(env, capsys):
     res = json.loads(capsys.readouterr().out)
     assert [x["id"] for x in res["lineas"]] == ["rosa_puerta"]
     assert "nadie_002" in res["errores"]
-    # clonar: la referencia se sube y va al nodo FORJA_AUDIO
+    # clonar: la referencia se sube y va al nodo SPARKLOOM_AUDIO
     assert FakeAudioComfy.seen[-1]["3"]["inputs"]["audio"].endswith("ref.wav")
     man = json.loads((proj / "assets/audio/voces/_dialogos/dialogos.json").read_text())
     assert man["rosa_puerta"]["archivo"] == "rosa_puerta.ogg"

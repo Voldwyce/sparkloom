@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from pathlib import Path
 
-from forja import cli
+from sparkloom import cli
 
 from .test_core import fake_ai_sprite
 
@@ -30,7 +30,7 @@ class FakeComfy(BaseHTTPRequestHandler):
             wf = json.loads(data)["prompt"]
             pid = f"p{len(self.jobs)}"
             titles = {n.get("_meta", {}).get("title") for n in wf.values()}
-            self.jobs[pid] = "rig" if "FORJA_MESH" in titles else "img"
+            self.jobs[pid] = "rig" if "SPARKLOOM_MESH" in titles else "img"
             self._send(json.dumps({"prompt_id": pid, "node_errors": {}}).encode())
         else:
             self._send(json.dumps({"name": "subido.glb", "subfolder": "3d"}).encode())
@@ -58,17 +58,17 @@ def env(tmp_path):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     wf_dir = tmp_path / "wf"
     wf_dir.mkdir()
-    txt = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "FORJA_PROMPT"}}}
+    txt = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}}}
     (wf_dir / "a.json").write_text(json.dumps(txt))
     (wf_dir / "b.json").write_text(json.dumps(txt))
-    edit = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "FORJA_PROMPT"}},
-            "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "FORJA_IMAGE"}},
+    edit = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}},
+            "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "SPARKLOOM_IMAGE"}},
             "3": {"class_type": "LoraLoader", "inputs": {"lora_name": "x", "strength_model": 1.0},
-                  "_meta": {"title": "FORJA_LORA"}}}
+                  "_meta": {"title": "SPARKLOOM_LORA"}}}
     (wf_dir / "edit.json").write_text(json.dumps(edit))
     (wf_dir / "rig.json").write_text(json.dumps(
-        {"2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "FORJA_MESH"}}}))
-    cfg = tmp_path / "forja.toml"
+        {"2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "SPARKLOOM_MESH"}}}))
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'''out_dir = "{(tmp_path / 'out').as_posix()}"
 [comfy]
 url = "http://127.0.0.1:{srv.server_port}"
@@ -153,14 +153,14 @@ def test_selftest_quick(env, capsys, monkeypatch):
     proj.mkdir()
     (proj / "project.godot").write_text("")
     cfg.write_text(cfg.read_text() + f'\n[godot]\nproject = "{proj.as_posix()}"\n')
-    from forja import blender
+    from sparkloom import blender
     monkeypatch.setattr(blender, "run", lambda exe, script, args, timeout=0: {"blender": "test"})
     rc = cli.main(["--config", str(cfg), "selftest", "--quick"])
     rep = json.loads(capsys.readouterr().out)
     estados = {s["paso"]: s["estado"] for s in rep["pasos"]}
     assert rc == 0, rep
     assert estados["concepto"] == "ok" and estados["pixel"] == "ok" and estados["godot"] == "ok"
-    assert (proj / "assets/forja/_demo/forja_demo.tscn").is_file()
+    assert (proj / "assets/sparkloom/_demo/sparkloom_demo.tscn").is_file()
 
 
 def test_catalog_find_reuse(env, capsys):

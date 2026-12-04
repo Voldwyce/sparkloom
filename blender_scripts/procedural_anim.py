@@ -12,14 +12,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 
 def run(a):
     fc.reset_scene()
     objs = fc.import_any(a["input"])
     roots = [o for o in objs if o.parent is None]
-    root = bpy.data.objects.new("forja_raiz", None)
+    root = bpy.data.objects.new("sparkloom_raiz", None)
     bpy.context.scene.collection.objects.link(root)
     for o in roots:
         mw = o.matrix_world.copy()

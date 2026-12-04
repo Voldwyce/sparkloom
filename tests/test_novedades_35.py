@@ -11,26 +11,26 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageOps
 
-from forja import fallos, herramientas, spritecast, stacking
+from sparkloom import fallos, herramientas, spritecast, stacking
 
 REPO = Path(__file__).resolve().parent.parent
 
 
 # ------------------------------------------------------------ SpriteCast: piezas
 def test_huecos_y_reparto(tmp_path):
-    wf = {"1": {"_meta": {"title": "FORJA_IMAGE_3"}}, "2": {"_meta": {"title": "FORJA_IMAGE"}},
-          "3": {"_meta": {"title": "FORJA_IMAGE_2"}}, "4": {"_meta": {"title": "FORJA_PROMPT"}}}
-    assert spritecast.image_slots(wf) == ["FORJA_IMAGE", "FORJA_IMAGE_2", "FORJA_IMAGE_3"]
+    wf = {"1": {"_meta": {"title": "SPARKLOOM_IMAGE_3"}}, "2": {"_meta": {"title": "SPARKLOOM_IMAGE"}},
+          "3": {"_meta": {"title": "SPARKLOOM_IMAGE_2"}}, "4": {"_meta": {"title": "SPARKLOOM_PROMPT"}}}
+    assert spritecast.image_slots(wf) == ["SPARKLOOM_IMAGE", "SPARKLOOM_IMAGE_2", "SPARKLOOM_IMAGE_3"]
     imgs = []
     for i in range(5):
         p = tmp_path / f"{i}.png"
         Image.new("RGB", (40 + i, 30), (i * 40, 0, 0)).save(p)
         imgs.append(p)
-    a = spritecast.assign(imgs, ["FORJA_IMAGE", "FORJA_IMAGE_2", "FORJA_IMAGE_3"], tmp_path)
-    assert a["FORJA_IMAGE"] == imgs[0] and a["FORJA_IMAGE_2"] == imgs[1]
-    assert a["FORJA_IMAGE_3"].name == "_refs_extra.png"  # 3 sobrantes juntas en el último hueco
-    b = spritecast.assign(imgs[:1], ["FORJA_IMAGE", "FORJA_IMAGE_2"], tmp_path)
-    assert b["FORJA_IMAGE_2"] == imgs[0]  # faltan: se repite la guía
+    a = spritecast.assign(imgs, ["SPARKLOOM_IMAGE", "SPARKLOOM_IMAGE_2", "SPARKLOOM_IMAGE_3"], tmp_path)
+    assert a["SPARKLOOM_IMAGE"] == imgs[0] and a["SPARKLOOM_IMAGE_2"] == imgs[1]
+    assert a["SPARKLOOM_IMAGE_3"].name == "_refs_extra.png"  # 3 sobrantes juntas en el último hueco
+    b = spritecast.assign(imgs[:1], ["SPARKLOOM_IMAGE", "SPARKLOOM_IMAGE_2"], tmp_path)
+    assert b["SPARKLOOM_IMAGE_2"] == imgs[0]  # faltan: se repite la guía
     with pytest.raises(spritecast.SpriteCastError):
         spritecast.assign(imgs, [], tmp_path)
 
@@ -50,7 +50,7 @@ def test_enganche_idempotente(tmp_path):
     md.write_text("import os\n\ndef draw(prompt, imgs, out, size):\n" + spritecast.PATCH_ANCHOR + "    return 0.0\n")
     assert spritecast.apply_patch(tmp_path) is True
     assert spritecast.apply_patch(tmp_path) is False
-    assert md.read_text().count("SPRITECAST_BACKEND") == 1 and (sd / "forjadraw.py").exists()
+    assert md.read_text().count("SPRITECAST_BACKEND") == 1 and (sd / "sparkloomdraw.py").exists()
     md.write_text("def draw(prompt, imgs, out, size):\n    pass\n")
     with pytest.raises(spritecast.SpriteCastError):
         spritecast.apply_patch(tmp_path)
@@ -98,27 +98,27 @@ class FakeEdit(BaseHTTPRequestHandler):
 SC = herramientas.spritecast_dir()
 
 
-@pytest.mark.skipif(not herramientas.spritecast_installed(SC), reason="sin SpriteCast (forja herramienta spritecast)")
+@pytest.mark.skipif(not herramientas.spritecast_installed(SC), reason="sin SpriteCast (sparkloom herramienta spritecast)")
 def test_spritecast_objeto_con_comfyui_local(tmp_path):
     pytest.importorskip("playwright")
     srv = HTTPServer(("127.0.0.1", 0), FakeEdit)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    wf = {"1": {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"prompt": ""}, "_meta": {"title": "FORJA_PROMPT"}},
-          "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "FORJA_IMAGE"}},
-          "3": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "FORJA_IMAGE_2"}},
-          "4": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "FORJA_IMAGE_3"}},
+    wf = {"1": {"class_type": "TextEncodeQwenImageEditPlus", "inputs": {"prompt": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}},
+          "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "SPARKLOOM_IMAGE"}},
+          "3": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "SPARKLOOM_IMAGE_2"}},
+          "4": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "SPARKLOOM_IMAGE_3"}},
           "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1},
-                "_meta": {"title": "FORJA_SIZE"}},
+                "_meta": {"title": "SPARKLOOM_SIZE"}},
           "6": {"class_type": "KSampler", "inputs": {"seed": 0}}}
     (tmp_path / "wf.json").write_text(json.dumps(wf))
-    (tmp_path / "forja.toml").write_text(f'[comfy]\nurl = "http://127.0.0.1:{srv.server_port}"\n'
+    (tmp_path / "sparkloom.toml").write_text(f'[comfy]\nurl = "http://127.0.0.1:{srv.server_port}"\n'
                                          f'[workflows]\nspritecast = "{(tmp_path / "wf.json").as_posix()}"\n')
     (tmp_path / "arcade_cabinet.json").write_text((SC / "examples" / "arcade_cabinet.json").read_text())
-    env = {**os.environ, "FORJA_CONFIG": str(tmp_path / "forja.toml"),
+    env = {**os.environ, "SPARKLOOM_CONFIG": str(tmp_path / "sparkloom.toml"),
            "PYTHONPATH": os.pathsep.join([str(REPO), os.environ.get("PYTHONPATH", "")])}
     for step in (["isoprop", "render", "arcade_cabinet.json"], ["isoprop", "draw", "arcade_cabinet.json", "--yes"],
                  ["isoprop", "finish", "arcade_cabinet.json"]):
-        p = subprocess.run([sys.executable, "-m", "forja", "spritecast", *step], cwd=tmp_path, env=env,
+        p = subprocess.run([sys.executable, "-m", "sparkloom", "spritecast", *step], cwd=tmp_path, env=env,
                            capture_output=True, text=True, timeout=600)
         assert p.returncode == 0, p.stdout[-800:] + p.stderr[-800:]
     srv.shutdown()
@@ -162,7 +162,7 @@ def test_tira_render_y_horneado(tmp_path):
 
 
 def test_apilar_desde_tira(tmp_path, capsys):
-    from forja import cli
+    from sparkloom import cli
     p = _strip(tmp_path)
     cli.main(["apilar", str(p), "--capas", "6", "--direcciones", "4", "--out", str(tmp_path / "o")])
     res = json.loads(capsys.readouterr().out)

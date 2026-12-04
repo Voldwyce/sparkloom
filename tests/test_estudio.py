@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from forja import assetlist, bridge, newgame, playtest, tuning, webplay
+from sparkloom import assetlist, bridge, newgame, playtest, tuning, webplay
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -53,23 +53,23 @@ def test_tuning_ruta_por_motor(tmp_path):
 def test_autoload_generico(tmp_path):
     pg = tmp_path / "project.godot"
     pg.write_text('config_version=5\n[application]\nconfig/name="X"\n')
-    assert playtest.add_autoload(pg, "Tune", "res://assets/forja/_forja/forja_tune.gd")
+    assert playtest.add_autoload(pg, "Tune", "res://assets/sparkloom/_sparkloom/sparkloom_tune.gd")
     assert not playtest.add_autoload(pg, "Tune", "res://otra.gd")
-    assert playtest.add_autoload(pg, "Red", "res://assets/forja/_forja/forja_net.gd")
+    assert playtest.add_autoload(pg, "Red", "res://assets/sparkloom/_sparkloom/sparkloom_net.gd")
     txt = pg.read_text()
-    assert txt.count("[autoload]") == 1 and 'Tune="*res://assets/forja/_forja/forja_tune.gd"' in txt and "Red=" in txt
+    assert txt.count("[autoload]") == 1 and 'Tune="*res://assets/sparkloom/_sparkloom/sparkloom_tune.gd"' in txt and "Red=" in txt
 
 
 def test_plantilla_web_carga_ajuste(tmp_path):
     newgame.scaffold_web(tmp_path, "X", "phaser")
     main = (tmp_path / "src" / "main.js").read_text(encoding="utf-8")
     assert "loadTuning" in main and (tmp_path / "public" / "tuning.json").is_file()
-    assert "vite-plugin-forja" in (tmp_path / "vite.config.js").read_text(encoding="utf-8")
-    assert (tmp_path / "src" / "forja" / "tune.js").is_file() and (tmp_path / "src" / "forja" / "net.js").is_file()
+    assert "vite-plugin-sparkloom" in (tmp_path / "vite.config.js").read_text(encoding="utf-8")
+    assert (tmp_path / "src" / "sparkloom" / "tune.js").is_file() and (tmp_path / "src" / "sparkloom" / "net.js").is_file()
 
 
 def test_ayudantes_web_sin_imports_dinamicos():
-    for f in ("tune.js", "net.js", "vite-plugin-forja.js"):
+    for f in ("tune.js", "net.js", "vite-plugin-sparkloom.js"):
         js = (ROOT / "engine_files" / "web" / f).read_text(encoding="utf-8")
         assert "import(" not in js
         if shutil.which("node"):
@@ -79,13 +79,13 @@ def test_ayudantes_web_sin_imports_dinamicos():
 # ------------------------------------------------------------------ lista de assets
 def test_lista_de_assets(tmp_path):
     proj = tmp_path / "juego"
-    assets = proj / "assets" / "forja"
+    assets = proj / "assets" / "sparkloom"
     for kind, name in (("models", "zorro"), ("vfx", "hoguera"), ("audio", "pasos")):
         d = assets / kind / name
         d.mkdir(parents=True)
         (d / f"{name}.bin").write_bytes(b"x")
-    (assets / "vfx" / "hoguera" / "hoguera.tscn").write_text("zorro")   # lo de Forja no cuenta como uso
-    (proj / "main.gd").write_text('var z = preload("res://assets/forja/models/zorro/zorro.glb")\n')
+    (assets / "vfx" / "hoguera" / "hoguera.tscn").write_text("zorro")   # lo de Sparkloom no cuenta como uso
+    (proj / "main.gd").write_text('var z = preload("res://assets/sparkloom/models/zorro/zorro.glb")\n')
     (proj / "ui.js").write_text("load('farol')\n")
     assetlist.save(proj, [])
     for id_, k in (("zorro", "modelo"), ("hoguera", "vfx"), ("farol", "modelo"), ("cofre", "modelo")):
@@ -102,10 +102,10 @@ def test_lista_de_assets(tmp_path):
 
 
 def test_skills_de_trabajo():
-    for name in ("forja-juego", "forja-multijugador"):
+    for name in ("sparkloom-juego", "sparkloom-multijugador"):
         s = (ROOT / ".claude" / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
         assert s.startswith("---\nname: " + name)
-    assert "Apache 2.0" in (ROOT / ".claude" / "skills" / "forja-juego" / "SKILL.md").read_text(encoding="utf-8")
+    assert "Apache 2.0" in (ROOT / ".claude" / "skills" / "sparkloom-juego" / "SKILL.md").read_text(encoding="utf-8")
 
 
 # ------------------------------------------------------------------ multijugador
@@ -156,16 +156,16 @@ def test_puente_construye_comandos_seguros(tmp_path):
     png = tmp_path / "r.png"
     Image.new("RGB", (8, 8)).save(png)
     ref = {"mediaType": "image/png", "base64": base64.b64encode(png.read_bytes()).decode()}
-    c = bridge.build_command({"id": "a" * 32, "kind": "3d", "model": "forja-3d", "operation": "image",
+    c = bridge.build_command({"id": "a" * 32, "kind": "3d", "model": "sparkloom-3d", "operation": "image",
                               "references": [ref], "targetPolycount": 3000}, tmp_path)
     assert c[3:5] == ["make3d", "--auto"] and "--image" in c and c[c.index("--tris") + 1] == "3000"
-    c = bridge.build_command({"id": "b" * 32, "kind": "audio", "model": "forja-musica", "prompt": "calma; rm -rf /",
+    c = bridge.build_command({"id": "b" * 32, "kind": "audio", "model": "sparkloom-musica", "prompt": "calma; rm -rf /",
                               "durationSeconds": 9999, "loop": True}, tmp_path)
     assert c[c.index("--seconds") + 1] == "240.0" and "--loop" in c and all("`" not in x for x in c)
     with pytest.raises(SystemExit):
         bridge.build_command({"id": "c" * 32, "kind": "image", "model": "otro", "prompt": "x"}, tmp_path)
     with pytest.raises(SystemExit):
-        bridge.build_command({"id": "d" * 32, "kind": "image", "model": "forja-pixel", "prompt": ""}, tmp_path)
+        bridge.build_command({"id": "d" * 32, "kind": "image", "model": "sparkloom-pixel", "prompt": ""}, tmp_path)
 
 
 def test_puente_http_de_punta_a_punta(tmp_path):
@@ -181,7 +181,7 @@ def test_puente_http_de_punta_a_punta(tmp_path):
     try:
         base = f"http://127.0.0.1:{port}"
         req = urllib.request.Request(base + "/v1/jobs", data=json.dumps(
-            {"kind": "image", "model": "forja-concepto", "prompt": "zorro"}).encode(), method="POST")
+            {"kind": "image", "model": "sparkloom-concepto", "prompt": "zorro"}).encode(), method="POST")
         jid = json.loads(urllib.request.urlopen(req).read())["id"]
         for _ in range(100):
             st = json.loads(urllib.request.urlopen(f"{base}/v1/jobs/{jid}").read())
@@ -191,7 +191,7 @@ def test_puente_http_de_punta_a_punta(tmp_path):
         assert st["status"] == "done", st
         data = urllib.request.urlopen(base + st["outputs"][0]).read()
         assert data[:4] == b"\x89PNG"
-        assert "forja-3d" in json.loads(urllib.request.urlopen(base + "/v1/models").read())["3d"]
+        assert "sparkloom-3d" in json.loads(urllib.request.urlopen(base + "/v1/models").read())["3d"]
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{base}/v1/files/{jid}/..%2F..%2Fsecreto")
     finally:
@@ -199,7 +199,7 @@ def test_puente_http_de_punta_a_punta(tmp_path):
 
 
 def test_plugin_ohmygame():
-    d = ROOT / "integrations" / "ohmygame" / "forja-local"
+    d = ROOT / "integrations" / "ohmygame" / "sparkloom-local"
     m = json.loads((d / ".ohmygame-plugin" / "plugin.json").read_text(encoding="utf-8"))
     assert m["capabilities"]["network"] == ["127.0.0.1:8765"]          # solo el puente local
     assert m["engines"]["ohmygame-api"] == "^2.28.0"                   # HTTP local permitido desde la 2.28

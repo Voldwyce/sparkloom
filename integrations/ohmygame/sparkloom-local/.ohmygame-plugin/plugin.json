@@ -1,0 +1,87 @@
+{
+  "$schema": "https://www.ohmygame.ai/schema/plugin-2.json",
+  "id": "sparkloom/sparkloom-local",
+  "version": "0.1.0",
+  "engines": {
+    "ohmygame-api": "^2.28.0"
+  },
+  "displayName": "Sparkloom (modelos locales)",
+  "description": "Genera imágenes, pixel art, efectos de sonido, música y modelos 3D con tus modelos locales a través de Sparkloom (ComfyUI, Blender). Gratis por generación y sin que nada salga de tu PC. Necesita `sparkloom servir` en marcha.",
+  "icon": "./assets/icon.svg",
+  "capabilities": {
+    "network": ["127.0.0.1:8765"]
+  },
+  "contributes": {
+    "providers": [
+      {
+        "id": "sparkloom",
+        "title": "Sparkloom local",
+        "icon": "./assets/icon.svg",
+        "media": {
+          "adapter": "./media.js",
+          "image": {
+            "maxMinutes": 30,
+            "models": [
+              {
+                "id": "sparkloom-concepto",
+                "title": "Sparkloom · concepto",
+                "description": "Imagen de concepto con el modelo de imagen de tu perfil de Sparkloom.",
+                "resolutions": ["1K"],
+                "aspectRatios": ["1:1"],
+                "maxReferenceImages": 4
+              },
+              {
+                "id": "sparkloom-pixel",
+                "title": "Sparkloom · pixel art",
+                "description": "Sprite de pixel art real (rejilla, paleta, contorno) con el pipeline de Sparkloom.",
+                "resolutions": ["1K"],
+                "aspectRatios": ["1:1"],
+                "maxReferenceImages": 0
+              }
+            ]
+          },
+          "audio": {
+            "maxMinutes": 30,
+            "models": [
+              {
+                "id": "sparkloom-sfx",
+                "title": "Sparkloom · efectos de sonido",
+                "description": "MOSS-SoundEffect o Stable Audio, según tu configuración de Sparkloom.",
+                "kinds": ["sound-effect"],
+                "formats": ["wav"],
+                "minDurationSeconds": 0.5,
+                "maxDurationSeconds": 30
+              },
+              {
+                "id": "sparkloom-musica",
+                "title": "Sparkloom · música",
+                "description": "ACE-Step 1.5, en bucle sin corte si lo pides.",
+                "kinds": ["music"],
+                "formats": ["wav"],
+                "minDurationSeconds": 5,
+                "maxDurationSeconds": 240,
+                "loop": true,
+                "instrumental": true
+              }
+            ]
+          },
+          "3d": {
+            "maxMinutes": 90,
+            "models": [
+              {
+                "id": "sparkloom-3d",
+                "title": "Sparkloom · 3D",
+                "description": "TRELLIS.2 + limpieza en Blender: GLB listo para juego, con el número de triángulos pedido.",
+                "operations": ["text", "image"],
+                "maxReferenceImages": 1,
+                "polycount": { "min": 500, "max": 100000, "default": 8000, "presets": [2000, 8000, 30000] },
+                "texture": true,
+                "pbr": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

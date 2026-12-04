@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from forja import aseprite, herramientas as h
+from sparkloom import aseprite, herramientas as h
 
 
 def test_qremeshify_url_por_sistema():

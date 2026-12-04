@@ -4,4 +4,4 @@ etiquetas: [audio, revision, review]
 fecha: 2026-12-03
 ---
 
-Forja mide cada audio (duración, silencio, saturación, volumen, costura del bucle, bpm) y dibuja la forma de onda, pero no sabe si "suena bien". La elección final se hace escuchando en `forja review`, que tiene reproductor.
+Sparkloom mide cada audio (duración, silencio, saturación, volumen, costura del bucle, bpm) y dibuja la forma de onda, pero no sabe si "suena bien". La elección final se hace escuchando en `sparkloom review`, que tiene reproductor.

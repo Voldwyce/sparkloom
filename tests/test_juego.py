@@ -8,14 +8,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from forja import audio, ccgs, cli, notes, playtest, publish, review, trailer
+from sparkloom import audio, ccgs, cli, notes, playtest, publish, review, trailer
 
 FAKE_GODOT = r'''#!{py}
 import json, subprocess, sys
 from pathlib import Path
 from PIL import Image
 args = sys.argv[1:]
-scen = next(a.split("=", 1)[1] for a in args if a.startswith("--forja-playtest="))
+scen = next(a.split("=", 1)[1] for a in args if a.startswith("--sparkloom-playtest="))
 data = json.loads(Path(scen).read_text())
 out = Path(data["out_dir"]); shots = []
 for i, st in enumerate(data["steps"]):
@@ -28,11 +28,11 @@ if "--write-movie" in args:
     mv = args[args.index("--write-movie") + 1]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3",
                     "-c:v", "mjpeg", mv], check=True)
-print("FORJA_PLAYTEST start")
+print("SPARKLOOM_PLAYTEST start")
 if data.get("boom"):
     print("SCRIPT ERROR: Invalid call. Nonexistent function 'foo'.")
     print("   at: _ready (res://main.gd:3)")
-print("FORJA_PLAYTEST done failures=%d" % len(fails))
+print("SPARKLOOM_PLAYTEST done failures=%d" % len(fails))
 sys.exit(1 if fails else 0)
 '''
 
@@ -45,7 +45,7 @@ def game(tmp_path):
     exe = tmp_path / "godot"
     exe.write_text(FAKE_GODOT.format(py=sys.executable))
     exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{proj.as_posix()}"\n'
                    f'exe = "{exe.as_posix()}"\n')
     return tmp_path, proj, cfg
@@ -56,7 +56,7 @@ def test_autoload_registration(tmp_path):
     pg.write_text('[application]\n\n[autoload]\n\nOtro="*res://o.gd"\n\n[display]\nx=1\n')
     assert playtest.register_autoload(pg) and not playtest.register_autoload(pg)
     txt = pg.read_text()
-    assert txt.count("ForjaPlaytest=") == 1 and 'Otro="*res://o.gd"' in txt and "[display]" in txt
+    assert txt.count("SparkloomPlaytest=") == 1 and 'Otro="*res://o.gd"' in txt and "[display]" in txt
     pg2 = tmp_path / "p2.godot"
     pg2.write_text("[application]\n")
     playtest.register_autoload(pg2)
@@ -66,16 +66,16 @@ def test_autoload_registration(tmp_path):
 def test_scenario_and_log():
     s = playtest.load_scenario(None, "res://main.tscn", 3)
     assert s["steps"][0] == {"scene": "res://main.tscn"} and sum("screenshot" in x for x in s["steps"]) == 3
-    log = "x\nSCRIPT ERROR: boom\n   at: f (res://a.gd:1)\nWARNING: w\nFORJA_PLAYTEST done failures=0\n"
+    log = "x\nSCRIPT ERROR: boom\n   at: f (res://a.gd:1)\nWARNING: w\nSPARKLOOM_PLAYTEST done failures=0\n"
     p = playtest.parse_log(log)
     assert p["errores"] == ["boom at: f (res://a.gd:1)"] and p["avisos"] == ["w"] and p["terminado"]
     cmd = playtest.command("godot", Path("/p"), Path("/s.json"), Path("/m.avi"))
-    assert "--write-movie" in cmd and cmd[-1] == "--forja-playtest=/s.json" and cmd[-2] == "--"
+    assert "--write-movie" in cmd and cmd[-1] == "--sparkloom-playtest=/s.json" and cmd[-2] == "--"
 
 
 def test_gdscript_present():
-    gd = (Path(playtest.HERE) / "forja_playtest.gd").read_text()
-    for k in ("--forja-playtest=", "save_png", "Input.parse_input_event", "report.json", "get_tree().quit"):
+    gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text()
+    for k in ("--sparkloom-playtest=", "save_png", "Input.parse_input_event", "report.json", "get_tree().quit"):
         assert k in gd
 
 
@@ -86,8 +86,8 @@ def test_playtest_run(game, capsys):
     rc = cli.main(["--config", str(cfg), "playtest", str(scen)])
     res = json.loads(capsys.readouterr().out)
     assert rc == 1 and not res["ok"] and res["fallos"] and len(res["capturas"]) == 1
-    assert (proj / "addons/forja_playtest/forja_playtest.gd").is_file()
-    assert "ForjaPlaytest=" in (proj / "project.godot").read_text()
+    assert (proj / "addons/sparkloom_playtest/sparkloom_playtest.gd").is_file()
+    assert "SparkloomPlaytest=" in (proj / "project.godot").read_text()
     rc = cli.main(["--config", str(cfg), "playtest", "--seconds", "2"])
     res = json.loads(capsys.readouterr().out)
     assert rc == 0 and res["ok"] and Path(res["hoja"]).is_file()
@@ -149,7 +149,7 @@ def test_publish_check(tmp_path):
     wf2.write_text('{"1": {"inputs": {"unet_name": "flux-2-klein-9b.safetensors"}}}')
     out = tmp_path / "out" / "a"
     out.mkdir(parents=True)
-    (out / "forja_log.jsonl").write_text(json.dumps({"step": "audio_music", "workflow": "audio_music"}) + "\n" +
+    (out / "sparkloom_log.jsonl").write_text(json.dumps({"step": "audio_music", "workflow": "audio_music"}) + "\n" +
                                          json.dumps({"step": "concept"}) + "\n")
     res = publish.check(root, [tmp_path / "out"], [wf, wf2], naming="snake")
     assert [s["archivo"] for s in res["secretos"]] == ["config.gd"]
@@ -266,8 +266,8 @@ def test_provenance(ccgs_proj):
     f = ccgs_proj / "assets" / "sfx" / "a.ogg"
     f.parent.mkdir(parents=True)
     f.write_bytes(b"x")
-    ccgs.add_provenance(ccgs_proj, [f], "Forja", ["ACE-Step"])
-    ccgs.add_provenance(ccgs_proj, [f], "Forja", ["Stable Audio"])
+    ccgs.add_provenance(ccgs_proj, [f], "Sparkloom", ["ACE-Step"])
+    ccgs.add_provenance(ccgs_proj, [f], "Sparkloom", ["Stable Audio"])
     txt = (ccgs_proj / "assets/provenance.yaml").read_text()
     assert txt.count("- path: assets/sfx/a.ogg") == 1 and "Stable Audio" in txt and "origin: ai" in txt
 
@@ -279,7 +279,7 @@ def test_link_profile_and_naming(ccgs_proj, tmp_path, monkeypatch):
     assert p["project"] == {"engine": "godot", "naming": "snake"} and p["godot"]["assets_subdir"] == "assets"
     (ccgs_proj / "project.yaml").write_text("engine:\n  name: Unity\n")
     p = tomllib.loads(ccgs.profile_toml(ccgs_proj, "x"))
-    assert p["project"]["naming"] == "pascal" and p["godot"]["assets_subdir"] == "Assets/Forja"
+    assert p["project"]["naming"] == "pascal" and p["godot"]["assets_subdir"] == "Assets/Sparkloom"
     monkeypatch.setattr(cli, "NAMING", "pascal")
     assert cli.slugify("metal door slam") == "MetalDoorSlam"
     monkeypatch.setattr(cli, "NAMING", "snake")

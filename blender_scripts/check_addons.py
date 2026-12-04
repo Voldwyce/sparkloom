@@ -1,4 +1,4 @@
-"""Informa de los addons útiles para Forja instalados en este Blender."""
+"""Informa de los addons útiles para Sparkloom instalados en este Blender."""
 import os
 import sys
 
@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402  (bpy antes que addon_utils)
 import addon_utils  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 WANTED = {"quad_remesher": "Quad Remesher", "auto_rig_pro": "Auto-Rig Pro",
           "blender_mcp": "Blender MCP", "image_to_3d": "Image to 3D"}

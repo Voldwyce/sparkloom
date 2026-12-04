@@ -1,0 +1,96 @@
+---
+name: sparkloom-pixel
+description: Crea pixel art real para juegos en local (sprites, iconos con marco, tilesets con autotile, barajas de cartas, sprites isométricos y con normal maps) usando motores gratis (Z-Image, SDXL, FLUX) o renderizando modelos 3D, y lo retoca en Aseprite; lo entrega en el formato del motor del juego. Úsala cuando el usuario pida sprites, pixel art, iconos, tiles, cartas o animaciones 2D.
+---
+
+# Sparkloom Pixel: pixel art de verdad, con lo mínimo de trabajo para el usuario
+
+La IA genera imágenes que *parecen* pixel art. Sparkloom siempre las convierte en **cuadrícula real + paleta limitada + contorno limpio**. Usa el **perfil del juego** (`--profile ...`): fija tamaño, paleta, colores, contorno y estilo, para que todo el juego case.
+
+Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQuestion como indica la skill `sparkloom`.
+
+## Qué ruta usar
+
+| Necesita | Comando |
+|---|---|
+| Sprite suelto, retrato, objeto | `pixel "desc" --view side` |
+| Iconos de inventario | `icons "rusty key" "potion" ... --size 24` |
+| Suelo / terreno que encaje solo | `tileset "grass" --on "dirt" --tile 16` |
+| Baraja completa | `cards --generate`  |
+| Personaje animado coherente | `sprites3d <modelo animado>` |
+| Edificios / vehículos en isométrico | `sprites3d <glb> --camera iso --dirs 4` |
+| Plataformas / vista lateral | `sprites3d <glb> --camera lateral` (derecha e izquierda) |
+| Top-down (shooter, coches, naves) | `sprites3d <glb> --camera cenital` |
+| Objeto que gira suave en top-down (coche, árbol, torre) en falso 3D | `apilar <glb> --ancho 48` (tira de capas + 16 direcciones; skill `sprite-stacking` para pintarlo en tiempo real) |
+| Personaje/NPC/monstruo en 8 direcciones sin modelo 3D propio, o sentado en muebles | skill `sparkloom-spritecast` |
+| Luces 2D (estilo 2D-HD) | `sprites3d ... --normals` |
+| Imágenes que ya tiene | `pixelize ruta/*.png` |
+
+## Texto -> pixel (varios motores)
+
+`sparkloom --profile <juego> pixel "hooded rogue with a dagger" --view side --n 4`
+- Genera con todos los motores exportados (`zimage`, `zimage_alt`, `sdxl`, `flux`) y ordena por puntuación (`ranking`). Mira `px/_contact.png` con Read y elige por silueta legible, proporciones y fidelidad. La puntuación ayuda, pero tú decides.
+- Lleva la cuenta de qué motor gana más y díselo al usuario de vez en cuando.
+- Si el perfil tiene LoRA de estilo, se aplica solo (nodo `SPARKLOOM_LORA`): no hace falta tocar nada.
+
+## Iconos
+
+`sparkloom --profile <juego> icons "rusty key" "two AA batteries" "first aid kit" --size 24`
+Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
+
+## Tilesets (autotile 47 piezas)
+
+`sparkloom --profile <juego> tileset "dirty cracked white floor tiles" --on "dark wet concrete" --tile 16`
+- Crea el PNG, un `TileSet` `.tres` de Godot con el terreno configurado (pintas con la herramienta Terrains y elige la pieza sola) y `_preview.png` con un mapa de prueba. **Mira el preview**: que no se vean costuras y que los bordes se lean. Si la textura no te gusta, `--image-a`/`--image-b` con otra imagen.
+
+## Cartas
+
+`sparkloom --profile mi-juego cards --generate` (baraja española: 40 cartas + reverso; `--with-8-9` para 48; `--deck poker`).
+- Genera lo que falte: 4 iconos de palo + sota, caballo y rey de cada palo. Las cartas numéricas se componen solas con los iconos, como en una baraja real.
+- Revisa `cartas/baraja_preview.png`. Para rehacer una figura, borra `art/<palo>_<figura>.png` y repite, o mete una tuya en `art/`.
+
+## 3D -> sprites (personajes, edificios, vehículos)
+
+`sparkloom --profile <juego> sprites3d out/<n>/<n>_animated.glb --dirs 8`
+- `--camera` según el juego (si el perfil no lo fija en `[sprites] camera`):
+  `tresquartos` (RPG/acción, por defecto) · `lateral` (plataformas, 2 direcciones) · `frontal` (retratos, combate por turnos) · `cenital` (top-down) · `iso` (pixel art 2:1) · `isoreal` (isométrica matemática) · `estrategia` (RTS) · `giro` (24 vistas para escaparates o selección de personaje).
+- `--dirs` cambia las direcciones de la cámara; `--elev` fija el ángulo a mano.
+- `--normals` crea también `<n>_sheet_n.png` + `<n>_sheet_material.tres`: asígnalo como material del AnimatedSprite2D y reacciona a las luces 2D.
+- Revisa `<n>_sheet_x4.png` (y `_n_x4`): que no tiemble y todas las direcciones tengan el mismo tamaño.
+
+## Retoque final en Aseprite (lo haces tú)
+
+1. `sparkloom aseprite out/<n>/frames` → `.aseprite` con una etiqueta por animación.
+2. Retoca con el MCP `aseprite`: ojos, manos, brillos, píxeles que bailan entre frames. Revisa exportando ampliado.
+3. `sparkloom aseprite out/<n>/frames.aseprite --sheet` → vuelve a spritesheet + `.tres`.
+
+## A Godot
+
+`sparkloom godot <archivo>` (`--kind icons|tilesets|cards` si no es un sprite). Copia el PNG con sus `.tres`, normales y material, con rutas `res://` corregidas. Recuérdale una vez: *Default Texture Filter = Nearest*.
+
+## Reglas
+
+- Siempre perfil si es para un juego. No subas `--colors` por encima de 32.
+- Nunca entregues una imagen sin pasar por Sparkloom.
+- Solo motores gratis con uso comercial permitido.
+- Para listas largas, usa la skill `sparkloom-lote`.
+
+## Efectos visuales, interfaz, animación y variantes
+
+- **Efectos** (`sparkloom vfx <efecto> --godot`), tres motores:
+  1. **spritefx** (por defecto si está en `externos/spritefx`): la mejor calidad en pixel art. Efectos de serie: explosion, humo, fuego, chispas, impacto, magia, curar, polvo, tajo, rayo, portal, veneno, hielo, agua, meteoro, laser, escudo, fuegos, agujero_negro (o cualquier ejemplo de spritefx). Para un efecto **nuevo o a medida**, lee `externos/spritefx/SKILL.md` y sus `references/`, escribe el JSON del efecto (con la paleta del juego) y pásalo con `--spec efecto.json`; su auditoría para el build si algo está mal.
+  2. **IA** (`--motor ia --desc "..."`): imagen clave + Wan 2.2 imagen a vídeo; para efectos pintados o muy concretos. Más lento; revisa los frames.
+  3. **procedural** (`--motor procedural`): sin instalar nada (también `destello`); `--smooth` para juegos que no son pixel art.
+  4. **blender** (`--motor blender`, para juegos 3D o HD; usa `--smooth`): Blender sin abrirlo. Simulación Mantaflow para efectos de un disparo (`explosion`, `humo`, `polvo`) y volúmenes de ruido animado para **bucles perfectos** (`fuego`; `portal`/`magia`/`curar`/`veneno` dan un aura; `--tipo niebla` o `humo_bucle`). Render con Cycles y eliminación de ruido. Tarda minutos por efecto: úsalo para los efectos importantes. Mantaflow necesita el programa Blender ([blender] exe), no el módulo `bpy`.
+  5. **importado** (`--from-frames hoja.png --grid 8x8`, carpeta de PNG o vídeo): efectos hechos fuera, p. ej. simulados en EmberGen (de pago, local). Fondo negro -> transparente.
+  - **Carpeta vigilada** (`sparkloom vfx explosion --watch C:/ruta/exportaciones --smooth --godot`): cada hoja o vídeo que exportes ahí (EmberGen u otra herramienta) se instala solo. La rejilla va en el nombre (`fuego_loop_8x8.png`); `loop`/`bucle` en el nombre lo marca como bucle. `--once` procesa lo que haya y termina.
+  - **Diseño**: antes de inventar un efecto importante, carga la skill `vfx-realtime` (forma, tiempos, color, capas y presupuesto de rendimiento) y aplícala: anticipación-acción-continuación, núcleo aditivo con humo en mezcla normal, primero contraste de valor y después color.
+  En Godot deja también un `GPUParticles2D` y un `GPUParticles3D` (flipbook, para juegos 3D) listos; en web, la config de partículas de Phaser en el manifiesto y, para three.js, `threeFlipbook`/`threeBurst` en `sparkloom.js`; spritefx añade capa aditiva y emisiva. Para juegos 3D que no son pixel art, usa `--smooth`.
+- **Juice**: `sparkloom juice` (y la skill `game-feel` de awesome-gamedev-agent-skills para aplicarlo bien) instala sacudida de cámara, pausa al golpear, destellos, aplastar/estirar y números flotantes (Godot: autoload `Juice`; web: `juice.js`). Úsalo al montar combates o saltos: sin juice, un juego se siente plano.
+- **Interfaz**, dos caminos:
+  - **Con IA** (mejor para juegos con estética propia): `sparkloom ui --ai --style <estilo> [--desc "ornate fantasy wood and gold"]` → el modelo de imagen del perfil dibuja una hoja de elementos y Sparkloom los recorta en `_piezas.png` (con número y tipo probable). Mira la hoja, elige y monta: `sparkloom ui --name <mismo> --from-pieces --map panel=3 boton_normal=5 barra_fondo=7 barra_relleno=8 casilla=9 --godot` (calcula márgenes 9-slice y deriva hover/pulsado/desactivado si no los eliges).
+  - **Procedural** (rápido y limpio): `sparkloom ui --style pixel|redondeado|scifi|madera|minimal --font-size 8 --godot`.
+  Ambos dan tema de Godot (`_tema.tres`), CSS en web o bordes 9-slice en Unity. Revisa `contraste_texto` (≥ 4.5). Las guías de diseño de interfaz (HUD, foco con mando, zonas seguras) están en la skill `game-ui-ux` de awesome-gamedev-agent-skills.
+- **Fuentes**: `sparkloom font <ttf> --size 8` → fuente bitmap nítida (BMFont) con tildes, ñ, ¿ y ¡. Usa fuentes con licencia OFL.
+- **Animar sin rig** (2D): `sparkloom anim sprite.png --anims respirar saltitos golpe muerte --godot` (también flotar, girar, latir, temblar).
+- **Variantes de color**: `sparkloom recolor enemigo.png --n 3` (élite, veneno, hielo...).

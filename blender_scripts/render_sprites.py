@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import mathutils  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 DIRS8 = ["s", "se", "e", "ne", "n", "nw", "w", "sw"]  # giro +45º en Z, cámara mirando +Y
 
@@ -32,7 +32,7 @@ def set_action(arm, act):
 
 def normal_material():
     """Normal en espacio de cámara -> color (convención OpenGL: X derecha, Y arriba, Z hacia ti)."""
-    mat = bpy.data.materials.new("forja_normals")
+    mat = bpy.data.materials.new("sparkloom_normals")
     mat.use_nodes = True
     nt = mat.node_tree
     for n in list(nt.nodes):
@@ -63,7 +63,7 @@ def run(a):
         raise RuntimeError("El modelo no tiene mallas")
 
     # Pivote: giramos el modelo entero, no la cámara (encuadre idéntico en todas las direcciones)
-    pivot = bpy.data.objects.new("forja_pivot", None)
+    pivot = bpy.data.objects.new("sparkloom_pivot", None)
     scene.collection.objects.link(pivot)
     for o in objs:
         if o.parent is None:
@@ -95,7 +95,7 @@ def run(a):
     size = max(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z)
 
     elev = math.radians(min(89.9, float(a.get("elev", 30))))  # 90 exacto deja la cámara sin "arriba"
-    cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
+    cam = bpy.data.objects.new("sparkloom_cam", bpy.data.cameras.new("sparkloom_cam"))
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = size * 1.15
     scene.collection.objects.link(cam)

@@ -1,4 +1,4 @@
-# Forja · pruebas en cada cambio: Python, Blender (bpy), navegador (Playwright) y Godot de verdad.
+# Sparkloom · pruebas en cada cambio: Python, Blender (bpy), navegador (Playwright) y Godot de verdad.
 name: ci
 on: [push, pull_request, workflow_dispatch]
 
@@ -19,19 +19,19 @@ jobs:
           pip install -r requirements.txt pyflakes
           pip install bpy || echo "bpy no disponible para esta versión de Python: se saltan las pruebas de Blender"
           python -m playwright install --with-deps chromium
-          python -m forja herramienta qremeshify || echo "QRemeshify no descargado: se salta su prueba"
+          python -m sparkloom herramienta qremeshify || echo "QRemeshify no descargado: se salta su prueba"
           pip install scipy onnxruntime
-          python -m forja herramienta spritecast || echo "SpriteCast no descargado: se salta su prueba"
+          python -m sparkloom herramienta spritecast || echo "SpriteCast no descargado: se salta su prueba"
       - name: Godot (sin ventana)
         run: |
           curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
           unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot && chmod +x /usr/local/bin/godot
           godot --version
       - name: Lint
-        run: python -m pyflakes forja tests
-      - name: Pruebas (incluye Godot real con FORJA_GODOT)
+        run: python -m pyflakes sparkloom tests
+      - name: Pruebas (incluye Godot real con SPARKLOOM_GODOT)
         env:
-          FORJA_GODOT: godot
+          SPARKLOOM_GODOT: godot
         run: xvfb-run -a -s "-screen 0 1280x720x24" python -m pytest -q
       - name: Reglas del servidor multijugador (Colyseus)
         working-directory: engine_files/multiplayer/server

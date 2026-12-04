@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 SIM_KINDS = {
     #             flujo   flotación calor  vorticidad  disolver  emite(frames) velocidad
@@ -47,7 +47,7 @@ def _ramp(nt, colors):
 
 
 def _camera(scene, half_w, center_z):
-    cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
+    cam = bpy.data.objects.new("sparkloom_cam", bpy.data.cameras.new("sparkloom_cam"))
     scene.collection.objects.link(cam)
     cam.data.type = "ORTHO"
     cam.data.ortho_scale = half_w * 2
@@ -58,12 +58,12 @@ def _camera(scene, half_w, center_z):
 
 
 def _lights(scene, smoke):
-    world = bpy.data.worlds.new("forja_vfx")
+    world = bpy.data.worlds.new("sparkloom_vfx")
     world.use_nodes = True
     world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.35 if smoke else 0.0
     scene.world = world
     if smoke:
-        sun = bpy.data.objects.new("forja_sun", bpy.data.lights.new("forja_sun", "SUN"))
+        sun = bpy.data.objects.new("sparkloom_sun", bpy.data.lights.new("sparkloom_sun", "SUN"))
         sun.data.energy = 4.0
         sun.rotation_euler = (0.9, 0.4, 0.6)
         scene.collection.objects.link(sun)
@@ -122,11 +122,11 @@ def run_sim(a, scene):
     flow_type, alpha, beta, vort, dissolve, emit_frames, vel = SIM_KINDS[kind]
     dur = int(a.get("duracion", 48))
     res = int(a.get("res", 64))
-    tmp = a.get("cache") or tempfile.mkdtemp(prefix="forja_manta_")
+    tmp = a.get("cache") or tempfile.mkdtemp(prefix="sparkloom_manta_")
 
     bpy.ops.mesh.primitive_cube_add(size=4, location=(0, 0, 1.6))
     dom = bpy.context.object
-    dom.name = "forja_domain"
+    dom.name = "sparkloom_domain"
     md = dom.modifiers.new("Fluid", "FLUID")
     md.fluid_type = "DOMAIN"
     ds = md.domain_settings
@@ -151,7 +151,7 @@ def run_sim(a, scene):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=0.45 if kind == "explosion" else 0.35,
                                               location=(0, 0, 0.5))
     em = bpy.context.object
-    em.name = "forja_emisor"
+    em.name = "sparkloom_emisor"
     fm = em.modifiers.new("Fluid", "FLUID")
     fm.fluid_type = "FLOW"
     fs = fm.flow_settings
@@ -176,7 +176,7 @@ def run_sim(a, scene):
     em.hide_render = True
 
     smoke = kind in ("humo", "polvo")
-    mat = _volume_material("forja_gas", smoke or kind == "explosion", a.get("ramp") or DEFAULT_RAMP,
+    mat = _volume_material("sparkloom_gas", smoke or kind == "explosion", a.get("ramp") or DEFAULT_RAMP,
                            emission_attr=None if smoke else "flame", density=6.0 if smoke else 5.0)
     dom.data.materials.append(mat)
     _lights(scene, True)
@@ -184,7 +184,7 @@ def run_sim(a, scene):
     scene.frame_start, scene.frame_end = 1, dur
     if not bpy.app.binary_path:
         raise RuntimeError("Mantaflow no funciona con Blender como módulo de Python (bpy de pip): usa el programa "
-                           "Blender ([blender] exe en forja.toml) o el modo 'ruido'")
+                           "Blender ([blender] exe en sparkloom.toml) o el modo 'ruido'")
     bpy.context.view_layer.objects.active = dom
     try:  # hornear antes de renderizar es lo más fiable en segundo plano
         with bpy.context.temp_override(object=dom, active_object=dom, selected_objects=[dom]):
@@ -205,8 +205,8 @@ def run_noise(a, scene):
     total = n + extra
     bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1))
     vol = bpy.context.object
-    vol.name = "forja_volumen"
-    mat = bpy.data.materials.new("forja_ruido")
+    vol.name = "sparkloom_volumen"
+    mat = bpy.data.materials.new("sparkloom_ruido")
     mat.use_nodes = True
     nt = mat.node_tree
     for nd in list(nt.nodes):

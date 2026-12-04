@@ -4,35 +4,35 @@ Precios de diciembre de 2026, en euros con IVA. Pueden cambiar.
 
 ## Imprescindible
 
-**Nada: 0 €.** Lo que antes era de pago tiene sustituto gratis que Forja instala o compila por ti:
+**Nada: 0 €.** Lo que antes era de pago tiene sustituto gratis que Sparkloom instala o compila por ti:
 
 | Antes (de pago) | Ahora (gratis) | Cómo | Diferencia |
 |---|---|---|---|
-| Quad Remesher (~155 €) | **QRemeshify** (GPL-3, QuadWild Bi-MDF) | `forja herramienta qremeshify`; desde entonces `--kind character/creature` lo usa solo (`--retopo auto`) | Parecida. Mejor en piezas con agujeros y aristas duras; peor en formas en espiral. Si falla, Forja cae a QuadriFlow |
-| Aseprite (16,79 €) | **Aseprite compilado** desde su código oficial | `forja herramienta aseprite` (en Windows, `--deps` instala Git, CMake, Ninja y VS Build Tools con winget) | Ninguna: es el mismo programa. Su EULA permite compilarlo para ti y vender lo que hagas; **no** permite pasar el ejecutable a nadie |
-| UVPackmaster | Empaquetador moderno de Blender (forma cóncava exacta + rotación libre), ya usado por `forja process` y `forja lightmap` | Automático | Algo menos denso. Para apurar a mano: **Packer-IO** (gratis, uso comercial) con **UnwrellaConnect** (MIT, Blender 4.2+) |
+| Quad Remesher (~155 €) | **QRemeshify** (GPL-3, QuadWild Bi-MDF) | `sparkloom herramienta qremeshify`; desde entonces `--kind character/creature` lo usa solo (`--retopo auto`) | Parecida. Mejor en piezas con agujeros y aristas duras; peor en formas en espiral. Si falla, Sparkloom cae a QuadriFlow |
+| Aseprite (16,79 €) | **Aseprite compilado** desde su código oficial | `sparkloom herramienta aseprite` (en Windows, `--deps` instala Git, CMake, Ninja y VS Build Tools con winget) | Ninguna: es el mismo programa. Su EULA permite compilarlo para ti y vender lo que hagas; **no** permite pasar el ejecutable a nadie |
+| UVPackmaster | Empaquetador moderno de Blender (forma cóncava exacta + rotación libre), ya usado por `sparkloom process` y `sparkloom lightmap` | Automático | Algo menos denso. Para apurar a mano: **Packer-IO** (gratis, uso comercial) con **UnwrellaConnect** (MIT, Blender 4.2+) |
 
 Compra solo si notas la diferencia con tus modelos: **Quad Remesher Pro perpetua (~155 €)** para personajes que QRemeshify no deje bien (las licencias *Indie* no permiten uso comercial), o **Aseprite en Steam (16,79 €)** si prefieres actualizaciones automáticas y apoyar a sus autores.
 
 ## Opcional: 3D de alto nivel
 
-No hace falta: `forja lightmap` ya hornea sin ruido (OIDN) y `forja vfx --motor blender` hace fuego, humo y explosiones. Solo si un juego concreto lo pide:
+No hace falta: `sparkloom lightmap` ya hornea sin ruido (OIDN) y `sparkloom vfx --motor blender` hace fuego, humo y explosiones. Solo si un juego concreto lo pide:
 
 | Qué | Para qué | Precio |
 |---|---|---|
-| **EmberGen** (JangaFX), licencia permanente indie | Fuego, humo y explosiones simulados en tiempo real y exportados como hojas de frames (flipbooks): `forja vfx --watch <carpeta>` instala solo cada hoja que exportes. Aún no se puede manejar por código (JangaFX promete API para el 1.er trimestre de 2027), así que el diseño del efecto es manual. Windows y Linux | **~300 $** pago único con 12 meses de actualizaciones (mantenimiento opcional después). Ingresos < 1 M$ |
+| **EmberGen** (JangaFX), licencia permanente indie | Fuego, humo y explosiones simulados en tiempo real y exportados como hojas de frames (flipbooks): `sparkloom vfx --watch <carpeta>` instala solo cada hoja que exportes. Aún no se puede manejar por código (JangaFX promete API para el 1.er trimestre de 2027), así que el diseño del efecto es manual. Windows y Linux | **~300 $** pago único con 12 meses de actualizaciones (mantenimiento opcional después). Ingresos < 1 M$ |
 | **Light Bake** (Superhive / Blender Market), opcional | Lightmaps **sin ruido** y **probes** (luz para personajes que se mueven por una escena horneada), con exportación glTF. Merece la pena en juegos three.js con escenas grandes horneadas; en Godot no hace falta (LightmapGI ya lo hace) | **25 $**, GPL, Blender 4.2 a 5.2 |
 
-Alternativas gratis a EmberGen (ninguna igual de rápida): **Niagara Fluids + Niagara Baker** de Unreal (simulación en GPU y exporta la hoja de frames; revisa la EULA de Unreal si el juego no es de Unreal), **Mantaflow** de Blender (más lento) y hojas ya hechas con licencia CC0 (las de Unity y los VDB gratis de JangaFX). Todas entran con `forja vfx --from-frames`. Y sin salir de Forja: `forja vfx --motor blender` simula con Mantaflow o anima volúmenes de ruido en Blender, automáticamente.
+Alternativas gratis a EmberGen (ninguna igual de rápida): **Niagara Fluids + Niagara Baker** de Unreal (simulación en GPU y exporta la hoja de frames; revisa la EULA de Unreal si el juego no es de Unreal), **Mantaflow** de Blender (más lento) y hojas ya hechas con licencia CC0 (las de Unity y los VDB gratis de JangaFX). Todas entran con `sparkloom vfx --from-frames`. Y sin salir de Sparkloom: `sparkloom vfx --motor blender` simula con Mantaflow o anima volúmenes de ruido en Blender, automáticamente.
 
 Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blender con eliminación de ruido, pero parado en Blender 3.x) y **three.quarks** (MIT, editor visual de partículas para three.js).
 
 ## Ya no hace falta
 
-- **Retro Diffusion**: su modelo local es de la generación SD 1.5 y nadie ha demostrado que supere a los motores gratis con el postprocesado de Forja. Lo sustituyen Z-Image Turbo y SDXL con LoRAs de pixel art.
+- **Retro Diffusion**: su modelo local es de la generación SD 1.5 y nadie ha demostrado que supere a los motores gratis con el postprocesado de Sparkloom. Lo sustituyen Z-Image Turbo y SDXL con LoRAs de pixel art.
 
 - **Auto-Rig Pro**: lo sustituye Make-It-Animatable (gratis, Apache 2.0, esqueleto compatible con Mixamo, sin marcadores).
-- **Image to 3D 3**: Forja ya hace lo mismo con ComfyUI.
+- **Image to 3D 3**: Sparkloom ya hace lo mismo con ComfyUI.
 
 ## Gratis
 
@@ -40,7 +40,7 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 - LoRAs de pixel art: `tarn59/pixel_art_style_lora_z_image_turbo`, `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo`, `nerijs/pixel-art-xl`, `Limbicnation/pixel-art-lora` (revisa la licencia de cada una antes de vender)
 - ComfyUI-BrainDead (Make-It-Animatable)
 - Blender, blender-mcp, aseprite-live-mcp, Godot 4
-- QRemeshify (GPL-3; Forja lo usa como programa aparte, no lo incluye), Packer-IO y UnwrellaConnect (MIT)
+- QRemeshify (GPL-3; Sparkloom lo usa como programa aparte, no lo incluye), Packer-IO y UnwrellaConnect (MIT)
 - SpriteCast (MIT; se instala aparte en `externos/`), sprite-stacking (MIT), guías y semilla de fallos de OpenGame (Apache 2.0), Qwen-Image-Edit-2511 y FLUX.2 klein 4B (Apache 2.0)
 - Descartados: la API de OpenAI y Tripo/Meshy que usa SpriteCast por defecto (de pago, en la nube); FLUX.2 klein 9B y dev (no comerciales)
 - Mixamo (cuenta gratis de Adobe) para la biblioteca de animaciones
@@ -48,7 +48,7 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 - Sonido: ACE-Step 1.5 (MIT, música), Kokoro y Qwen3-TTS (Apache 2.0, voces), Chatterbox (MIT, clonado de voz), MOSS-SoundEffect v2.0 (Apache 2.0, efectos y ambientes), Stable Audio 3 Small (efectos; licencia comunitaria gratis por debajo de 1 M$ de ingresos al año, con registro en stability.ai)
 - ffmpeg (sonido, grabaciones y tráilers)
 - Multijugador: Colyseus (MIT, servidor y SDK para web, Godot, Unity...) y la red integrada de Godot (ENet)
-- OhMyGame (Apache 2.0): integración opcional con `forja servir` y su plugin en `integrations/ohmygame/forja-local`
+- OhMyGame (Apache 2.0): integración opcional con `sparkloom servir` y su plugin en `integrations/ohmygame/sparkloom-local`
 
 ## No usar
 

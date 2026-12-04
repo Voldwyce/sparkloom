@@ -1,5 +1,5 @@
 """Pruebas con Godot de verdad (sin ventana para cargar recursos; con servidor X virtual para jugar).
-Se ejecutan solo si FORJA_GODOT apunta al ejecutable de Godot 4 (lo hace el CI de GitHub Actions).
+Se ejecutan solo si SPARKLOOM_GODOT apunta al ejecutable de Godot 4 (lo hace el CI de GitHub Actions).
 """
 import json
 import os
@@ -9,23 +9,23 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from forja import cli, playtest
+from sparkloom import cli, playtest
 
-GODOT = os.environ.get("FORJA_GODOT")
+GODOT = os.environ.get("SPARKLOOM_GODOT")
 pytestmark = pytest.mark.skipif(not GODOT or not (shutil.which(GODOT) or Path(GODOT).is_file()),
-                                reason="sin Godot (define FORJA_GODOT)")
+                                reason="sin Godot (define SPARKLOOM_GODOT)")
 
 
 @pytest.fixture()
 def proj(tmp_path, monkeypatch):
     (tmp_path / "profiles").mkdir()
     (tmp_path / "palettes").mkdir()
-    monkeypatch.setattr(cli, "__file__", str(tmp_path / "forja" / "cli.py"))
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
     cli.main(["new", "Real", "--template", "ninguna", "--engine", "godot", "--dim", "2d", "--dir", str(tmp_path)])
     p = tmp_path / "real"
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{p.as_posix()}"\n'
-                   f'assets_subdir = "assets/forja"\nexe = "{GODOT}"\n')
+                   f'assets_subdir = "assets/sparkloom"\nexe = "{GODOT}"\n')
     return p, cfg
 
 
@@ -58,7 +58,7 @@ def test_playtest_and_control(proj, capsys):
     rc = cli.main(["--config", str(cfg), "playtest", "--seconds", "2"])
     res = j(capsys)
     assert rc == 0 and res["ok"] and len(res["capturas"]) == 2, res
-    assert "ForjaPlaytest=" in (p / "project.godot").read_text()
+    assert "SparkloomPlaytest=" in (p / "project.godot").read_text()
     cli.main(["--config", str(cfg), "play", "start"])
     res = j(capsys)
     try:

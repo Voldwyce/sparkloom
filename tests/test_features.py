@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from forja import cards, config, godot, pixel, sheet, tileset
+from sparkloom import cards, config, godot, pixel, sheet, tileset
 
 from .test_core import fake_ai_sprite
 
@@ -69,12 +69,12 @@ def test_godot_install(tmp_path):
     (src / "barril.glb").write_bytes(b"glTF")
     Image.new("RGBA", (8, 8)).save(src / "pj_sheet.png")
     (src / "pj_sheet.tres").write_text('[ext_resource type="Texture2D" path="res://pj_sheet.png" id="1_tex"]')
-    out = godot.install(proj, "assets/forja", "models", "barril", [src / "barril.glb"])
-    tscn = proj / "assets/forja/models/barril/barril.tscn"
-    assert tscn.is_file() and 'path="res://assets/forja/models/barril/barril.glb"' in tscn.read_text()
-    godot.install(proj, "assets/forja", "sprites", "pj", [src / "pj_sheet.png"])
-    t = (proj / "assets/forja/sprites/pj/pj_sheet.tres").read_text()
-    assert 'path="res://assets/forja/sprites/pj/pj_sheet.png"' in t and len(out) == 2
+    out = godot.install(proj, "assets/sparkloom", "models", "barril", [src / "barril.glb"])
+    tscn = proj / "assets/sparkloom/models/barril/barril.tscn"
+    assert tscn.is_file() and 'path="res://assets/sparkloom/models/barril/barril.glb"' in tscn.read_text()
+    godot.install(proj, "assets/sparkloom", "sprites", "pj", [src / "pj_sheet.png"])
+    t = (proj / "assets/sparkloom/sprites/pj/pj_sheet.tres").read_text()
+    assert 'path="res://assets/sparkloom/sprites/pj/pj_sheet.png"' in t and len(out) == 2
 
 
 def test_icon_draw_text():

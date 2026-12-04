@@ -1,6 +1,6 @@
 """Convierte una malla generada por IA en un asset listo para Godot.
 
-Uso (lo lanza forja):  blender -b --python process_mesh.py -- args.json
+Uso (lo lanza sparkloom):  blender -b --python process_mesh.py -- args.json
 
 args: input, output, name, height, tris, tex,
       retopo (auto|qremeshify|quadriflow|decimate|voxel|none), qremeshify_path,
@@ -18,7 +18,7 @@ import bpy  # noqa: E402  (bpy antes que bmesh)
 import bmesh  # noqa: E402
 import mathutils  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 
 # ------------------------------------------------------------------ helpers
@@ -122,7 +122,7 @@ def decimate(obj, target_tris):
     n = tri_count(obj)
     if n <= target_tris:
         return
-    mod = obj.modifiers.new("forja_dec", "DECIMATE")
+    mod = obj.modifiers.new("sparkloom_dec", "DECIMATE")
     mod.decimate_type = "COLLAPSE"
     mod.ratio = max(0.0005, target_tris / n)
     mod.use_collapse_triangulate = False
@@ -332,7 +332,7 @@ def previews(scene, objs, out_dir, name, size=384) -> list:
     mn, mx = fc.world_bbox(objs)
     center = (mn + mx) / 2
     radius = max((mx - mn).length / 2, 1e-3)
-    cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
+    cam = bpy.data.objects.new("sparkloom_cam", bpy.data.cameras.new("sparkloom_cam"))
     scene.collection.objects.link(cam)
     scene.camera = cam
     cam.data.lens = 50
@@ -349,7 +349,7 @@ def previews(scene, objs, out_dir, name, size=384) -> list:
 
     paths = [shoot(lbl, ang) for lbl, ang in (("front", 0), ("34", 45), ("side", 90), ("back", 180))]
     # Vista de alambre para revisar la topología
-    wmat = bpy.data.materials.new("forja_wire")
+    wmat = bpy.data.materials.new("sparkloom_wire")
     wmat.use_nodes = True
     bs = next(n for n in wmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     bs.inputs["Base Color"].default_value = (0.02, 0.02, 0.02, 1)

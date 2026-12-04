@@ -30,7 +30,7 @@ if #items == 0 then error("No hay frames PNG en " .. dir) end
 
 local spr = Sprite(w, h, ColorMode.RGB)
 local layer = spr.layers[1]
-layer.name = "forja"
+layer.name = "sparkloom"
 local ranges = {}
 for i, it in ipairs(items) do
   local frame = (i == 1) and spr.frames[1] or spr:newEmptyFrame()
@@ -46,4 +46,4 @@ for _, a in ipairs(anims) do
   end
 end
 spr:saveAs(out)
-print("FORJA_RESULT {\"frames\": " .. #items .. ", \"tags\": " .. #anims .. "}")
+print("SPARKLOOM_RESULT {\"frames\": " .. #items .. ", \"tags\": " .. #anims .. "}")

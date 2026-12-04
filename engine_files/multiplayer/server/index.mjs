@@ -11,5 +11,5 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).p
   const puerto = Number(process.env.PORT || 2567);
   if (process.env.LATENCIA) server.simulateLatency(Number(process.env.LATENCIA));  // probar con lag
   await server.listen(puerto);
-  console.log(`[forja] servidor multijugador en ws://localhost:${puerto}`);
+  console.log(`[sparkloom] servidor multijugador en ws://localhost:${puerto}`);
 }

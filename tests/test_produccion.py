@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from forja import (anim, audio, cli, engines, explore, extras, i18n, levels, music_layers, optimize, release, sim,
+from sparkloom import (anim, audio, cli, engines, explore, extras, i18n, levels, music_layers, optimize, release, sim,
                    speech, tileset, ui, verify, vfx)
 
 HAS_FFMPEG = shutil.which("ffmpeg") is not None
@@ -23,9 +23,9 @@ def godot_proj(tmp_path):
     proj.mkdir()
     (proj / "project.godot").write_text('config_version=5\n\n[application]\n\nconfig/name="Prueba"\n\n[input]\n\n'
                                         'jump={"deadzone": 0.5}\nshoot={"deadzone": 0.5}\nui_accept={}\n')
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{proj.as_posix()}"\n'
-                   'assets_subdir = "assets/forja"\nexe = "no-existe-godot"\n')
+                   'assets_subdir = "assets/sparkloom"\nexe = "no-existe-godot"\n')
     return tmp_path, proj, cfg
 
 
@@ -39,7 +39,7 @@ def run_cli(cfg, *args, capsys):
 def test_verify_static(godot_proj, capsys):
     tmp, proj, cfg = godot_proj
     rc, res = run_cli(cfg, "vfx", "explosion", "--size", "32", "--godot", capsys=capsys)
-    assert Path(res["particulas_godot"]).is_file() and res["juice"].endswith("forja_juice.gd")
+    assert Path(res["particulas_godot"]).is_file() and res["juice"].endswith("sparkloom_juice.gd")
     p3 = Path(res["particulas_godot_3d"]).read_text(encoding="utf-8")
     assert "GPUParticles3D" in p3 and "explosion_sheet.png" in p3
     rc, res = run_cli(cfg, "ui", "--style", "pixel", "--font-size", "8", "--godot", capsys=capsys)
@@ -47,9 +47,9 @@ def test_verify_static(godot_proj, capsys):
     rc, res = run_cli(cfg, "verify", capsys=capsys)
     assert rc == 0 and res["ok"] and res["estatico"]["revisados"] > 10 and res["godot"]["estado"] == "saltado", res
     # romper cosas: un .tres que apunta a un archivo que no existe y un GLB falso
-    t = next((proj / "assets/forja/vfx").rglob("*_particulas.tscn"))
+    t = next((proj / "assets/sparkloom/vfx").rglob("*_particulas.tscn"))
     t.write_text(t.read_text().replace(".png", "_no.png"))
-    (proj / "assets/forja/roto.glb").write_bytes(b"glTF" + b"\0" * 30)
+    (proj / "assets/sparkloom/roto.glb").write_bytes(b"glTF" + b"\0" * 30)
     rc, res = run_cli(cfg, "verify", capsys=capsys)
     errs = {Path(e["archivo"]).name: e["error"] for e in res["estatico"]["errores"]}
     assert rc == 1 and "roto.glb" in errs and any("no existe" in v for v in errs.values())
@@ -108,7 +108,7 @@ def web_proj(tmp_path):
     proj = tmp_path / "web"
     proj.mkdir()
     (proj / "index.html").write_text(WEB_GAME)
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[project]\nengine = "web"\n'
                    f'[godot]\nproject = "{proj.as_posix()}"\n')
     return tmp_path, proj, cfg
@@ -150,7 +150,7 @@ def test_sim(tmp_path, capsys):
     script = tmp_path / "combate.py"
     script.write_text("import random,sys,json\nr=random.Random(int(sys.argv[1]))\nhp=r.randint(5,30)\n"
                       "print('log'); print(json.dumps({'gana': hp>12, 'turnos': hp//3, 'final': r.choice(['a','b'])}))\n")
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n')
     rc, res = run_cli(cfg, "sim", f'"{sys.executable}" "{script}" {{seed}}', "--runs", "40", capsys=capsys)
     m = res["por_parametros"][0]["metricas"]
@@ -185,7 +185,7 @@ def test_ui_styles_and_themes(tmp_path):
     th = ui.godot_theme(meta, "res://ui/x")
     assert th.startswith('[gd_resource type="Theme"') and "Button/styles/hover" in th and "texture_margin_left" in th
     css = ui.css_theme(meta, "/assets/ui")
-    assert ".forja-boton:hover" in css and "border-image" in css
+    assert ".sparkloom-boton:hover" in css and "border-image" in css
     assert ui.contrast((0, 0, 0), (255, 255, 255)) == 21.0
 
 
@@ -314,8 +314,8 @@ def test_levels(tmp_path, kind):
 def test_level_godot_install(godot_proj, capsys):
     tmp, proj, cfg = godot_proj
     rc, res = run_cli(cfg, "level", "cueva", "--seed", "3", "--godot", capsys=capsys)
-    assert res["completable"] and res["cargador"].endswith("forja_level.gd")
-    assert (proj / "assets/forja/niveles" / res["nivel"] / f"{res['nivel']}.json").is_file()
+    assert res["completable"] and res["cargador"].endswith("sparkloom_level.gd")
+    assert (proj / "assets/sparkloom/niveles" / res["nivel"] / f"{res['nivel']}.json").is_file()
 
 
 # ------------------------------------------------------------------ optimizar, música, animación
@@ -386,7 +386,7 @@ def test_a11y_and_recolor(tmp_path):
 def test_status_and_radar(tmp_path):
     out = tmp_path / "out"
     (out / "silla").mkdir(parents=True)
-    (out / "silla/forja_log.jsonl").write_text("{}\n")
+    (out / "silla/sparkloom_log.jsonl").write_text("{}\n")
     (out / "sonido/golpe").mkdir(parents=True)
     data = extras.status(out, None, None, [{"id": "ASSET-001", "nombre": "x", "estado": "Needed"}],
                          {"silla": {"estado": "aprobado"}})
@@ -413,14 +413,14 @@ def test_unity_ui_border(tmp_path):
 
 
 def test_profile_examples_parse():
-    for f in ("forja.example.toml", "profiles/_ejemplo.toml", "lotes/ejemplo.toml",
+    for f in ("sparkloom.example.toml", "profiles/_ejemplo.toml", "lotes/ejemplo.toml",
               "godot_files/playtest/ejemplo.toml"):
         tomllib.loads((Path(__file__).resolve().parent.parent / f).read_text(encoding="utf-8"))
 
 
 # ------------------------------------------------------------------ spritefx e IA (sin ejecutar modelos)
 def test_spritefx_sheet_conversion(tmp_path):
-    from forja import vfx_engines
+    from sparkloom import vfx_engines
     sheets = tmp_path / "fx" / "boom" / "sheets"
     sheets.mkdir(parents=True)
     strip = Image.new("RGBA", (16 * 5, 16))
@@ -449,7 +449,7 @@ def test_spritefx_sheet_conversion(tmp_path):
 
 
 def test_black_to_alpha():
-    from forja import vfx_engines
+    from sparkloom import vfx_engines
     im = Image.new("RGB", (8, 8), (0, 0, 0))
     im.putpixel((4, 4), (255, 200, 50))
     a = np.asarray(vfx_engines.black_to_alpha(im))
@@ -457,7 +457,7 @@ def test_black_to_alpha():
 
 
 def test_ui_ai_pieces_and_kit(tmp_path, godot_proj, capsys):
-    from forja import ui_ai
+    from sparkloom import ui_ai
     sheet = Image.new("RGB", (400, 300), (255, 0, 255))
     d = ImageDraw.Draw(sheet)
     d.rectangle([20, 20, 180, 140], fill=(60, 50, 40), outline=(200, 170, 90), width=4)    # panel

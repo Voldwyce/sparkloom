@@ -1,9 +1,9 @@
-"""Adapta un GLB de Forja a otro motor.
+"""Adapta un GLB de Sparkloom a otro motor.
 
 args: input, output (.glb o .fbx), colliders: "ucx" | "separate" | "keep" | "drop",
       target: unity | unreal | web | generic (ajustes de ejes/escala del FBX),
       collision_output (para "separate")
-Las colisiones de Forja vienen con sufijo de Godot (-convcolonly / -colonly):
+Las colisiones de Sparkloom vienen con sufijo de Godot (-convcolonly / -colonly):
 - ucx: Unreal las reconoce si se llaman UCX_<malla>_NN (solo convexas; las exactas se quitan
        y se usa la malla como colisión compleja).
 - separate: se quitan del modelo y van a un archivo aparte (<nombre>_collision.glb) para tu motor
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 COL_RE = re.compile(r"^(?P<base>.+?)(?:_col)?-(?P<kind>convcolonly|colonly)(?:\.\d+)?$")
 

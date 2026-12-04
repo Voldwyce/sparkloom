@@ -1,31 +1,31 @@
 # Workflows de ComfyUI
 
-Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siempre coinciden con tus nodos y modelos. Se hace una vez (o pídeselo a Claude con la skill `forja-setup`).
+Sparkloom no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siempre coinciden con tus nodos y modelos. Se hace una vez (o pídeselo a Claude con la skill `sparkloom-setup`).
 
 ## Cómo exportar (todos)
 
 1. Abre el workflow en ComfyUI y comprueba que funciona dándole a *Run*.
-2. Pon **títulos** a los nodos que Forja tiene que cambiar (clic derecho en el nodo > *Title*):
+2. Pon **títulos** a los nodos que Sparkloom tiene que cambiar (clic derecho en el nodo > *Title*):
 
 | Título | Nodo | Cuándo |
 |---|---|---|
-| `FORJA_PROMPT` | CLIP Text Encode del prompt positivo | texto -> imagen |
-| `FORJA_NEG` | CLIP Text Encode negativo | si existe |
-| `FORJA_IMAGE` | Load Image de entrada (vista frontal) | solo si hay más de un Load Image |
-| `FORJA_IMAGE_SIDE` / `FORJA_IMAGE_BACK` | Load Image de las vistas lateral y trasera | `trellis2_mv` |
-| `FORJA_MESH` | nodo que carga la malla (Load 3D o similar) | rigging |
-| `FORJA_IMAGE_2` | segunda imagen de referencia | `edit` (opcional) |
-| `FORJA_LORA` | LoraLoader del estilo de tu juego | opcional: si el perfil no tiene LoRA, Forja lo pone a fuerza 0 |
-| `FORJA_MASK` | Load Image de la máscara | `inpaint` |
-| `FORJA_SEED` | nodo de semilla | opcional |
-| `FORJA_SIZE` | Empty Latent Image (width/height) | opcional |
-| `FORJA_DURATION` | nodo con los segundos (latente de audio vacío) | sonido |
-| `FORJA_LYRICS` | nodo con la letra | música, si la letra va en un nodo aparte |
-| `FORJA_VOICE_DESC` | texto que describe la voz | voces (diseño) |
-| `FORJA_AUDIO` | Load Audio con la voz de referencia | voces (clonado) |
+| `SPARKLOOM_PROMPT` | CLIP Text Encode del prompt positivo | texto -> imagen |
+| `SPARKLOOM_NEG` | CLIP Text Encode negativo | si existe |
+| `SPARKLOOM_IMAGE` | Load Image de entrada (vista frontal) | solo si hay más de un Load Image |
+| `SPARKLOOM_IMAGE_SIDE` / `SPARKLOOM_IMAGE_BACK` | Load Image de las vistas lateral y trasera | `trellis2_mv` |
+| `SPARKLOOM_MESH` | nodo que carga la malla (Load 3D o similar) | rigging |
+| `SPARKLOOM_IMAGE_2` | segunda imagen de referencia | `edit` (opcional) |
+| `SPARKLOOM_LORA` | LoraLoader del estilo de tu juego | opcional: si el perfil no tiene LoRA, Sparkloom lo pone a fuerza 0 |
+| `SPARKLOOM_MASK` | Load Image de la máscara | `inpaint` |
+| `SPARKLOOM_SEED` | nodo de semilla | opcional |
+| `SPARKLOOM_SIZE` | Empty Latent Image (width/height) | opcional |
+| `SPARKLOOM_DURATION` | nodo con los segundos (latente de audio vacío) | sonido |
+| `SPARKLOOM_LYRICS` | nodo con la letra | música, si la letra va en un nodo aparte |
+| `SPARKLOOM_VOICE_DESC` | texto que describe la voz | voces (diseño) |
+| `SPARKLOOM_AUDIO` | Load Audio con la voz de referencia | voces (clonado) |
 
 3. *Workflow > Export (API)* y guárdalo aquí con el nombre de la tabla.
-4. `forja doctor`.
+4. `sparkloom doctor`.
 
 ## Qué workflows
 
@@ -42,24 +42,24 @@ Forja no trae los workflows dentro: los exportas tú desde tu ComfyUI, así siem
 | `inpaint_api.json` | retoque de texturas con IA (`fix-texture`) | no (sin él, retoque local) |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
 | `rig_unirig_api.json` | rig automático de criaturas | para criaturas |
-| `hdri_api.json` | cielo/entorno 360° (`forja hdri`) | para 3D |
-| `splat_api.json` | imagen -> Gaussian splat (`forja splat`) | no |
+| `hdri_api.json` | cielo/entorno 360° (`sparkloom hdri`) | para 3D |
+| `splat_api.json` | imagen -> Gaussian splat (`sparkloom splat`) | no |
 
-Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
+Sparkloom usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
 
 ### `trellis2_api.json` (imagen -> 3D)
 - ComfyUI actualizado (TRELLIS.2 nativo desde la v0.34).
 - *Templates* > **"Pixal3D & TRELLIS.2: Image to Model"** > nodo **Boolean (Switch to Trellis2)** = `true`.
-- Título `FORJA_IMAGE` en el *Load Image*.
-- Si Forja no encuentra el GLB, pon la carpeta `output` de ComfyUI en `forja.toml > [comfy] output_dir`.
+- Título `SPARKLOOM_IMAGE` en el *Load Image*.
+- Si Sparkloom no encuentra el GLB, pon la carpeta `output` de ComfyUI en `sparkloom.toml > [comfy] output_dir`.
 
 ### `concept_api.json`
 - Plantilla de texto a imagen con **Z-Image Turbo** (Apache 2.0, rápido en 16 GB). Alternativa: FLUX.2 klein **4B** (Apache 2.0). Ojo: FLUX.2 klein 9B y FLUX.2 dev **no** permiten uso comercial.
-- 1024x1024, sin LoRAs. Títulos `FORJA_PROMPT` (y `FORJA_SIZE`).
+- 1024x1024, sin LoRAs. Títulos `SPARKLOOM_PROMPT` (y `SPARKLOOM_SIZE`).
 
 ### `pixel_zimage_api.json` (recomendado)
 - Z-Image Turbo + LoRA `tarn59/pixel_art_style_lora_z_image_turbo` (archivo `pixel_art_style_z_image_turbo.safetensors` en `models/loras/`). ComfyUI tiene una plantilla oficial que ya lo usa: parte de ella.
-- Título `FORJA_PROMPT`.
+- Título `SPARKLOOM_PROMPT`.
 
 ### `pixel_flux_api.json` (opcional)
 - FLUX.2 klein 4B + LoRA `Limbicnation/pixel-art-lora` (su repo trae `comfyui_workflow.json`). Suele dar fondo transparente.
@@ -68,78 +68,78 @@ Forja usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone
 - SDXL 1.0 base + LoRA `nerijs/pixel-art-xl`. El clásico de la comunidad: en comparativas, SDXL da píxeles más auténticos que FLUX, que tiende a suavizar.
 
 ### `pixel_zimage_alt_api.json`
-- Igual que `pixel_zimage`, pero con el LoRA `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo` (sin palabra clave: basta con "pixel art" en el prompt, que Forja ya pone). Según su autor, Z-Image ya sabe hacer pixel art y este LoRA añade detalle.
+- Igual que `pixel_zimage`, pero con el LoRA `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo` (sin palabra clave: basta con "pixel art" en el prompt, que Sparkloom ya pone). Según su autor, Z-Image ya sabe hacer pixel art y este LoRA añade detalle.
 
 ### `rig_mia_api.json` (rig automático)
 - Instala por *ComfyUI Manager* el pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*): convierte una malla humanoide en un FBX con esqueleto **compatible con Mixamo**. Make-It-Animatable es Apache 2.0.
-- Workflow: nodo que carga la malla (título `FORJA_MESH`) > *BD AutoRig (Make-It-Animatable)* (activa `no_fingers` si no vas a animar dedos) > guardar FBX.
-- Forja sube la malla a `ComfyUI/input/3d/` y pone esa ruta en el nodo `FORJA_MESH`. Si tu nodo espera otro formato de ruta, cambia `[comfy] mesh_subfolder`.
+- Workflow: nodo que carga la malla (título `SPARKLOOM_MESH`) > *BD AutoRig (Make-It-Animatable)* (activa `no_fingers` si no vas a animar dedos) > guardar FBX.
+- Sparkloom sube la malla a `ComfyUI/input/3d/` y pone esa ruta en el nodo `SPARKLOOM_MESH`. Si tu nodo espera otro formato de ruta, cambia `[comfy] mesh_subfolder`.
 - Para criaturas no humanoides existe **ComfyUI-UniRig** (UniRig); revisa su licencia antes de usarlo comercialmente.
 
 ### `edit_api.json` (referencia + texto, refinado y vistas)
 - Un modelo de **edición de imagen** que acepte una imagen de referencia y una instrucción: FLUX.2 klein 4B (edición con referencia, Apache 2.0) o Qwen-Image-Edit (revisa su licencia).
-- *Load Image* (`FORJA_IMAGE`, y opcionalmente `FORJA_IMAGE_2`) > modelo de edición > *Save Image*. Prompt (`FORJA_PROMPT`): Forja escribe la instrucción (vista trasera, "igual pero con capucha" o la descripción completa si partes de una referencia).
+- *Load Image* (`SPARKLOOM_IMAGE`, y opcionalmente `SPARKLOOM_IMAGE_2`) > modelo de edición > *Save Image*. Prompt (`SPARKLOOM_PROMPT`): Sparkloom escribe la instrucción (vista trasera, "igual pero con capucha" o la descripción completa si partes de una referencia).
 - Lo usan `views`, `refine` y `concept/make3d --ref`.
 - Revisa siempre que la vista generada sea el mismo objeto: si inventa cosas, mejor no usarla.
 
 ### `spritecast_api.json` (SpriteCast: dibujar sobre la guía 3D, opcional)
-Lo usa `forja spritecast` (skill `forja-spritecast`). Edición con **varias referencias**: la 1 es siempre la guía (maniquí,
+Lo usa `sparkloom spritecast` (skill `sparkloom-spritecast`). Edición con **varias referencias**: la 1 es siempre la guía (maniquí,
 bloques o modelo renderizado con la cámara del juego) y las siguientes, el diseño del personaje y el estilo.
 - Modelo: **Qwen-Image-Edit-2511** (Apache 2.0; hasta 3 referencias con `TextEncodeQwenImageEditPlus`, mejor consistencia
   de personaje; con la LoRA Lightning de 4 pasos va rápido) o **FLUX.2 klein 4B** (Apache 2.0; hasta 4 referencias, cabe
   en ~13 GB). **No** FLUX.2 klein 9B ni FLUX.2 dev: licencia no comercial.
-- Nodos: `FORJA_PROMPT` en el texto, `FORJA_IMAGE`, `FORJA_IMAGE_2`, `FORJA_IMAGE_3` (y `FORJA_IMAGE_4` si el modelo
-  admite 4) en los *Load Image*, `FORJA_SIZE` en el latente vacío y `FORJA_SEED` en el sampler. Si SpriteCast manda más
-  imágenes que huecos, Forja junta las sobrantes en la última; si manda menos, repite la guía.
-- Sin `FORJA_NEG`: los prompts de SpriteCast ya dicen lo que no debe aparecer.
+- Nodos: `SPARKLOOM_PROMPT` en el texto, `SPARKLOOM_IMAGE`, `SPARKLOOM_IMAGE_2`, `SPARKLOOM_IMAGE_3` (y `SPARKLOOM_IMAGE_4` si el modelo
+  admite 4) en los *Load Image*, `SPARKLOOM_SIZE` en el latente vacío y `SPARKLOOM_SEED` en el sampler. Si SpriteCast manda más
+  imágenes que huecos, Sparkloom junta las sobrantes en la última; si manda menos, repite la guía.
+- Sin `SPARKLOOM_NEG`: los prompts de SpriteCast ya dicen lo que no debe aparecer.
 
 ### `trellis2_mv_api.json` (varias vistas, opcional)
-- Solo si tu nodo de TRELLIS en ComfyUI admite varias imágenes de entrada (el TRELLIS original tenía modo multi-imagen; compruébalo en el nodo que instales). Tres *Load Image*: `FORJA_IMAGE`, `FORJA_IMAGE_SIDE`, `FORJA_IMAGE_BACK`.
-- Si no existe, Forja usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.
+- Solo si tu nodo de TRELLIS en ComfyUI admite varias imágenes de entrada (el TRELLIS original tenía modo multi-imagen; compruébalo en el nodo que instales). Tres *Load Image*: `SPARKLOOM_IMAGE`, `SPARKLOOM_IMAGE_SIDE`, `SPARKLOOM_IMAGE_BACK`.
+- Si no existe, Sparkloom usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.
 
 ### `rig_unirig_api.json` (criaturas)
-- Pack **ComfyUI-UniRig** (Manager): malla (`FORJA_MESH`) > *UniRig: Auto Rig* > guardar FBX/GLB. Para cuadrúpedos, pájaros, monstruos. Las animaciones de Mixamo no sirven para criaturas: se animan aparte.
+- Pack **ComfyUI-UniRig** (Manager): malla (`SPARKLOOM_MESH`) > *UniRig: Auto Rig* > guardar FBX/GLB. Para cuadrúpedos, pájaros, monstruos. Las animaciones de Mixamo no sirven para criaturas: se animan aparte.
 
 ### LoRA de estilo de tu juego (opcional)
-Cuando entrenes uno con `forja train-style`, añade un *Load LoRA* titulado `FORJA_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Forja pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.
+Cuando entrenes uno con `sparkloom train-style`, añade un *Load LoRA* titulado `SPARKLOOM_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Sparkloom pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.
 
 ### `inpaint_api.json` (retoque de texturas con IA, opcional)
 - Plantilla de inpainting de ComfyUI con un modelo que lo soporte (FLUX.2 klein 4B o SDXL inpaint).
-- *Load Image* de la textura (`FORJA_IMAGE`), *Load Image (as Mask)* canal rojo (`FORJA_MASK`), prompt (`FORJA_PROMPT`) > *Save Image*.
+- *Load Image* de la textura (`SPARKLOOM_IMAGE`), *Load Image (as Mask)* canal rojo (`SPARKLOOM_MASK`), prompt (`SPARKLOOM_PROMPT`) > *Save Image*.
 - Sin este workflow, `fix-texture` rellena la zona difundiendo los colores del borde: vale para manchas y costuras pequeñas.
 
 ## Sonido
 
-Todos opcionales: crea los que vayas a usar. Forja recorta, normaliza, hace bucles y convierte a OGG por su cuenta (con ffmpeg), así que el workflow solo tiene que generar.
+Todos opcionales: crea los que vayas a usar. Sparkloom recorta, normaliza, hace bucles y convierte a OGG por su cuenta (con ffmpeg), así que el workflow solo tiene que generar.
 
 | Archivo | Modelo recomendado | Licencia |
 |---|---|---|
 | `audio_sfx_api.json` | **MOSS-SoundEffect v2.0** (recomendado) o Stable Audio 3 Small SFX | Apache 2.0 / Stability Community (gratis < 1 M$/año, registro) |
-| `audio_ambience_api.json` | el mismo de efectos con más segundos (si no existe, Forja usa `audio_sfx`) | igual |
+| `audio_ambience_api.json` | el mismo de efectos con más segundos (si no existe, Sparkloom usa `audio_sfx`) | igual |
 | `audio_music_api.json` | ACE-Step 1.5 (plantilla oficial de ComfyUI) | MIT |
 | `audio_voice_api.json` | Qwen3-TTS (diseño por texto) o Chatterbox (clonado) o Kokoro (rápido) | Apache / MIT / Apache |
 
 ### `audio_music_api.json`
-Plantilla oficial de ACE-Step 1.5. `FORJA_PROMPT` en el nodo de texto (los *tags*: género, instrumentos, ánimo, bpm); si la letra está en ese mismo nodo, Forja la rellena sola (`[instrumental]` por defecto). `FORJA_DURATION` en el latente de audio vacío. `FORJA_SEED` en el sampler.
+Plantilla oficial de ACE-Step 1.5. `SPARKLOOM_PROMPT` en el nodo de texto (los *tags*: género, instrumentos, ánimo, bpm); si la letra está en ese mismo nodo, Sparkloom la rellena sola (`[instrumental]` por defecto). `SPARKLOOM_DURATION` en el latente de audio vacío. `SPARKLOOM_SEED` en el sampler.
 
 ### `audio_sfx_api.json`
-**Recomendado: MOSS-SoundEffect v2.0** (OpenMOSS, Apache 2.0, 48 kHz, hasta 30 s, sin registro ni límite de ingresos). En ComfyUI Manager busca "MOSS SoundEffect v2" (nodos de HuizhiXu): *Loader* > *Generate* > *Unload* (libera unos 11 GB de VRAM) > *Save Audio*. Pesos de `OpenMOSS-Team/MOSS-SoundEffect-v2.0` en `ComfyUI/models/moss-soundeffect-v2/`. Pon `FORJA_PROMPT` y `FORJA_DURATION` en el nodo *Generate* (el negativo del mismo nodo lo rellena Forja solo) y `FORJA_SEED` si tiene semilla. Ojo: tarda casi lo mismo pidas 2 s o 30 s.
+**Recomendado: MOSS-SoundEffect v2.0** (OpenMOSS, Apache 2.0, 48 kHz, hasta 30 s, sin registro ni límite de ingresos). En ComfyUI Manager busca "MOSS SoundEffect v2" (nodos de HuizhiXu): *Loader* > *Generate* > *Unload* (libera unos 11 GB de VRAM) > *Save Audio*. Pesos de `OpenMOSS-Team/MOSS-SoundEffect-v2.0` en `ComfyUI/models/moss-soundeffect-v2/`. Pon `SPARKLOOM_PROMPT` y `SPARKLOOM_DURATION` en el nodo *Generate* (el negativo del mismo nodo lo rellena Sparkloom solo) y `SPARKLOOM_SEED` si tiene semilla. Ojo: tarda casi lo mismo pidas 2 s o 30 s.
 
 Alternativa:
-Workflow de Stable Audio con el checkpoint de efectos. `FORJA_PROMPT`, `FORJA_NEG` (si hay), `FORJA_DURATION` (segundos) y `FORJA_SEED`. Cada variación usa otra semilla.
+Workflow de Stable Audio con el checkpoint de efectos. `SPARKLOOM_PROMPT`, `SPARKLOOM_NEG` (si hay), `SPARKLOOM_DURATION` (segundos) y `SPARKLOOM_SEED`. Cada variación usa otra semilla.
 
 ### `audio_voice_api.json`
-Un nodo de TTS de la comunidad (ComfyUI Manager: busca Qwen3-TTS, Chatterbox o Kokoro). `FORJA_PROMPT` en el texto a decir. Para fijar una voz por personaje:
-- **Diseño** (Qwen3-TTS VoiceDesign): `FORJA_VOICE_DESC` en el campo de instrucciones de la voz.
-- **Clonado** (Chatterbox, Qwen3-TTS Base): `FORJA_AUDIO` en el Load Audio de referencia.
-Si el workflow tiene ambos, `forja cast --desc` diseña la voz una vez y luego todas las líneas se clonan de esa muestra, así suena igual siempre.
+Un nodo de TTS de la comunidad (ComfyUI Manager: busca Qwen3-TTS, Chatterbox o Kokoro). `SPARKLOOM_PROMPT` en el texto a decir. Para fijar una voz por personaje:
+- **Diseño** (Qwen3-TTS VoiceDesign): `SPARKLOOM_VOICE_DESC` en el campo de instrucciones de la voz.
+- **Clonado** (Chatterbox, Qwen3-TTS Base): `SPARKLOOM_AUDIO` en el Load Audio de referencia.
+Si el workflow tiene ambos, `sparkloom cast --desc` diseña la voz una vez y luego todas las líneas se clonan de esa muestra, así suena igual siempre.
 
 **No uses** MusicGen, AudioGen ni XTTS: sus pesos no permiten uso comercial.
 
 ## Efectos visuales con IA (opcional)
 
 ### `vfx_video_api.json` (Wan 2.2 imagen a vídeo, Apache 2.0)
-Plantilla oficial de ComfyUI *Wan 2.2 14B Image to Video* (o la 5B si tienes menos VRAM). `FORJA_IMAGE` en el Load Image de la imagen inicial, `FORJA_PROMPT` en el texto, `FORJA_SEED` en el sampler. Que termine en un nodo que guarde el vídeo (Save Video / Video Combine). Forja genera antes la imagen clave del efecto sobre fondo negro, saca los fotogramas, convierte el negro en transparencia y lo pasa a pixel art.
+Plantilla oficial de ComfyUI *Wan 2.2 14B Image to Video* (o la 5B si tienes menos VRAM). `SPARKLOOM_IMAGE` en el Load Image de la imagen inicial, `SPARKLOOM_PROMPT` en el texto, `SPARKLOOM_SEED` en el sampler. Que termine en un nodo que guarde el vídeo (Save Video / Video Combine). Sparkloom genera antes la imagen clave del efecto sobre fondo negro, saca los fotogramas, convierte el negro en transparencia y lo pasa a pixel art.
 
 Hay un LoRA de Wan 2.2 para animar sprites en pixel art (`styly-agents/Wan2-2-pixel-animate`), pero su ficha no aclara la licencia del adaptador: úsalo solo si lo confirmas.
 
@@ -147,11 +147,11 @@ El motor recomendado para efectos de pixel art no es la IA sino **spritefx** (MI
 
 ### `hdri_api.json` (cielo y entorno 360°)
 - Opción A: *Templates* > **"Equirectangular HDR Skybox Generator"** (plantilla oficial de ComfyUI).
-- Opción B: Qwen-Image (el original de 20B, Apache 2.0; **no** Qwen-Image 2.1, que es solo para investigación) + LoRA **Qwen 360 Diffusion** (`ProGamerGov/qwen-360-diffusion`, MIT). Lienzo **2:1** (2048x1024); Forja ya pone "equirectangular 360 degree panorama" en el prompt.
-- Títulos `FORJA_PROMPT` y `FORJA_SIZE`. Guarda **PNG** (o `.hdr`): Forja cierra la costura izquierda/derecha, suaviza los polos y lo pasa a HDR (`.hdr`) con el sol y las luces por encima de 1 para que iluminen y reflejen.
-- Sin IA: `forja hdri --from tu_panorama.png` (o un `.hdr` de Poly Haven, CC0).
+- Opción B: Qwen-Image (el original de 20B, Apache 2.0; **no** Qwen-Image 2.1, que es solo para investigación) + LoRA **Qwen 360 Diffusion** (`ProGamerGov/qwen-360-diffusion`, MIT). Lienzo **2:1** (2048x1024); Sparkloom ya pone "equirectangular 360 degree panorama" en el prompt.
+- Títulos `SPARKLOOM_PROMPT` y `SPARKLOOM_SIZE`. Guarda **PNG** (o `.hdr`): Sparkloom cierra la costura izquierda/derecha, suaviza los polos y lo pasa a HDR (`.hdr`) con el sol y las luces por encima de 1 para que iluminen y reflejen.
+- Sin IA: `sparkloom hdri --from tu_panorama.png` (o un `.hdr` de Poly Haven, CC0).
 
 ### `splat_api.json` (imagen -> Gaussian splat)
 - *Templates* > **"TripoSplat: Image to Gaussian Splat"** (ComfyUI ≥ 0.23; TripoSplat es MIT). Para personajes y props estilizados, la variante **"Idol"** usa los mismos nodos.
-- Título `FORJA_IMAGE` en el *Load Image*. Forja recoge el `.spz` (o `.ply`) que guarda la plantilla.
+- Título `SPARKLOOM_IMAGE` en el *Load Image*. Sparkloom recoge el `.spz` (o `.ply`) que guarda la plantilla.
 - Para escenas enteras recorribles (panorama -> vuelo de cámara -> splat) existe ComfyUI-SplatKit; revisa las licencias de sus nodos antes de vender.

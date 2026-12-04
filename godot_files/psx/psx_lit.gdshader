@@ -1,4 +1,4 @@
-// Forja · material PSX para Godot 4
+// Sparkloom · material PSX para Godot 4
 // Temblor de vértices, texturas afines (deformación típica de PS1), filtrado nearest,
 // iluminación por vértice y reducción de color con dithering.
 shader_type spatial;

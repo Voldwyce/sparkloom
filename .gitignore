@@ -1,5 +1,5 @@
 out/
-forja.toml
+sparkloom.toml
 __pycache__/
 *.pyc
 .venv/

@@ -1,4 +1,4 @@
-# Escenario de playtest de ejemplo:  forja playtest godot_files/playtest/ejemplo.toml
+# Escenario de playtest de ejemplo:  sparkloom playtest godot_files/playtest/ejemplo.toml
 # Cambia la escena, las acciones (las de tu Input Map) y los nodos por los de tu juego.
 
 [[steps]]

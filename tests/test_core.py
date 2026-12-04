@@ -4,7 +4,7 @@ import json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from forja import comfy, pixel, sheet
+from sparkloom import comfy, pixel, sheet
 
 
 def fake_ai_sprite(offset=(23, 29), cell=16, noise=12):
@@ -56,7 +56,7 @@ def test_sheet_and_tres(tmp_path):
 def test_comfy_patch_markers():
     wf = {
         "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "x", "clip": ["2", 0]},
-              "_meta": {"title": "FORJA_PROMPT"}},
+              "_meta": {"title": "SPARKLOOM_PROMPT"}},
         "3": {"class_type": "KSampler", "inputs": {"seed": 1, "model": ["4", 0]}, "_meta": {"title": "KSampler"}},
         "5": {"class_type": "LoadImage", "inputs": {"image": "a.png"}, "_meta": {"title": "Load Image"}},
     }
@@ -65,7 +65,7 @@ def test_comfy_patch_markers():
     assert out["3"]["inputs"]["seed"] == 42 + 1 or out["3"]["inputs"]["seed"] >= 42
     assert out["5"]["inputs"]["image"] == "b.png"
     assert wf["1"]["inputs"]["text"] == "x"  # no muta el original
-    assert comfy.markers(wf) == {"FORJA_PROMPT"}
+    assert comfy.markers(wf) == {"SPARKLOOM_PROMPT"}
 
 
 def test_ui_format_rejected(tmp_path):

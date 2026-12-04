@@ -1,4 +1,4 @@
-// Forja · post-proceso PSX (pantalla completa)
+// Sparkloom · post-proceso PSX (pantalla completa)
 // Uso: CanvasLayer > ColorRect (Full Rect, Mouse Filter = Ignore) con un ShaderMaterial de este shader.
 shader_type canvas_item;
 

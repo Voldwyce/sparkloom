@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from forja import audio, ccgs, cli, engines, sheet, tileset
+from sparkloom import audio, ccgs, cli, engines, sheet, tileset
 
 
 def make_sheet(tmp: Path) -> Path:
@@ -87,12 +87,12 @@ def test_web_install(tmp_path):
     sh = make_sheet(src)
     calls = []
     sub = engines.assets_dir(proj, engines.get("web"))
-    assert sub == "public/assets/forja"
+    assert sub == "public/assets/sparkloom"
     r = engines.install(proj, sub, "sprites", "heroe", [sh], "web")
     tp = json.loads((proj / sub / "sprites/heroe/heroe_sheet.json").read_text())
     assert tp["animations"]["walk_s"] == ["walk_s_000", "walk_s_001", "walk_s_002"]
     assert tp["frames"]["walk_s_001"]["frame"] == {"x": 16, "y": 24, "w": 16, "h": 24}  # filas por orden alfabético
-    assert tp["meta"]["image"] == "heroe_sheet.png" and tp["meta"]["forja"]["fps"] == 10
+    assert tp["meta"]["image"] == "heroe_sheet.png" and tp["meta"]["sparkloom"]["fps"] == 10
     glb = src / "cofre.glb"
     glb.write_bytes(b"glb")
     engines.install(proj, sub, "models", "cofre", [glb], "web", convert_model=fake_convert(calls))
@@ -103,12 +103,12 @@ def test_web_install(tmp_path):
                     transcode=lambda a, b: audio.write(Path(b), audio.read(Path(a))), extra={"variaciones": True})
     m4a = proj / sub / "audio/sfx/golpe/golpe_01.m4a"
     assert m4a.is_file() and 0.4 < audio.analyze(audio.read(m4a))["segundos"] < 0.7
-    man = json.loads((proj / sub / "forja_manifest.json").read_text())["assets"]
+    man = json.loads((proj / sub / "sparkloom_manifest.json").read_text())["assets"]
     assert man["models/cofre"]["colision"] == "models/cofre/cofre_collision.glb"
     assert man["audio/sfx/golpe"]["audio"] == [["audio/sfx/golpe/golpe_01.ogg", "audio/sfx/golpe/golpe_01.m4a"]]
     assert man["sprites/heroe"]["atlas"] == "sprites/heroe/heroe_sheet.json"
-    js = proj / sub / "_forja/forja.js"
-    assert js.is_file() and "__FORJA_ASSETS__" not in js.read_text()
+    js = proj / sub / "_sparkloom/sparkloom.js"
+    assert js.is_file() and "__SPARKLOOM_ASSETS__" not in js.read_text()
     assert "/" + sub in js.read_text()
     if shutil.which("node"):
         assert subprocess.run(["node", "--check", str(js)]).returncode == 0
@@ -121,8 +121,8 @@ def test_unity_install(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
     sh = make_sheet(src)
-    engines.install(proj, "Assets/Forja", "sprites", "Heroe", [sh], "unity", ppu=16)
-    meta_f = proj / "Assets/Forja/sprites/Heroe/heroe_sheet.png.meta"
+    engines.install(proj, "Assets/Sparkloom", "sprites", "Heroe", [sh], "unity", ppu=16)
+    meta_f = proj / "Assets/Sparkloom/sprites/Heroe/heroe_sheet.png.meta"
     meta = meta_f.read_text()
     guid = meta.split("guid: ")[1].split()[0]
     assert len(guid) == 32 and "spriteMode: 2" in meta and "filterMode: 0" in meta
@@ -130,15 +130,15 @@ def test_unity_install(tmp_path):
     # Unity cuenta la Y desde abajo: la fila de arriba (idle_s) está en y = 48 - 0 - 24 = 24
     first = meta.split("name: heroe_sheet_idle_s_000")[1]
     assert "        y: 24" in first.split("alignment")[0]
-    engines.install(proj, "Assets/Forja", "sprites", "Heroe", [sh], "unity", ppu=16)
+    engines.install(proj, "Assets/Sparkloom", "sprites", "Heroe", [sh], "unity", ppu=16)
     assert meta_f.read_text().split("guid: ")[1].split()[0] == guid   # el GUID no cambia al reinstalar
     glb = src / "Cofre.glb"
     glb.write_bytes(b"x")
     calls = []
-    engines.install(proj, "Assets/Forja", "models", "Cofre", [glb], "unity", convert_model=fake_convert(calls))
+    engines.install(proj, "Assets/Sparkloom", "models", "Cofre", [glb], "unity", convert_model=fake_convert(calls))
     assert calls == [("separate", "unity", ".fbx")]
-    assert (proj / "Assets/Forja/models/Cofre/Cofre.fbx.meta").is_file()
-    assert (proj / "Assets/Forja/_forja/Editor/ForjaAnimations.cs").is_file()
+    assert (proj / "Assets/Sparkloom/models/Cofre/Cofre.fbx.meta").is_file()
+    assert (proj / "Assets/Sparkloom/_sparkloom/Editor/SparkloomAnimations.cs").is_file()
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
@@ -153,36 +153,36 @@ def test_unreal_and_defold_and_love(tmp_path):
     tc = lambda a, b: audio.write(Path(b), audio.read(Path(a)))  # noqa: E731
     glb = src / "x.glb"
     glb.write_bytes(b"x")
-    engines.install(ue, "Content/Forja", "models", "X", [glb], "unreal", convert_model=fake_convert(calls))
-    engines.install(ue, "Content/Forja", "sprites", "Heroe", [sh], "unreal")
-    engines.install(ue, "Content/Forja", "audio/musica", "Tema", [ogg], "unreal", transcode=tc)
+    engines.install(ue, "Content/Sparkloom", "models", "X", [glb], "unreal", convert_model=fake_convert(calls))
+    engines.install(ue, "Content/Sparkloom", "sprites", "Heroe", [sh], "unreal")
+    engines.install(ue, "Content/Sparkloom", "audio/musica", "Tema", [ogg], "unreal", transcode=tc)
     assert calls == [("ucx", "unreal", ".fbx")]
-    assert (ue / "Content/Forja/sprites/Heroe/heroe_sheet.paper2dsprites").is_file()
-    assert (ue / "Content/Forja/audio/musica/Tema/musica.wav").is_file()
-    assert not (ue / "Content/Forja/audio/musica/Tema/musica.ogg").exists()
-    assert (ue / "Content/Forja/_forja/forja_unreal_import.py").is_file()
+    assert (ue / "Content/Sparkloom/sprites/Heroe/heroe_sheet.paper2dsprites").is_file()
+    assert (ue / "Content/Sparkloom/audio/musica/Tema/musica.wav").is_file()
+    assert not (ue / "Content/Sparkloom/audio/musica/Tema/musica.ogg").exists()
+    assert (ue / "Content/Sparkloom/_sparkloom/sparkloom_unreal_import.py").is_file()
     df = tmp_path / "df"
-    engines.install(df, "assets/forja", "sprites", "heroe", [sh], "defold")
-    atlas = (df / "assets/forja/sprites/heroe/heroe_sheet.atlas").read_text()
-    assert 'id: "walk_s"' in atlas and 'image: "/assets/forja/sprites/heroe/heroe_sheet_frames/walk_s_002.png"' in atlas
-    assert (df / "assets/forja/sprites/heroe/heroe_sheet_frames/walk_s_002.png").is_file()
+    engines.install(df, "assets/sparkloom", "sprites", "heroe", [sh], "defold")
+    atlas = (df / "assets/sparkloom/sprites/heroe/heroe_sheet.atlas").read_text()
+    assert 'id: "walk_s"' in atlas and 'image: "/assets/sparkloom/sprites/heroe/heroe_sheet_frames/walk_s_002.png"' in atlas
+    assert (df / "assets/sparkloom/sprites/heroe/heroe_sheet_frames/walk_s_002.png").is_file()
     lv = tmp_path / "love"
-    r = engines.install(lv, "assets/forja", "models", "x", [glb], "love2d")
-    assert "no usa modelos 3D" in r["entrada"]["avisos"][0] and not (lv / "assets/forja/models/x/x.glb").exists()
+    r = engines.install(lv, "assets/sparkloom", "models", "x", [glb], "love2d")
+    assert "no usa modelos 3D" in r["entrada"]["avisos"][0] and not (lv / "assets/sparkloom/models/x/x.glb").exists()
 
 
 def test_tiled_tsx(tmp_path):
     png = make_tiles(tmp_path)
     proj = tmp_path / "p"
-    engines.install(proj, "assets/forja", "tilesets", "hierba", [png], "bevy")
-    tsx = proj / "assets/forja/tilesets/hierba/hierba.tsx"
+    engines.install(proj, "assets/sparkloom", "tilesets", "hierba", [png], "bevy")
+    tsx = proj / "assets/sparkloom/tilesets/hierba/hierba.tsx"
     root = ET.parse(tsx).getroot()
     assert root.get("tilewidth") == "16"
     tiles = root.findall(".//wangtile")
     assert len(tiles) == 47     # 46 piezas con A + relleno de B (la isla aislada sería ambigua)
     ids = {t.get("wangid") for t in tiles}
     assert "1,1,1,1,1,1,1,1" in ids and "2,2,2,2,2,2,2,2" in ids and len(ids) == 47
-    assert not (proj / "assets/forja/tilesets/hierba/hierba.tres").exists()
+    assert not (proj / "assets/sparkloom/tilesets/hierba/hierba.tres").exists()
     assert engines.wangid(1 | 4 | 2) == "1,1,1,2,2,2,2,2"
 
 
@@ -192,16 +192,16 @@ def test_link_any_project(tmp_path, monkeypatch, capsys):
     (proj / "package.json").write_text('{"dependencies": {"three": "0.180.0", "vite": "7"}}')
     prof_dir = tmp_path / "profiles"
     prof_dir.mkdir()
-    monkeypatch.setattr(cli, "__file__", str(tmp_path / "forja" / "cli.py"))
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
     (tmp_path / "palettes").mkdir()
     cli.main(["link", str(proj)])
     res = json.loads(capsys.readouterr().out)
     assert res["framework"] == "three" and "Web" in res["motor"]
     p = tomllib.loads((prof_dir / "mi-juego-three.toml").read_text())
     assert p["project"] == {"engine": "web", "naming": "kebab", "framework": "three"}
-    assert p["godot"]["assets_subdir"] == "public/assets/forja" and "web" in p
+    assert p["godot"]["assets_subdir"] == "public/assets/sparkloom" and "web" in p
     t = tomllib.loads(ccgs.profile_toml(proj, "x", eng="unreal"))
-    assert t["godot"]["assets_subdir"] == "Content/Forja" and t["project"]["naming"] == "pascal"
+    assert t["godot"]["assets_subdir"] == "Content/Sparkloom" and t["project"]["naming"] == "pascal"
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
@@ -214,7 +214,7 @@ const gl=document.getElementById('c').getContext('webgl2'); window.ok=!!gl; let 
 addEventListener('keydown',e=>{ if(e.code==='KeyD') x+=10; window.x=x; });
 function f(){ if(gl){gl.clearColor(0.1,0.5,0.2,1);gl.clear(gl.COLOR_BUFFER_BIT);} requestAnimationFrame(f);} f();
 </script>""")
-    cfg = tmp_path / "forja.toml"
+    cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[project]\nengine = "web"\n'
                    f'[godot]\nproject = "{proj.as_posix()}"\n')
     scen = tmp_path / "e.toml"
@@ -235,7 +235,7 @@ function f(){ if(gl){gl.clearColor(0.1,0.5,0.2,1);gl.clear(gl.COLOR_BUFFER_BIT);
 def repo_tmp(tmp_path, monkeypatch):
     (tmp_path / "profiles").mkdir()
     (tmp_path / "palettes").mkdir()
-    monkeypatch.setattr(cli, "__file__", str(tmp_path / "forja" / "cli.py"))
+    monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
     return tmp_path
 
 
@@ -251,11 +251,11 @@ def test_new_from_template(repo_tmp, capsys):
     dest = repo_tmp / "juegos" / "mi-juego"
     assert (dest / "CLAUDE.md").is_file() and res["perfil"]["ccgs"]
     loc = json.loads((dest / ".claude/settings.local.json").read_text())
-    assert loc["enabledPlugins"] == {"forja@forja": True, "router@awesome-gamedev-agent-skills": True,
+    assert loc["enabledPlugins"] == {"sparkloom@sparkloom": True, "router@awesome-gamedev-agent-skills": True,
                                      "web-engines@awesome-gamedev-agent-skills": True, "pixelfx@pixelfx": True}
     assert loc["extraKnownMarketplaces"]["awesome-gamedev-agent-skills"]["source"]["repo"] == \
         "gamedev-skills/awesome-gamedev-agent-skills"
-    assert loc["extraKnownMarketplaces"]["forja"]["source"]["source"] == "directory"
+    assert loc["extraKnownMarketplaces"]["sparkloom"]["source"]["source"] == "directory"
     assert json.loads((dest / ".claude/settings.json").read_text()) == {"hooks": {}}   # la de CCGS intacta
     p = tomllib.loads((repo_tmp / "profiles/mi-juego.toml").read_text())
     assert p["project"]["engine"] == "web" and p["project"]["framework"] == "phaser"
@@ -267,10 +267,10 @@ def test_new_from_template(repo_tmp, capsys):
 
 @pytest.mark.parametrize("engine,expect", [
     ("godot", ["project.godot", "main.tscn"]),
-    ("three", ["package.json", "index.html", "src/main.js", "src/forja/forja.js",
-               "public/assets/forja/_forja/forja.js"]),
+    ("three", ["package.json", "index.html", "src/main.js", "src/sparkloom/sparkloom.js",
+               "public/assets/sparkloom/_sparkloom/sparkloom.js"]),
     ("pixi", ["src/main.js"]),
-    ("bevy", ["LEEME_FORJA.md"]),
+    ("bevy", ["LEEME_SPARKLOOM.md"]),
 ])
 def test_new_without_template(repo_tmp, capsys, engine, expect):
     cli.main(["new", f"Prueba {engine}", "--template", "ninguna", "--engine", engine, "--dir", str(repo_tmp)])
@@ -281,12 +281,12 @@ def test_new_without_template(repo_tmp, capsys, engine, expect):
     p = tomllib.loads((repo_tmp / f"profiles/prueba-{engine}.toml").read_text())
     assert p["project"]["engine"] == engines.get(engine).id
     if engine == "godot":
-        assert "ForjaPlaytest=" in (dest / "project.godot").read_text()
+        assert "SparkloomPlaytest=" in (dest / "project.godot").read_text()
     if engine == "three":
         pkg = json.loads((dest / "package.json").read_text())
         assert "three" in pkg["dependencies"] and pkg["scripts"]["dev"] == "vite"
         if shutil.which("node"):
-            for js in ("src/main.js", "src/forja/forja.js"):
+            for js in ("src/main.js", "src/sparkloom/sparkloom.js"):
                 assert subprocess.run(["node", "--check", str(dest / js)]).returncode == 0
     assert res["perfil"]["perfil"] == f"prueba-{engine}"
 

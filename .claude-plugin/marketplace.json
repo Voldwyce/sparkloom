@@ -1,12 +1,12 @@
 {
-  "name": "forja",
+  "name": "sparkloom",
   "owner": { "name": "Voldwyce" },
-  "metadata": { "description": "Forja: assets y herramientas de juego en local para Claude Code" },
+  "metadata": { "description": "Sparkloom: assets y herramientas de juego en local para Claude Code" },
   "plugins": [
     {
-      "name": "forja",
+      "name": "sparkloom",
       "source": "./",
-      "description": "Skills de Forja (3D, pixel art, sonido, jugar y grabar, publicar, puente con Claude-Code-Game-Studios) para usarlas desde cualquier proyecto de juego."
+      "description": "Skills de Sparkloom (3D, pixel art, sonido, jugar y grabar, publicar, puente con Claude-Code-Game-Studios) para usarlas desde cualquier proyecto de juego."
     }
   ]
 }

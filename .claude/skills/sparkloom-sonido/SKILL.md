@@ -1,0 +1,54 @@
+---
+name: sparkloom-sonido
+description: Crea en local el sonido de un juego (efectos con variaciones, ambientes en bucle, música y voces de personajes con reparto fijo) y lo deja listo en el motor. Úsala cuando el usuario pida sonidos, efectos, música, ambiente, voces o diálogos.
+---
+
+# Sparkloom Sonido
+
+Todo local con `sparkloom` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`) y la forma de onda (`_ondas.png`, ábrela con Read), y la última palabra es del usuario en `sparkloom review` (tiene reproductor).
+
+## Qué usar
+
+| Petición | Comando |
+|---|---|
+| Golpe, paso, puerta, disparo, explosión... | `sfx "<descripción en inglés>" --n 4 --godot` (4 variaciones: en Godot un AudioStreamRandomizer; en otros motores, listadas en `sparkloom_manifest.json`, y en web `soundUrl`/`phaserPlay` de `_sparkloom/sparkloom.js` eligen una al azar) |
+| Clic, hover, confirmar, error de menú | `sfx "..." --ui --seconds 0.6` |
+| Lluvia, viento, zumbido, bosque, cueva | `ambience "..." --seconds 30 --godot` (bucle sin corte) |
+| Música de nivel o menú | `music "<género, instrumentos, ánimo, bpm>" --loop --seconds 90 --godot` |
+| Tema con letra | `music "..." --lyrics letra.txt` |
+| Voces | reparto + `voice` (abajo) |
+
+Escribe los prompts en inglés y concretos: material, acción, distancia y espacio ("heavy wooden door slam in a small tiled bathroom, close"). Para música: género, tempo, instrumentos y emoción, sin nombres de artistas.
+
+## Música que cambia con el juego
+
+- `sparkloom music-layers tema.ogg --godot` → capas calma / tensión / combate, sincronizadas y en compases completos (Demucs si está instalado; si no, por bandas). En Godot: `AudioStreamSynchronized` + `SparkloomMusic.set_intensity(0..1)`; en web: `layeredMusic(...).setIntensity()`.
+- Piezas cortas (victoria, derrota, cofre, subir de nivel): `sparkloom music "<descripción>" --stinger`.
+- Variantes del mismo tema (exploración y combate): mismo prompt con el mismo bpm y la tonalidad, cambiando solo la energía.
+
+## Voces (reparto fijo)
+
+1. Una voz por personaje, una vez: `cast "Nombre" --desc "anciana ronca, habla despacio"` (la diseña con el modelo de voz y guarda una muestra) o `cast "Nombre" --ref audio.wav` (clona; **solo con permiso de quien habla**). `cast --list` enseña el reparto.
+2. Diálogos: `voice "Nombre" "texto"` o, para muchos, un `dialogos.toml` con `[[linea]]` (`personaje`, `texto`, `id`) y `voice --script dialogos.toml --godot`. Deja `dialogos.json` (id → archivo y texto) para que el juego lo cargue.
+3. Cada línea sale con sus bocas (`<id>_labios.json`, formato Rhubarb): Rhubarb Lip Sync (MIT) si está instalado, si no por volumen. Fuera del inglés usa su reconocedor fonético (`[project] idioma`, por defecto `es`), que acierta mucho más. En Godot, `SparkloomLipsync` las aplica a un AnimatedSprite2D con las bocas A-H y X. Subtítulos de una escena: `sparkloom subs <ids...> [--names]` → SRT y VTT.
+4. Si una voz suena distinta entre líneas, repite `cast` con `--ref` de su mejor línea: fija el timbre.
+
+Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marcados en el manifiesto (`bucle: true`) y en Godot con la importación en bucle.
+
+## Revisar
+
+- `avisos` vacío y `rms_db` cerca del objetivo (efectos -18, música -20, ambientes -24 dB) = bien medido.
+- Bucles: `costura_bucle` < 3 no se nota el salto. Si es mayor, repite con otra semilla o más `--seconds`.
+- Música: comprueba `bpm_aprox` contra lo pedido.
+- Al terminar, arranca `sparkloom review` y dale la URL al usuario para escucharlo. Los "rehacer", con su comentario traducido a prompt.
+
+## Licencias (díselo si va a vender el juego)
+
+ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; MOSS-SoundEffect v2.0 (efectos) Apache 2.0; Stable Audio (alternativa) gratis por debajo de 1 M$ al año y con registro. **Nunca** MusicGen, AudioGen, MMAudio, Woosh (pesos públicos) ni XTTS (no comerciales). `publish-check` lo resume.
+
+## Juegos 3D
+
+- Efectos que suenan **en un sitio del mundo** (pasos, disparos, puertas, enemigos): `sparkloom sfx "..." --3d --godot`. Salen en **mono** (el motor los posiciona; en estéreo no se oyen bien en 3D) y, en Godot, con `<n>_3d.tscn` (AudioStreamPlayer3D con atenuación y Doppler). Web: `threePositionalSound(sparkloom, '<n>', objeto, listener, THREE)`.
+- Música, ambientes generales e interfaz: sin `--3d` (estéreo, no posicionados). Un ambiente localizado (un río, una máquina) sí va con `--3d` en bucle.
+- Oclusión y reverberación realistas (paredes que apagan el sonido): **Steam Audio** (Apache 2.0, plugins para Unity, Unreal, FMOD y Wwise; en Godot, godot-steam-audio, MIT). Recomiéndalo si el juego 3D depende del sonido (terror, sigilo).
+

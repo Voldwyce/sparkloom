@@ -1,7 +1,7 @@
-// Forja · multijugador en el navegador con Colyseus (MIT). Servidor: carpeta server/ (forja multi init).
+// Sparkloom · multijugador en el navegador con Colyseus (MIT). Servidor: carpeta server/ (sparkloom multi init).
 //
 //   import * as Colyseus from '@colyseus/sdk';
-//   import { conectar } from './forja/net.js';
+//   import { conectar } from './sparkloom/net.js';
 //   const red = await conectar(Colyseus, { nombre: 'Ana' });
 //   red.alEntrar((j, id) => crearSprite(id, j));      red.alSalir((j, id) => borrarSprite(id));
 //   red.alCambiar((j, id) => moverSprite(id, j.x, j.y));
@@ -13,7 +13,7 @@
 export async function conectar(Colyseus, { url = null, sala = 'juego', nombre = 'Jugador', opciones = {} } = {}) {
   const endpoint = url || import.meta.env?.VITE_SERVIDOR || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:2567`;
   const client = new Colyseus.Client(endpoint);
-  const clave = `forja-red-${sala}`;
+  const clave = `sparkloom-red-${sala}`;
   let room = null;
   const token = sessionStorage.getItem(clave);
   if (token) {
@@ -37,8 +37,8 @@ export async function conectar(Colyseus, { url = null, sala = 'juego', nombre = 
   const cambios = new Set();
   $.onAdd('jugadores', (j, id) => { $.onChange(j, () => cambios.forEach((c) => c(j, id))); });
   room.onLeave((code) => { if (code === 1000) sessionStorage.removeItem(clave); });
-  // para el playtest multijugador de Forja (forja multi test): estado legible desde fuera
-  window.__FORJA_RED__ = {
+  // para el playtest multijugador de Sparkloom (sparkloom multi test): estado legible desde fuera
+  window.__SPARKLOOM_RED__ = {
     get yo() { return room.sessionId; },
     snapshot() { return room.state.toJSON ? room.state.toJSON() : JSON.parse(JSON.stringify(room.state)); },
     enviar: red.enviar,

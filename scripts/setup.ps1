@@ -1,4 +1,4 @@
-# Prepara Forja en Windows: entorno de Python, dependencias y forja.toml.
+# Prepara Sparkloom en Windows: entorno de Python, dependencias y sparkloom.toml.
 # Uso (PowerShell, desde la carpeta del repo):  .\scripts\setup.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -13,9 +13,9 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip | Out-Null
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-if (-not (Test-Path forja.toml)) {
-    Copy-Item forja.example.toml forja.toml
-    Write-Host "Creado forja.toml: revisa las rutas de Blender y ComfyUI." -ForegroundColor Yellow
+if (-not (Test-Path sparkloom.toml)) {
+    Copy-Item sparkloom.example.toml sparkloom.toml
+    Write-Host "Creado sparkloom.toml: revisa las rutas de Blender y ComfyUI." -ForegroundColor Yellow
 }
 
 # Ruta típica de Blender: la sugiere si existe
@@ -23,21 +23,21 @@ $blender = Get-ChildItem "C:\Program Files\Blender Foundation" -Recurse -Filter 
     Sort-Object FullName -Descending | Select-Object -First 1
 if ($blender) { Write-Host "Blender encontrado: $($blender.FullName)" -ForegroundColor Green }
 
-# Comando `forja` disponible en cualquier carpeta (también desde un proyecto de juego)
-$home_forja = (Get-Location).Path
-[Environment]::SetEnvironmentVariable("FORJA_HOME", $home_forja, "User")
-$bin = Join-Path $home_forja "bin"
+# Comando `sparkloom` disponible en cualquier carpeta (también desde un proyecto de juego)
+$home_sparkloom = (Get-Location).Path
+[Environment]::SetEnvironmentVariable("SPARKLOOM_HOME", $home_sparkloom, "User")
+$bin = Join-Path $home_sparkloom "bin"
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if (-not ($userPath -split ";" | Where-Object { $_ -eq $bin })) {
     [Environment]::SetEnvironmentVariable("Path", "$userPath;$bin", "User")
-    Write-Host "Añadido $bin al PATH: abre una terminal nueva para usar 'forja'." -ForegroundColor Yellow
+    Write-Host "Añadido $bin al PATH: abre una terminal nueva para usar 'sparkloom'." -ForegroundColor Yellow
 }
 
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
     Write-Host "Opcional: instala ffmpeg para sonido y tráilers (winget install Gyan.FFmpeg)." -ForegroundColor Yellow
 }
 
-# spritefx (MIT): efectos visuales de pixel art de calidad, como motor de `forja vfx`
+# spritefx (MIT): efectos visuales de pixel art de calidad, como motor de `sparkloom vfx`
 if (-not (Test-Path externos\spritefx)) {
     New-Item -ItemType Directory -Force externos | Out-Null
     git clone --depth 1 https://github.com/HoangLong256/spritefx externos\spritefx
@@ -47,7 +47,7 @@ if (-not (Test-Path externos\spritefx\.venv)) {
     & externos\spritefx\.venv\Scripts\python.exe -m pip install -e externos\spritefx | Out-Null
 }
 
-# Navegador para probar juegos web (si falla, Forja usa Chrome o Edge instalados)
+# Navegador para probar juegos web (si falla, Sparkloom usa Chrome o Edge instalados)
 & .\.venv\Scripts\python.exe -m playwright install chromium 2>$null
 
 # Modelos web ligeros: gltf-transform (Node) y KTX-Software para texturas KTX2
@@ -59,6 +59,6 @@ if (-not (Get-Command ktx -ErrorAction SilentlyContinue)) {
 }
 
 & .\.venv\Scripts\python.exe -m pytest -q
-Write-Host "Gratis: retopología en quads con 'forja herramienta qremeshify' y Aseprite compilado con 'forja herramienta aseprite --deps' (10-30 min)." -ForegroundColor Yellow
+Write-Host "Gratis: retopología en quads con 'sparkloom herramienta qremeshify' y Aseprite compilado con 'sparkloom herramienta aseprite --deps' (10-30 min)." -ForegroundColor Yellow
 Write-Host "`nSiguiente paso: exporta los workflows (workflows\README.md) y ejecuta:" -ForegroundColor Cyan
-Write-Host "  forja doctor"
+Write-Host "  sparkloom doctor"

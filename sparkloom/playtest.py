@@ -1,0 +1,170 @@
+"""Playtest automático y grabación dentro de Godot (sin trucos de ventanas: funciona en cualquier SO).
+
+Instala un autoload inofensivo (solo actúa con --sparkloom-playtest), lanza el juego con un escenario
+de pasos, recoge capturas, fallos y los errores del motor, y opcionalmente graba vídeo con el
+Movie Maker de Godot (--write-movie) para tráilers.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent / "godot_files" / "playtest"
+ADDON = "addons/sparkloom_playtest"
+AUTOLOAD = 'SparkloomPlaytest="*res://addons/sparkloom_playtest/sparkloom_playtest.gd"'
+
+ERROR_RE = re.compile(r"^(?:USER )?(?:SCRIPT )?(ERROR|WARNING):\s*(.*)$")
+
+
+def install(project: Path) -> Path:
+    dest = project / ADDON
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(HERE / "sparkloom_playtest.gd", dest / "sparkloom_playtest.gd")
+    register_autoload(project / "project.godot")
+    return dest
+
+
+def register_autoload(project_file: Path) -> bool:
+    """Añade el autoload a project.godot sin tocar lo demás. Devuelve True si cambió algo."""
+    text = project_file.read_text(encoding="utf-8") if project_file.is_file() else ""
+    if "SparkloomPlaytest=" in text:
+        return False
+    if re.search(r"^\[autoload\]\s*$", text, re.M):
+        text = re.sub(r"^(\[autoload\]\s*\n)", lambda m: m.group(1) + "\n" + AUTOLOAD + "\n", text, count=1, flags=re.M)
+    else:
+        text = text.rstrip("\n") + "\n\n[autoload]\n\n" + AUTOLOAD + "\n"
+    project_file.write_text(text, encoding="utf-8")
+    return True
+
+
+def add_autoload(project_file: Path, name: str, res_path: str) -> bool:
+    """Registra cualquier autoload (`name="*res://..."`) en project.godot si no está."""
+    text = project_file.read_text(encoding="utf-8") if project_file.is_file() else ""
+    if re.search(rf"^{re.escape(name)}=", text, re.M):
+        return False
+    line = f'{name}="*{res_path}"'
+    if re.search(r"^\[autoload\]\s*$", text, re.M):
+        text = re.sub(r"^(\[autoload\]\s*\n)", lambda m: m.group(1) + "\n" + line + "\n", text, count=1, flags=re.M)
+    else:
+        text = text.rstrip("\n") + "\n\n[autoload]\n\n" + line + "\n"
+    project_file.write_text(text, encoding="utf-8")
+    return True
+
+
+def load_scenario(path: Path | None, scene: str | None = None, seconds: float = 6) -> dict:
+    """TOML o JSON. Sin escenario: humo básico (arrancar, esperar y capturar cada segundo)."""
+    if path:
+        raw = path.read_text(encoding="utf-8")
+        data = tomllib.loads(raw) if path.suffix.lower() == ".toml" else json.loads(raw)
+        steps = data.get("steps") or data.get("paso") or []
+    else:
+        data, steps = {}, []
+        n = max(1, int(seconds))
+        for i in range(n):
+            steps += [{"wait": 1.0}, {"screenshot": f"t{i + 1:02d}"}]
+    if scene:
+        steps = [{"scene": scene}] + steps
+    return {**{k: v for k, v in data.items() if k not in ("steps", "paso")}, "steps": steps}
+
+
+def parse_log(text: str) -> dict:
+    errors, warnings = [], []
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        m = ERROR_RE.match(line.strip())
+        if not m:
+            continue
+        where = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1].strip().startswith("at:") else ""
+        item = (m.group(2) + (" " + where if where else "")).strip()
+        (errors if m.group(1) == "ERROR" else warnings).append(item)
+    uniq = lambda xs: list(dict.fromkeys(xs))  # noqa: E731
+    return {"errores": uniq(errors)[:50], "avisos": uniq(warnings)[:50],
+            "terminado": "SPARKLOOM_PLAYTEST done" in text}
+
+
+def command(exe: str, project: Path, scenario_file: Path, movie: Path | None = None, fps: int = 30,
+            resolution: str = "1280x720") -> list[str]:
+    cmd = [exe, "--path", str(project), "--resolution", resolution]
+    if movie:
+        cmd += ["--write-movie", str(movie), "--fixed-fps", str(fps)]
+    return cmd + ["--", f"--sparkloom-playtest={scenario_file}"]
+
+
+def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None = None,
+        timeout: float = 300, fps: int = 30, resolution: str = "1280x720") -> dict:
+    if not shutil.which(exe) and not Path(exe).is_file():
+        raise SystemExit(f"No encuentro Godot ('{exe}'): pon la ruta en [godot] exe")
+    out.mkdir(parents=True, exist_ok=True)
+    install(project)
+    scenario = {**scenario, "out_dir": str(out.resolve())}
+    sf = out / "escenario.json"
+    sf.write_text(json.dumps(scenario, indent=2, ensure_ascii=False), encoding="utf-8")
+    cmd = command(exe, project, sf.resolve(), movie, fps, resolution)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+        log, code, timed_out = p.stdout + "\n" + p.stderr, p.returncode, False
+    except subprocess.TimeoutExpired as e:
+        dec = lambda b: b.decode(errors="replace") if isinstance(b, bytes) else (b or "")  # noqa: E731
+        log = dec(e.stdout) + "\n" + dec(e.stderr)
+        code, timed_out = -1, True
+    (out / "godot.log").write_text(log, encoding="utf-8")
+    rep_f = out / "report.json"
+    rep = json.loads(rep_f.read_text(encoding="utf-8")) if rep_f.is_file() else {}
+    parsed = parse_log(log)
+    ok = code == 0 and not parsed["errores"] and not rep.get("failures") and not timed_out
+    return {"ok": ok, "codigo": code, "tiempo_agotado": timed_out, "fallos": rep.get("failures", []),
+            "errores_motor": parsed["errores"], "avisos_motor": parsed["avisos"],
+            "capturas": rep.get("screenshots", []), "fps": rep.get("fps", []),
+            "log": str(out / "godot.log"), "comando": cmd}
+
+
+def player_scenario(scenario: dict, index: int) -> dict:
+    """Pasos de un jugador (1, 2...): los que no llevan "jugador" son para todos."""
+    steps = [{k: v for k, v in s.items() if k != "jugador"} for s in scenario.get("steps", [])
+             if s.get("jugador", index) == index]
+    return {**scenario, "steps": steps}
+
+
+def run_multi(exe: str, project: Path, scenario: dict, out: Path, players: int = 2, port: int = 7777,
+              timeout: float = 300, resolution: str = "960x540") -> dict:
+    """Varias copias del juego a la vez: la 1 hospeda (--sparkloom-net=host) y el resto se une (autoload Red)."""
+    import concurrent.futures as cf
+    import time as _t
+    install(project)
+    results = {}
+
+    def one(i: int) -> dict:
+        net = f"host:{port}" if i == 1 else f"join:127.0.0.1:{port}"
+        pdir = out / f"jugador{i}"
+        pdir.mkdir(parents=True, exist_ok=True)
+        sc = {**player_scenario(scenario, i), "out_dir": str(pdir.resolve())}
+        sf = pdir / "escenario.json"
+        sf.write_text(json.dumps(sc, indent=2, ensure_ascii=False), encoding="utf-8")
+        cmd = command(exe, project, sf.resolve(), None, 30, resolution) + [f"--sparkloom-net={net}"]
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace")
+            log, code = p.stdout + "\n" + p.stderr, p.returncode
+        except subprocess.TimeoutExpired:
+            log, code = "", -1
+        (pdir / "godot.log").write_text(log, encoding="utf-8")
+        rep_f = pdir / "report.json"
+        rep = json.loads(rep_f.read_text(encoding="utf-8")) if rep_f.is_file() else {}
+        parsed = parse_log(log)
+        return {"jugador": i, "ok": code == 0 and not parsed["errores"] and not rep.get("failures"),
+                "fallos": rep.get("failures", []), "errores_motor": parsed["errores"],
+                "capturas": rep.get("screenshots", []), "log": str(pdir / "godot.log")}
+
+    with cf.ThreadPoolExecutor(players) as ex:
+        futs = []
+        for i in range(1, players + 1):
+            futs.append(ex.submit(one, i))
+            _t.sleep(1.5 if i == 1 else 0.3)  # el anfitrión primero
+        for f in futs:
+            r = f.result()
+            results[r["jugador"]] = r
+    return {"ok": all(r["ok"] for r in results.values()), "jugadores": players,
+            "por_jugador": [results[i] for i in sorted(results)]}

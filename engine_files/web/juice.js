@@ -1,4 +1,4 @@
-// Forja · "juice" para juegos web (sin dependencias): sacudida, pausa al golpear, destello y aplastar.
+// Sparkloom · "juice" para juegos web (sin dependencias): sacudida, pausa al golpear, destello y aplastar.
 //   import { Juice } from './juice.js';
 //   const juice = new Juice();              // en tu bucle: const dt = juice.step(realDt); offset = juice.offset
 //   juice.shake(8, 0.25); juice.hitstop(0.06);

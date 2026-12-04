@@ -19,7 +19,7 @@ import bpy  # noqa: E402
 import mathutils  # noqa: E402
 import numpy as np  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 VIEWS = {"front": 0, "34": 45, "side": 90, "back": 180}
 
@@ -46,7 +46,7 @@ def preview_camera(scene, objs, view: str, size: int = 384):
     mn, mx = fc.world_bbox(objs)
     center = (mn + mx) / 2
     radius = max((mx - mn).length / 2, 1e-3)
-    cam = bpy.data.objects.new("forja_cam", bpy.data.cameras.new("forja_cam"))
+    cam = bpy.data.objects.new("sparkloom_cam", bpy.data.cameras.new("sparkloom_cam"))
     scene.collection.objects.link(cam)
     scene.camera = cam
     cam.data.lens = 50

@@ -1,13 +1,13 @@
-// Forja · ajuste en vivo: los valores que definen cómo se juega (salto, gravedad, daño...) viven en tuning.json y
+// Sparkloom · ajuste en vivo: los valores que definen cómo se juega (salto, gravedad, daño...) viven en tuning.json y
 // se cambian con sliders mientras el juego corre, sin reiniciar ni perder el estado.
 // Formato compatible con el panel Tune de OhMyGame (schemaVersion 1) y con su window.__OHMYGAME_TUNING__.
 //
-//   import { loadTuning, tune } from './forja/tune.js';
+//   import { loadTuning, tune } from './sparkloom/tune.js';
 //   await loadTuning();                 // lee /tuning.json (public/tuning.json)
 //   player.vy = -tune('player.jump');   // léelo CADA vez que se use, no lo copies una vez
 //   onTune('world.gravity', (v) => physics.gravity = v);  // para lo que se copia una vez
 //
-// Panel: F2 o ?tune en la URL (solo en desarrollo). "Guardar" escribe tuning.json con el plugin de Vite de Forja.
+// Panel: F2 o ?tune en la URL (solo en desarrollo). "Guardar" escribe tuning.json con el plugin de Vite de Sparkloom.
 
 const values = {};
 const defs = new Map();
@@ -36,11 +36,11 @@ export async function loadTuning(url = null) {
     const file = await (await fetch(fileUrl, { cache: 'no-store' })).json();
     for (const item of file.values || []) { defs.set(item.id, item); setTune(item.id, item.value); }
   } catch (e) {
-    console.warn('[forja] sin tuning.json: se usan los valores por defecto del código', e);
+    console.warn('[sparkloom] sin tuning.json: se usan los valores por defecto del código', e);
   }
-  // OhMyGame (y las pruebas de Forja) cambian valores con esto
+  // OhMyGame (y las pruebas de Sparkloom) cambian valores con esto
   window.__OHMYGAME_TUNING__ = { set: setTune };
-  window.__FORJA_TUNING__ = { set: setTune, get: (id) => values[id], all: () => ({ ...values }) };
+  window.__SPARKLOOM_TUNING__ = { set: setTune, get: (id) => values[id], all: () => ({ ...values }) };
   const dev = import.meta.env ? import.meta.env.DEV : true;
   if (dev) {
     addEventListener('keydown', (e) => { if (e.code === 'F2') togglePanel(); });
@@ -53,7 +53,7 @@ let panel = null;
 function togglePanel() {
   if (panel) { panel.remove(); panel = null; return; }
   panel = document.createElement('div');
-  panel.id = 'forja-tune';
+  panel.id = 'sparkloom-tune';
   panel.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99999;width:260px;max-height:90vh;overflow:auto;'
     + 'background:#14161cee;color:#e8e8ee;font:12px system-ui,sans-serif;padding:10px;border-radius:8px;'
     + 'box-shadow:0 4px 18px #0008';
@@ -85,7 +85,7 @@ function togglePanel() {
   save.onclick = async () => {
     const body = { schemaVersion: 1, values: [...defs.values()].map((d) => ({ ...d, value: values[d.id] })) };
     try {
-      const r = await fetch('/__forja/tuning', { method: 'POST', body: JSON.stringify(body) });
+      const r = await fetch('/__sparkloom/tuning', { method: 'POST', body: JSON.stringify(body) });
       save.textContent = r.ok ? 'Guardado ✓' : 'No se pudo guardar';
     } catch {
       await navigator.clipboard?.writeText(JSON.stringify(body, null, 2));

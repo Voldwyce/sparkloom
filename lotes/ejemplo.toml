@@ -1,5 +1,5 @@
-# Lote de ejemplo. Lánzalo de noche:  python -m forja --profile mi-juego batch lotes/ejemplo.toml
-# Por la mañana: python -m forja --profile mi-juego review  (y revisa desde el móvil)
+# Lote de ejemplo. Lánzalo de noche:  python -m sparkloom --profile mi-juego batch lotes/ejemplo.toml
+# Por la mañana: python -m sparkloom --profile mi-juego review  (y revisa desde el móvil)
 # o mira out/<perfil>/_lotes/<fecha>/report.png y report.json.
 # Si un asset ya existe se salta (usa --force para rehacerlo, --only nombre para uno concreto).
 

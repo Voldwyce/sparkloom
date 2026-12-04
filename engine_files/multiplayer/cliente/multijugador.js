@@ -1,8 +1,8 @@
-// Ejemplo mínimo de cliente multijugador (Forja): cada jugador es un cuadrado; flechas para moverse, Enter = listo.
+// Ejemplo mínimo de cliente multijugador (Sparkloom): cada jugador es un cuadrado; flechas para moverse, Enter = listo.
 // Úsalo como punto de partida y pásalo a tu motor (Phaser, three.js...): la parte de red es la misma.
 //   import { iniciarMultijugador } from './multijugador.js';  await iniciarMultijugador();
 import * as Colyseus from '@colyseus/sdk';
-import { conectar } from './forja/net.js';
+import { conectar } from './sparkloom/net.js';
 
 export async function iniciarMultijugador(nombre = 'Jugador') {
   const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });

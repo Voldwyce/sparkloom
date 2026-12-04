@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+# Lanzador de Sparkloom para Linux/macOS: funciona desde cualquier carpeta (p. ej. un proyecto de juego).
+# Enlázalo en tu PATH:  ln -s "$(pwd)/bin/sparkloom" ~/.local/bin/sparkloom
+HERE="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+SPARKLOOM_HOME="${SPARKLOOM_HOME:-$HERE}"
+PY="$SPARKLOOM_HOME/.venv/bin/python"
+[ -x "$PY" ] || PY="python3"
+PYTHONPATH="$SPARKLOOM_HOME${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m sparkloom "$@"

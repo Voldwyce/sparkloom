@@ -21,7 +21,7 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.interpolate import poly_3d_calc  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 
 def _image_of(mat):
@@ -123,7 +123,7 @@ def run(a):
     strip[..., :3] = to_srgb(strip[..., :3])
     out = a["out"]
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    img = bpy.data.images.new("forja_stack", w * n, h, alpha=True)
+    img = bpy.data.images.new("sparkloom_stack", w * n, h, alpha=True)
     img.pixels[:] = np.flipud(strip).ravel()
     img.filepath_raw = out
     img.file_format = "PNG"

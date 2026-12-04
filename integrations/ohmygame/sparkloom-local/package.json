@@ -1,0 +1,23 @@
+{
+  "name": "@sparkloom/sparkloom-local",
+  "version": "0.1.0",
+  "description": "Proveedor de medios de OhMyGame que genera con los modelos locales de Sparkloom.",
+  "keywords": [
+    "ohmygame-plugin"
+  ],
+  "license": "MIT",
+  "files": [
+    ".ohmygame-plugin",
+    "assets",
+    "media.js",
+    "README.md"
+  ],
+  "scripts": {
+    "check": "ohmygame-plugin check",
+    "pack": "ohmygame-plugin pack"
+  },
+  "devDependencies": {
+    "@ohmygame/plugin-cli": "^2.3.0"
+  },
+  "type": "module"
+}

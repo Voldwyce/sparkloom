@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from forja import aaa, engines, explore, godot, newgame, vfx
+from sparkloom import aaa, engines, explore, godot, newgame, vfx
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -98,12 +98,12 @@ def test_install_web_con_lods(tmp_path):
         lod = p.with_name(p.stem + "_lod50.glb")
         lod.write_bytes(b"l")
         return {"ok": True, "texturas": "ktx2", "lods": [{"ratio": 0.5, "archivo": str(lod)}]}
-    res = engines.install(proj, "public/assets/forja", "models", "cofre", [glb], "web", conv, web_model=web_model)
+    res = engines.install(proj, "public/assets/sparkloom", "models", "cofre", [glb], "web", conv, web_model=web_model)
     e = res["entrada"]
     assert e["texturas"] == "ktx2"
     assert e["lods"] == [{"ratio": 0.5, "archivo": "models/cofre/cofre_lod50.glb"}]
     # en Godot no se toca: Godot genera sus LOD al importar
-    res = engines.install(proj, "public/assets/forja", "models", "cofre2", [glb], "web", conv,
+    res = engines.install(proj, "public/assets/sparkloom", "models", "cofre2", [glb], "web", conv,
                           web_model=lambda p: {"ok": False, "motivo": "sin Node"})
     assert "sin Node" in res["entrada"]["avisos"]
 
@@ -150,15 +150,15 @@ def test_plantilla_three_aaa(tmp_path):
     assert engines.get("three-aaa").id == "web"
 
 
-def test_forja_js_sin_imports_dinamicos():
-    # forja.js se copia a juegos Phaser/Pixi/Babylon: no puede importar paquetes que quizá no estén
-    js = (ROOT / "engine_files" / "web" / "forja.js").read_text(encoding="utf-8")
+def test_sparkloom_js_sin_imports_dinamicos():
+    # sparkloom.js se copia a juegos Phaser/Pixi/Babylon: no puede importar paquetes que quizá no estén
+    js = (ROOT / "engine_files" / "web" / "sparkloom.js").read_text(encoding="utf-8")
     assert "import(" not in js
     for fn in ("threeLoadModelLOD", "threeApplyLightmap", "threeEnvironment", "threeLoadSplat", "threeFlipbook",
                "threeBurst", "threePositionalSound", "threeOptimizedLoader"):
         assert f"export async function {fn}" in js or f"export function {fn}" in js
     if shutil.which("node"):
-        assert subprocess.run(["node", "--check", str(ROOT / "engine_files" / "web" / "forja.js")]).returncode == 0
+        assert subprocess.run(["node", "--check", str(ROOT / "engine_files" / "web" / "sparkloom.js")]).returncode == 0
 
 
 def _has_bpy():
@@ -180,9 +180,9 @@ bpy.ops.export_scene.gltf(filepath=r"{scene}", export_format="GLB")
                                 "lightmap": str(tmp_path / "lm.png"), "size": 128, "samples": 4}))
     p = subprocess.run([sys.executable, str(ROOT / "blender_scripts" / "bake_lightmap.py"), "--", str(args)],
                        capture_output=True, text=True, env={**os.environ})
-    line = [x for x in p.stdout.splitlines() if x.startswith("FORJA_RESULT ")]
+    line = [x for x in p.stdout.splitlines() if x.startswith("SPARKLOOM_RESULT ")]
     assert line, p.stdout[-2000:] + p.stderr[-2000:]
-    r = json.loads(line[-1][len("FORJA_RESULT "):])
+    r = json.loads(line[-1][len("SPARKLOOM_RESULT "):])
     assert r["mallas"] == 2 and r["uv"] == 1
     lm = np.asarray(Image.open(tmp_path / "lm.png").convert("L"))
     assert lm.max() > 100 and lm.min() < 60   # hay luz y hay sombra del cubo
@@ -194,7 +194,7 @@ bpy.ops.export_scene.gltf(filepath=r"{scene}", export_format="GLB")
 
 def test_importar_frames_de_fuera(tmp_path):
     from PIL import ImageDraw
-    from forja import vfx_engines
+    from sparkloom import vfx_engines
     sh = Image.new("RGB", (256, 128), "black")
     d = ImageDraw.Draw(sh)
     for i in range(6):  # 4x2 con las dos últimas celdas vacías (como exporta EmberGen)
@@ -211,15 +211,15 @@ def test_importar_frames_de_fuera(tmp_path):
 
 
 def test_negativo_en_el_mismo_nodo():
-    from forja import comfy
-    wf = {"1": {"class_type": "MossSoundEffectV2Generate", "_meta": {"title": "FORJA_PROMPT"},
+    from sparkloom import comfy
+    wf = {"1": {"class_type": "MossSoundEffectV2Generate", "_meta": {"title": "SPARKLOOM_PROMPT"},
                 "inputs": {"prompt": "", "negative_prompt": "", "seconds": 10.0}}}
     out = comfy.patch(wf, prompt="door creak", negative="music")
     assert out["1"]["inputs"]["prompt"] == "door creak" and out["1"]["inputs"]["negative_prompt"] == "music"
 
 
 def test_motor_blender_plan():
-    from forja import vfx_engines
+    from sparkloom import vfx_engines
     assert vfx_engines.blender_plan("explosion") == ("sim", "explosion")
     assert vfx_engines.blender_plan("fuego") == ("ruido", "fuego")
     assert vfx_engines.blender_plan("chispas", "niebla") == ("ruido", "niebla")
@@ -236,9 +236,9 @@ def test_vfx_blender_ruido_en_bucle(tmp_path):
                                 "size": 48, "samples": 4}))
     p = subprocess.run([sys.executable, str(ROOT / "blender_scripts" / "vfx_blender.py"), "--", str(args)],
                        capture_output=True, text=True)
-    line = [x for x in p.stdout.splitlines() if x.startswith("FORJA_RESULT ")]
+    line = [x for x in p.stdout.splitlines() if x.startswith("SPARKLOOM_RESULT ")]
     assert line, p.stdout[-1500:] + p.stderr[-1500:]
-    r = json.loads(line[-1][len("FORJA_RESULT "):])
+    r = json.loads(line[-1][len("SPARKLOOM_RESULT "):])
     assert r["bucle"] and len(r["frames"]) == 4
     im = Image.open(r["frames"][0])
     assert im.mode == "RGBA" and im.getchannel("A").getextrema() == (0, 255) or im.getchannel("A").getextrema()[1] > 100
@@ -246,7 +246,7 @@ def test_vfx_blender_ruido_en_bucle(tmp_path):
 
 
 def test_vigilar_carpeta(tmp_path):
-    from forja import cli_extra
+    from sparkloom import cli_extra
     f = tmp_path / "humo_8x4.png"
     f.write_bytes(b"x")
     seen = {}
@@ -256,7 +256,7 @@ def test_vigilar_carpeta(tmp_path):
 
 
 def test_labios_rhubarb_por_idioma(tmp_path):
-    from forja import speech
+    from sparkloom import speech
     es = speech.rhubarb_cmd("rhubarb", tmp_path / "v.wav", tmp_path / "o.json", tmp_path / "t.txt", "es")
     en = speech.rhubarb_cmd("rhubarb", tmp_path / "v.wav", tmp_path / "o.json", tmp_path / "t.txt", "en")
     assert "--recognizer" in es and es[es.index("--recognizer") + 1] == "phonetic" and "--dialogFile" not in es

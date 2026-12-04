@@ -1,4 +1,4 @@
--- Exporta cada etiqueta de un .aseprite a out/<etiqueta>/<n>.png (para volver a Forja).
+-- Exporta cada etiqueta de un .aseprite a out/<etiqueta>/<n>.png (para volver a Sparkloom).
 -- aseprite -b --script-param file=<archivo.aseprite> --script-param out=<carpeta> --script unpack_tags.lua
 local fs = app.fs
 local file = app.params["file"]
@@ -19,4 +19,4 @@ for _, t in ipairs(tags) do
     n = n + 1
   end
 end
-print("FORJA_RESULT {\"frames\": " .. n .. ", \"tags\": " .. #tags .. "}")
+print("SPARKLOOM_RESULT {\"frames\": " .. n .. ", \"tags\": " .. #tags .. "}")

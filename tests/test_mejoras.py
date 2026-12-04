@@ -8,7 +8,7 @@ import numpy as np
 import yaml
 from PIL import Image, ImageDraw
 
-from forja import comfy, godot, materials, pixel, review, training
+from sparkloom import comfy, godot, materials, pixel, review, training
 
 from .test_core import fake_ai_sprite
 
@@ -16,7 +16,7 @@ from .test_core import fake_ai_sprite
 def test_lora_patch_and_disable():
     wf = {"1": {"class_type": "LoraLoader", "inputs": {"lora_name": "a.safetensors", "strength_model": 1.0,
                                                        "strength_clip": 1.0, "model": ["2", 0]},
-                "_meta": {"title": "FORJA_LORA"}}}
+                "_meta": {"title": "SPARKLOOM_LORA"}}}
     on = comfy.patch(wf, lora=("juego.safetensors", 0.7))
     assert on["1"]["inputs"]["lora_name"] == "juego.safetensors" and on["1"]["inputs"]["strength_model"] == 0.7
     off = comfy.patch(wf)
@@ -55,12 +55,12 @@ def test_psx_scene_overrides(tmp_path):
     src.mkdir()
     (src / "barril.glb").write_bytes(b"glTF")
     Image.new("RGB", (8, 8)).save(src / "barril_albedo.png")
-    godot.install(proj, "assets/forja", "models", "barril", [src / "barril.glb"], psx_nodes=["barril"])
-    tscn = (proj / "assets/forja/models/barril/barril.tscn").read_text()
+    godot.install(proj, "assets/sparkloom", "models", "barril", [src / "barril.glb"], psx_nodes=["barril"])
+    tscn = (proj / "assets/sparkloom/models/barril/barril.tscn").read_text()
     assert '[node name="barril" parent="."]' in tscn and "material_override" in tscn
-    assert (proj / "assets/forja/_psx/psx_lit.gdshader").is_file()
-    imp = (proj / "assets/forja/_psx/forja_psx_import.gd").read_text()
-    assert 'preload("res://assets/forja/_psx/psx_lit.gdshader")' in imp
+    assert (proj / "assets/sparkloom/_psx/psx_lit.gdshader").is_file()
+    imp = (proj / "assets/sparkloom/_psx/sparkloom_psx_import.gd").read_text()
+    assert 'preload("res://assets/sparkloom/_psx/psx_lit.gdshader")' in imp
 
 
 def test_training_dataset_and_config(tmp_path):

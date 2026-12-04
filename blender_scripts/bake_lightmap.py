@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-import forja_common as fc  # noqa: E402
+import sparkloom_common as fc  # noqa: E402
 
 LM_UV = "lightmap"
 
@@ -75,7 +75,7 @@ def _bake_nodes(meshes, image):
 
 
 def _world_hdri(scene, path, strength):
-    world = bpy.data.worlds.new("forja_hdri")
+    world = bpy.data.worlds.new("sparkloom_hdri")
     world.use_nodes = True
     nt = world.node_tree
     env = nt.nodes.new("ShaderNodeTexEnvironment")
@@ -91,8 +91,8 @@ def denoise(src_path, out_path, size):
     aparte para no volver a renderizar la escena. Devuelve la imagen limpia o None si esta versión no deja."""
     try:
         src = bpy.data.images.load(src_path, check_existing=False)
-        sc = bpy.data.scenes.new("forja_denoise")
-        tree = bpy.data.node_groups.new("forja_denoise", "CompositorNodeTree")
+        sc = bpy.data.scenes.new("sparkloom_denoise")
+        tree = bpy.data.node_groups.new("sparkloom_denoise", "CompositorNodeTree")
         sc.compositing_node_group = tree
         n_img = tree.nodes.new("CompositorNodeImage")
         n_img.image = src
@@ -101,7 +101,7 @@ def denoise(src_path, out_path, size):
         n_out = tree.nodes.new("NodeGroupOutput")
         tree.links.new(n_img.outputs["Image"], n_den.inputs["Image"])
         tree.links.new(n_den.outputs["Image"], n_out.inputs[0])
-        cam = bpy.data.objects.new("forja_denoise_cam", bpy.data.cameras.new("forja_denoise_cam"))
+        cam = bpy.data.objects.new("sparkloom_denoise_cam", bpy.data.cameras.new("sparkloom_denoise_cam"))
         sc.collection.objects.link(cam)
         sc.camera = cam
         sc.render.resolution_x = sc.render.resolution_y = size
@@ -112,7 +112,7 @@ def denoise(src_path, out_path, size):
         bpy.ops.render.render(write_still=True, scene=sc.name)
         return bpy.data.images.load(out_path, check_existing=False)
     except Exception as e:  # noqa: BLE001  (API del compositor distinta en otras versiones)
-        print("FORJA_AVISO sin eliminar ruido:", e)
+        print("SPARKLOOM_AVISO sin eliminar ruido:", e)
         return None
 
 
@@ -138,7 +138,7 @@ def run(a):
 
     size = int(a.get("size", 1024))
     _prepare_uvs(meshes)
-    image = bpy.data.images.new("forja_lightmap", size, size, alpha=False, float_buffer=True)
+    image = bpy.data.images.new("sparkloom_lightmap", size, size, alpha=False, float_buffer=True)
     added = _bake_nodes(meshes, image)
 
     dev = fc.setup_cycles(scene, int(a.get("samples", 128)))
@@ -174,7 +174,7 @@ def run(a):
     out = px.reshape(-1, 4).copy()
     out[:, :3] = np.clip(out[:, :3] * scale, 0, 1)
     out[:, 3] = 1.0
-    ldr = bpy.data.images.new("forja_lightmap_ldr", size, size, alpha=False)
+    ldr = bpy.data.images.new("sparkloom_lightmap_ldr", size, size, alpha=False)
     ldr.pixels.foreach_set(out.ravel())
     ldr.filepath_raw = out_png
     ldr.file_format = "PNG"
@@ -183,7 +183,7 @@ def run(a):
     for nt, uv, tex in added:  # el GLB no debe llevar los nodos de horneado
         nt.nodes.remove(tex)
         nt.nodes.remove(uv)
-    lights = [o for o in scene.objects if o.type == "LIGHT" and o.name.startswith("forja_")]
+    lights = [o for o in scene.objects if o.type == "LIGHT" and o.name.startswith("sparkloom_")]
     for o in lights:
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.object.select_all(action="DESELECT")

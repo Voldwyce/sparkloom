@@ -25,8 +25,8 @@ def run_script(name, args, tmp_path):
                 runpy.run_path(str(SCRIPTS / name), run_name="__main__")
     finally:
         sys.argv = old
-    line = [ln for ln in buf.getvalue().splitlines() if ln.startswith("FORJA_RESULT ")][-1]
-    return json.loads(line[len("FORJA_RESULT "):])
+    line = [ln for ln in buf.getvalue().splitlines() if ln.startswith("SPARKLOOM_RESULT ")][-1]
+    return json.loads(line[len("SPARKLOOM_RESULT "):])
 
 
 def make_glb(path):
@@ -62,7 +62,7 @@ QR = Path(__file__).resolve().parent.parent / "externos" / "qremeshify"
 
 
 @pytest.mark.skipif(not (QR / "QRemeshify" / "__init__.py").exists(),
-                    reason="sin QRemeshify (forja herramienta qremeshify)")
+                    reason="sin QRemeshify (sparkloom herramienta qremeshify)")
 def test_process_mesh_qremeshify(tmp_path):
     src = tmp_path / "raw.glb"
     make_glb(src)
@@ -95,7 +95,7 @@ def test_render_sprites(tmp_path):
 
 
 def test_render_cameras(tmp_path):
-    from forja import presets
+    from sparkloom import presets
     src = tmp_path / "raw.glb"
     make_glb(src)
     side = presets.camera("lateral")
