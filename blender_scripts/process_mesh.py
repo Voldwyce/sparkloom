@@ -210,7 +210,10 @@ def qremeshify(obj, target_tris, sharp_angle=35) -> dict | None:
             (s1, n1), (s2, n2) = [(t["escala"], t["caras"]) for t in tries[-2:]]
             if s1 != s2 and n1 > 0 and n2 > 0 and n1 != n2:
                 exp = max(0.5, min(3.0, -math.log(n2 / n1) / math.log(s2 / s1)))
-        scale = max(0.05, min(10.0, scale * (n / target) ** (1 / exp)))
+        nxt = max(0.05, min(10.0, scale * (n / target) ** (1 / exp)))
+        if abs(nxt - scale) < 1e-3:  # ya en el límite: repetir daría lo mismo
+            break
+        scale = nxt
     if best is None:
         return None
     old = obj.data
@@ -219,9 +222,34 @@ def qremeshify(obj, target_tris, sharp_angle=35) -> dict | None:
         best.modifiers.remove(m)
     bpy.data.objects.remove(best, do_unlink=True)
     bpy.data.meshes.remove(old)
+    flipped = recalc_normals_outside(obj)  # QuadWild devuelve muchas caras del revés: el horneado saldría negro
     quads = sum(1 for p in obj.data.polygons if len(p.vertices) == 4)
-    return {"intentos": tries, "caras": face_count(obj),
+    return {"intentos": tries, "caras": face_count(obj), "normales_corregidas": flipped,
             "quads_pct": round(100 * quads / max(1, face_count(obj)))}
+
+
+def recalc_normals_outside(obj) -> int:
+    """Orienta todas las caras hacia fuera. Devuelve cuántas se han dado la vuelta."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    before = [f.normal.copy() for f in bm.faces]
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    flipped = sum(1 for f, n in zip(bm.faces, before) if f.normal.dot(n) < 0)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    return flipped
+
+
+def mean_brightness(img) -> float:
+    """Brillo medio (0-1) de una imagen de Blender, mirando una muestra de píxeles."""
+    px = list(img.pixels[:])
+    if not px:
+        return 0.0
+    step = max(4, (len(px) // 4 // 20000) * 4)
+    vals = [(px[i] + px[i + 1] + px[i + 2]) / 3 for i in range(0, len(px) - 3, step)]
+    return sum(vals) / max(1, len(vals))
 
 
 def smooth_shading(obj, angle_deg=40):
@@ -267,6 +295,10 @@ def new_material(obj, name, tex, normal_tex=None, nearest=False):
     obj.data.materials.clear()
     obj.data.materials.append(mat)
     return mat, img_node
+
+
+def has_tex_source(obj) -> bool:
+    return any(n.type == "TEX_IMAGE" for m in obj.data.materials if m and m.node_tree for n in m.node_tree.nodes)
 
 
 def bake(scene, high, low, img_node, image, kind, extrusion, margin):
@@ -361,6 +393,8 @@ def previews(scene, objs, out_dir, name, size=384) -> list:
         m = wire.modifiers.new("w", "WIREFRAME")
         m.thickness = radius * 0.004
         m.use_replace = True
+        m.use_even_offset = False  # con grosor uniforme, las caras diminutas sacan picos enormes en la vista
+        m.use_relative_offset = False
         wire.data.materials.clear()
         wire.data.materials.append(wmat)
         wires.append(wire)
@@ -528,6 +562,11 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
         info = qremeshify(low, target, a.get("qr_sharp", 35)) if has_qremeshify(a.get("qremeshify_path")) else None
         if info:
             used = "qremeshify"
+            if tri_count(low) > 1.5 * target:  # QuadWild no baja más (detalle fino): manda el presupuesto
+                decimate(low, target)
+                recalc_normals_outside(low)
+                used = "qremeshify+decimate (QRemeshify no bajó del presupuesto)"
+                info["tris_tras_decimate"] = tri_count(low)
             a.setdefault("_qremeshify", []).append({"pieza": name, **info})
         else:
             used, retopo = "quadriflow (QRemeshify no disponible o falló)", "quadriflow"
@@ -554,6 +593,11 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
         ext = size * a.get("cage", 0.015)
         margin = max(4, tex // 128)
         bake(scene, high, low, cnode, color, "DIFFUSE", ext, margin)
+        if mean_brightness(color) < 0.02 and has_tex_source(high):  # casi negro: el bake no encontró la malla
+            recalc_normals_outside(low)
+            bake(scene, high, low, cnode, color, "DIFFUSE", ext * 3, margin)
+            if mean_brightness(color) < 0.02:
+                a.setdefault("_avisos", []).append(f"{name}: la textura horneada sale casi negra; revisa la malla")
         small = max(16, psx_tex * tex // int(a.get("tex", tex))) if psx_tex else None
         save_image(color, os.path.join(out_dir, f"{name}_albedo.png"), small)
         baked["albedo"] = f"{name}_albedo.png"
@@ -634,7 +678,7 @@ def run(a):
             "collision": a.get("collision", "none"), "origin": a.get("origin", "base"),
             "fit_dims": fit_dims, "snapped_verts": snapped,
             "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev,
-            "qremeshify": a.get("_qremeshify")}
+            "qremeshify": a.get("_qremeshify"), "avisos": a.get("_avisos", [])}
 
 
 if __name__ == "__main__":
