@@ -12,6 +12,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -53,16 +54,66 @@ def comfy_custom_nodes(cfg) -> Path | None:
     return cand if cand and cand.is_dir() else None
 
 
-def install_comfy_nodes(dest: Path) -> dict:
-    """Copia los nodos de comfy_nodes/ a custom_nodes de ComfyUI (sobrescribe sus archivos, no borra otros)."""
+NODE_TORCH = ["torch==2.9.0", "torchaudio==2.9.0", "--index-url", "https://download.pytorch.org/whl/cu128"]
+NODE_NO_DEPS = {"sparkloom-qwen3tts": ["qwen-tts==0.1.1"]}  # su requires_dist arrastra gradio: va sin dependencias
+
+
+def find_uv() -> str | None:
+    """uv en el PATH o donde lo deja winget (que no siempre lo añade al PATH)."""
+    found = shutil.which("uv")
+    if found:
+        return found
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        for p in sorted(Path(local, "Microsoft", "WinGet", "Packages").glob("astral-sh.uv_*/uv.exe")):
+            return str(p)
+    home = Path.home() / ".local" / "bin" / ("uv.exe" if os.name == "nt" else "uv")
+    return str(home) if home.is_file() else None
+
+
+def node_venv_python(node: Path) -> Path:
+    return node / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def setup_node_venv(node: Path, run=subprocess.run) -> str:
+    """Crea el .venv de un nodo que lleva requirements-venv.txt (Python 3.12, torch con CUDA). Sin uv usa venv+pip."""
+    req = node / "requirements-venv.txt"
+    py = node_venv_python(node)
+    if py.exists():
+        return "ya estaba"
+    uv = find_uv()
+    if uv:
+        run([uv, "venv", "--python", "3.12", str(node / ".venv")], check=True)
+        pip = [uv, "pip", "install", "--python", str(py)]
+    else:
+        run([sys.executable, "-m", "venv", str(node / ".venv")], check=True)
+        pip = [str(py), "-m", "pip", "install", "-q"]
+    run([*pip, *NODE_TORCH], check=True)
+    run([*pip, "-r", str(req)], check=True)
+    if node.name in NODE_NO_DEPS:
+        run([*pip, "--no-deps", *NODE_NO_DEPS[node.name]], check=True)
+    return "creado"
+
+
+def install_comfy_nodes(dest: Path, deps: bool = True, run=subprocess.run) -> dict:
+    """Copia los nodos de comfy_nodes/ a custom_nodes de ComfyUI (sobrescribe sus archivos, no borra otros) y crea
+    el entorno aparte de los que lo piden (requirements-venv.txt), como Qwen3-TTS, que necesita transformers 4.57."""
     if not dest or not dest.is_dir():
         raise HerramientaError("No encuentro custom_nodes de ComfyUI: pon [comfy] custom_nodes en sparkloom.toml")
-    done = []
+    done, envs = [], {}
     for src in sorted(p for p in COMFY_NODES.iterdir() if p.is_dir() and not p.name.startswith(("_", "."))):
         shutil.copytree(src, dest / src.name, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__", ".venv"))
         done.append(src.name)
-    return {"nodos": done, "destino": str(dest), "siguiente": "Reinicia ComfyUI para cargarlos."}
+        if (src / "requirements-venv.txt").is_file():
+            envs[src.name] = setup_node_venv(dest / src.name, run) if deps else "sin crear (--sin-deps)"
+    res = {"nodos": done, "destino": str(dest), "siguiente": "Reinicia ComfyUI para cargarlos."}
+    if envs:
+        res["entornos"] = envs
+    if "sparkloom-qwen3tts" in done:
+        res["modelos_voz"] = ("models/tts/Qwen3TTS/: Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign (describir) y "
+                              "Qwen/Qwen3-TTS-12Hz-1.7B-Base (clonar), Apache-2.0, de Hugging Face")
+    return res
 
 
 def _os_name(system: str | None = None) -> str:

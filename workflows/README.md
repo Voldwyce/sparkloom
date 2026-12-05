@@ -156,7 +156,7 @@ Alternativa:
 Workflow de Stable Audio con el checkpoint de efectos. `SPARKLOOM_PROMPT`, `SPARKLOOM_NEG` (si hay), `SPARKLOOM_DURATION` (segundos) y `SPARKLOOM_SEED`. Cada variación usa otra semilla.
 
 ### `audio_voice_api.json`
-Un nodo de TTS de la comunidad (ComfyUI Manager: busca Qwen3-TTS, Chatterbox o Kokoro). `SPARKLOOM_PROMPT` en el texto a decir. Para fijar una voz por personaje:
+El que trae Sparkloom usa los nodos propios *Qwen3-TTS diseñar/clonar voz* (`comfy_nodes/sparkloom-qwen3tts`): corren en su propio entorno con transformers 4.57, porque el de ComfyUI (5.x) rompe Qwen3-TTS. `sparkloom herramienta nodos` los copia y crea ese entorno; los modelos van en `models/tts/Qwen3TTS/` (Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign y -Base, Apache-2.0). Vale también otro nodo de TTS de la comunidad (Chatterbox, Kokoro). `SPARKLOOM_PROMPT` en el texto a decir. Para fijar una voz por personaje:
 - **Diseño** (Qwen3-TTS VoiceDesign): `SPARKLOOM_VOICE_DESC` en el campo de instrucciones de la voz.
 - **Clonado** (Chatterbox, Qwen3-TTS Base): `SPARKLOOM_AUDIO` en el Load Audio de referencia.
 Si el workflow tiene ambos, `sparkloom cast --desc` diseña la voz una vez y luego todas las líneas se clonan de esa muestra, así suena igual siempre.

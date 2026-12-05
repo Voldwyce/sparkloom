@@ -19,7 +19,7 @@ Haz los pasos en orden, comprobando cada uno. Lo que requiera clics del usuario 
    - Opcional: FLUX.2 klein 4B + `Limbicnation/pixel-art-lora`.
    - Pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*) y, para criaturas, **ComfyUI-UniRig**.
    - Modelo de edición para `edit_api.json` (referencias, refinado y vistas): FLUX.2 klein 4B con referencia.
-   - **Sonido** (sección *Sonido* de `workflows/README.md`): ACE-Step 1.5 (música, plantilla oficial), Stable Audio 3 Small SFX (efectos; licencia comunitaria con registro), y un nodo de voz: Qwen3-TTS (diseña voces con texto) o Chatterbox (clona) o Kokoro (rápido, voces fijas).
+   - **Sonido** (sección *Sonido* de `workflows/README.md`): ACE-Step 1.5 (música, plantilla oficial), Stable Audio 3 Small SFX (efectos; licencia comunitaria con registro), y voces con Qwen3-TTS (diseña y clona) mediante los nodos propios: `sparkloom herramienta nodos` (también instala el nodo de texturas en mosaico) y reinicia ComfyUI.
 3. **Workflows**: guía al usuario con `workflows/README.md` (títulos `SPARKLOOM_*` y *Export (API)*). Si ComfyUI está abierto, puedes revisar tú los JSON exportados y corregir títulos.
 4. **Blender** 4.2+ (ruta en `sparkloom.toml`). Retopología gratis: `sparkloom herramienta qremeshify`. Aseprite gratis: `sparkloom herramienta aseprite` (en Windows añade `--deps` la primera vez; tarda 10-30 min). Quad Remesher es opcional (ver `COMPRAS.md`).
 5. **MCP** (ya declarados en `.mcp.json`; Claude Code pedirá aprobarlos):

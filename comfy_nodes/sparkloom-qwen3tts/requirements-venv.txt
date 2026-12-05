@@ -1,0 +1,10 @@
+# Solo para el .venv de este nodo (no para el Python de ComfyUI): Qwen3-TTS necesita transformers 4.57.
+# torch y torchaudio van aparte, desde el índice de PyTorch con CUDA (sparkloom herramienta nodos los instala).
+transformers==4.57.3
+accelerate==1.12.0
+librosa
+soundfile
+onnxruntime
+einops
+numpy
+sox

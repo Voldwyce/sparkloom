@@ -26,3 +26,30 @@ def test_custom_nodes_junto_a_output(tmp_path):
 def test_el_nodo_de_mosaico_declara_sus_clases():
     src = (herramientas.COMFY_NODES / "sparkloom-tiling" / "__init__.py").read_text(encoding="utf-8")
     assert "SparkloomSeamlessModel" in src and "SparkloomCircularVAEDecode" in src
+
+
+def test_crea_el_entorno_de_qwen3tts_una_vez(tmp_path, monkeypatch):
+    dest = tmp_path / "custom_nodes"
+    dest.mkdir()
+    calls = []
+    monkeypatch.setattr(herramientas, "find_uv", lambda: "uv")
+    res = herramientas.install_comfy_nodes(dest, run=lambda cmd, **k: calls.append(cmd))
+    assert res["entornos"]["sparkloom-qwen3tts"] == "creado"
+    assert (dest / "sparkloom-qwen3tts" / "worker.py").is_file()
+    flat = [" ".join(c) for c in calls]
+    assert any("venv --python 3.12" in c for c in flat)
+    assert any("transformers" in open(c.split("-r ")[1]).read() for c in flat if "-r " in c)
+    assert any("--no-deps qwen-tts" in c for c in flat)
+    py = herramientas.node_venv_python(dest / "sparkloom-qwen3tts")
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+    calls.clear()
+    assert herramientas.install_comfy_nodes(dest, run=lambda cmd, **k: calls.append(cmd))["entornos"][
+        "sparkloom-qwen3tts"] == "ya estaba" and not calls
+
+
+def test_sin_deps_no_crea_entornos(tmp_path):
+    dest = tmp_path / "cn"
+    dest.mkdir()
+    res = herramientas.install_comfy_nodes(dest, deps=False, run=lambda *a, **k: 1 / 0)
+    assert res["entornos"]["sparkloom-qwen3tts"].startswith("sin crear")

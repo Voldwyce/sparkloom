@@ -476,11 +476,21 @@ def cmd_doctor(cfg, a):
         rep["aseprite"] = f"OK ({aseprite.find_exe(cfg.get('aseprite', 'exe'))})"
     except aseprite.AsepriteError as e:
         rep["aseprite"] = f"opcional: {e}"
-    if cfg.has_workflow("textura") and not str(rep.get("comfyui", "")).startswith("NO"):
-        ok_n = comfy_client(cfg).has_node("SparkloomSeamlessModel")
-        rep["nodos_sparkloom"] = ("OK (texturas en mosaico)" if ok_n
-                                  else "NO: sparkloom herramienta nodos y reinicia ComfyUI (lo pide workflows/textura_api.json)")
-        ok &= ok_n
+    need = {}  # nodos propios (comfy_nodes/) que piden los workflows exportados
+    for name in cfg.get("workflows", default={}):
+        if cfg.has_workflow(name):
+            try:
+                for n in comfy.load_workflow(cfg.workflow(name)).values():
+                    if str(n.get("class_type", "")).startswith("Sparkloom"):
+                        need.setdefault(n["class_type"], set()).add(name)
+            except comfy.ComfyError:
+                pass
+    if need and not str(rep.get("comfyui", "")).startswith("NO"):
+        cl = comfy_client(cfg)
+        falta = sorted({w for ct, ws in need.items() if not cl.has_node(ct) for w in ws})
+        rep["nodos_sparkloom"] = ("OK" if not falta else
+                                  f"NO: sparkloom herramienta nodos y reinicia ComfyUI (los piden: {', '.join(falta)})")
+        ok &= not falta
     rep["spritecast"] = ("OK (dibuja con workflows/spritecast_api.json)" if herramientas.spritecast_installed()
                          else "opcional: sparkloom herramienta spritecast")
     from . import patchgg  # noqa: PLC0415
