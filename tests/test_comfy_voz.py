@@ -35,3 +35,21 @@ def test_bpm_de_la_descripcion():
                 "_meta": {"title": "SPARKLOOM_PROMPT"}}}
     assert comfy.patch(wf, prompt="calm village, 90 bpm")["1"]["inputs"]["bpm"] == 90
     assert comfy.patch(wf, prompt="calm village")["1"]["inputs"]["bpm"] == 95
+
+
+def test_el_plazo_no_cuenta_la_cola(monkeypatch):
+    c = comfy.Comfy("http://x", timeout=5)
+    reloj = [0.0]
+    monkeypatch.setattr(comfy.time, "time", lambda: reloj[0])
+    monkeypatch.setattr(comfy.time, "sleep", lambda s: reloj.__setitem__(0, reloj[0] + s))
+    llamadas = {"cola": 0}
+
+    def req(path, *a, **k):
+        if path == "/queue":  # 10 vueltas en cola (20 s, más que el plazo de 5 s), luego en marcha
+            llamadas["cola"] += 1
+            pend = [[0, "p1"]] if llamadas["cola"] <= 10 else []
+            return comfy.json.dumps({"queue_pending": pend, "queue_running": []}).encode()
+        return comfy.json.dumps({"p1": {"status": {"completed": True}, "outputs": {}}}).encode()
+
+    monkeypatch.setattr(c, "_req", req)
+    assert c.wait("p1")["status"]["completed"]

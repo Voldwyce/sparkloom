@@ -246,6 +246,10 @@ class Comfy:
     def wait(self, prompt_id: str) -> dict:
         t0 = time.time()
         while time.time() - t0 < self.timeout:
+            if self._pending(prompt_id):  # en cola detrás de otros: el plazo cuenta desde que empieza
+                t0 = time.time()
+                time.sleep(2)
+                continue
             hist = json.loads(self._req(f"/history/{prompt_id}"))
             if prompt_id in hist:
                 entry = hist[prompt_id]
@@ -257,6 +261,14 @@ class Comfy:
                     return entry
             time.sleep(2)
         raise ComfyError(f"Tiempo agotado ({self.timeout}s) esperando a ComfyUI")
+
+    def _pending(self, prompt_id: str) -> bool:
+        """True si el trabajo sigue esperando en la cola de ComfyUI (aún no ha empezado)."""
+        try:
+            q = json.loads(self._req("/queue"))
+        except (ComfyError, ValueError):
+            return False
+        return any(len(item) > 1 and item[1] == prompt_id for item in q.get("queue_pending", []))
 
     def _download(self, filename: str, subfolder: str, kind: str, dest: Path) -> Path:
         q = urllib.parse.urlencode({"filename": filename, "subfolder": subfolder, "type": kind})
