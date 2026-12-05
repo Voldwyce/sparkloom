@@ -219,7 +219,10 @@ def rig(cfg, mesh: Path, name: str, workflow: str) -> list[Path]:
     d.mkdir(exist_ok=True)
     c = comfy_client(cfg)
     up = c.upload_image(mesh, subfolder=cfg.get("comfy", "mesh_subfolder") or "3d")
-    got = run_wf(cfg, c, workflow, d, (".fbx", ".glb", ".gltf"), f"{name}_rig", mesh=up)
+    inp = cfg.get("comfy", "input_dir") or (str(Path(cfg.get("comfy", "output_dir")).parent / "input")
+                                            if cfg.get("comfy", "output_dir") else "")
+    mesh_abs = str(Path(inp) / up) if inp and (Path(inp) / up).is_file() else None
+    got = run_wf(cfg, c, workflow, d, (".fbx", ".glb", ".gltf"), f"{name}_rig", mesh=up, mesh_abs=mesh_abs)
     log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in got]})
     return got
 

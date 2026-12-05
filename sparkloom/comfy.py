@@ -35,6 +35,7 @@ FIELD_KEYS = {
     "SPARKLOOM_AUDIO": ("audio", "audio_file", "file", "reference_audio", "audio_prompt"),
     "SPARKLOOM_FRAMES": ("length", "num_frames", "frames", "frame_count", "value"),
 }
+ABS_MESH_KEYS = ("input_model_path",)
 MESH_KEYS = ("model_file", "mesh_path", "file_path", "mesh_file", "glb_path", "path", "file",
              "filename", "mesh", "model")
 
@@ -97,8 +98,9 @@ def _drop_downstream(wf: dict, roots: list[str]) -> None:
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
           width=None, height=None, batch=None, mesh=None, images: dict | None = None,
-          lora: tuple[str, float] | None = None, fields: dict | None = None) -> dict:
-    """images: {"SPARKLOOM_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas."""
+          lora: tuple[str, float] | None = None, fields: dict | None = None, mesh_abs: str | None = None) -> dict:
+    """images: {"SPARKLOOM_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas.
+    mesh: ruta de la malla relativa a input/ de ComfyUI; mesh_abs: la misma, absoluta (nodos que piden ruta completa)."""
     wf = json.loads(json.dumps(wf))  # copia profunda
     if prompt is not None:
         ids = find(wf, "SPARKLOOM_PROMPT")
@@ -173,7 +175,12 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         if not ids:
             raise ComfyError("El workflow no tiene ningún nodo titulado SPARKLOOM_MESH (el que carga la malla)")
         for nid in ids:
-            if not _set_first(wf[nid]["inputs"], MESH_KEYS, mesh):
+            ins = wf[nid]["inputs"]
+            abs_key = next((k for k in ABS_MESH_KEYS if isinstance(ins.get(k), str)), None)
+            if abs_key:  # p. ej. Make-It-Animatable: quiere la ruta completa del archivo
+                ins[abs_key] = mesh_abs or mesh
+                continue
+            if not _set_first(ins, MESH_KEYS, mesh):
                 raise ComfyError(f"El nodo {nid} (SPARKLOOM_MESH) no tiene un campo de ruta reconocible")
     seed = random.randint(0, 2**31 - 1) if seed is None else seed
     targets = find(wf, "SPARKLOOM_SEED") or list(wf)

@@ -53,3 +53,12 @@ def test_el_plazo_no_cuenta_la_cola(monkeypatch):
 
     monkeypatch.setattr(c, "_req", req)
     assert c.wait("p1")["status"]["completed"]
+
+
+def test_malla_con_ruta_absoluta_para_make_it_animatable():
+    wf = {"1": {"class_type": "MakeItAnimatableRig", "inputs": {"input_model_path": "", "no_fingers": True},
+                "_meta": {"title": "SPARKLOOM_MESH"}},
+          "2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "SPARKLOOM_MESH"}}}
+    out = comfy.patch(wf, mesh="3d/x.glb", mesh_abs="C:/C/input/3d/x.glb")
+    assert out["1"]["inputs"]["input_model_path"] == "C:/C/input/3d/x.glb"
+    assert out["2"]["inputs"]["model_file"] == "3d/x.glb"

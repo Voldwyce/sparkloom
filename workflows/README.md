@@ -71,9 +71,22 @@ Sparkloom usa **todos** los `pixel_*` que existan: genera con cada uno y te los 
 - Igual que `pixel_zimage`, pero con el LoRA `reverentelusarca/elusarca-pixel-art-style-lora-zimage-turbo` (sin palabra clave: basta con "pixel art" en el prompt, que Sparkloom ya pone). Según su autor, Z-Image ya sabe hacer pixel art y este LoRA añade detalle.
 
 ### `rig_mia_api.json` (rig automático)
-- Instala por *ComfyUI Manager* el pack **ComfyUI-BrainDead** (nodo *BD AutoRig (Make-It-Animatable)*): convierte una malla humanoide en un FBX con esqueleto **compatible con Mixamo**. Make-It-Animatable es Apache 2.0.
-- Workflow: nodo que carga la malla (título `SPARKLOOM_MESH`) > *BD AutoRig (Make-It-Animatable)* (activa `no_fingers` si no vas a animar dedos) > guardar FBX.
-- Sparkloom sube la malla a `ComfyUI/input/3d/` y pone esa ruta en el nodo `SPARKLOOM_MESH`. Si tu nodo espera otro formato de ruta, cambia `[comfy] mesh_subfolder`.
+Lo usan `sparkloom rig` y `character` para humanoides: esqueleto **compatible con Mixamo** (22 huesos `mixamorig:*`,
+sin dedos) y la malla en pose T, en GLB con su textura. Make-It-Animatable: código MIT, pesos Apache-2.0.
+- Pack **ComfyUI_Make-It-Animatable** (speige, MIT): `git clone https://github.com/speige/ComfyUI_Make-It-Animatable
+  custom_nodes/comfyui_make-it-animatable`. Corre en su propio entorno de Python 3.11 (`Make_It_Animatable/venv311`).
+- Necesita los esqueletos de referencia `bones*.fbx` del dataset **jasongzy/Mixamo** de Hugging Face, de acceso
+  restringido: el usuario acepta sus condiciones en la web y hace login (`python -c "from huggingface_hub import login;
+  login()"` con el Python de ComfyUI; en el portable, `hf.exe` viene roto).
+- En Windows, tres arreglos (comprobados con una RTX 5080):
+  - el Python base del entorno debe estar fuera de `AppData` (p. ej. `C:\ComfyUI\python311`): si ComfyUI
+    se arranca desde la terminal de la app, no ve el Python que uv deja en `AppData\Roaming` ("No Python at ...");
+  - `pytorch3d` debe ir compilado para su torch 2.7 cu128 (rueda `pytorch3d-0.7.9+pt2.7.0cu128` de
+    MiroPsota/torch_packages_builder), no la `pt2.1.2cu121` de su requirements;
+  - en `nodes.py`, el ejecutable `venv311/Scripts/python.exe` con `.exe`.
+- Workflow: el nodo *Make-It-Animatable (Auto-Rig Mesh)* con título `SPARKLOOM_MESH` y un *Preview Any* como salida.
+  Sparkloom le pasa la ruta absoluta de la malla subida a `input/3d/` (campo `input_model_path`).
+- Revisa siempre el resultado con una pose de prueba antes de animar.
 - Para criaturas no humanoides existe **ComfyUI-UniRig** (UniRig); revisa su licencia antes de usarlo comercialmente.
 
 ### `edit_api.json` (referencia + texto, refinado y vistas)
