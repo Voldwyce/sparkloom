@@ -213,6 +213,13 @@ class Comfy:
     def ping(self) -> dict:
         return json.loads(self._req("/system_stats"))
 
+    def has_node(self, class_type: str) -> bool:
+        """True si ComfyUI tiene cargado ese nodo."""
+        try:
+            return bool(json.loads(self._req(f"/object_info/{urllib.parse.quote(class_type)}")))
+        except (ComfyError, ValueError):
+            return False
+
     def upload_image(self, path: Path, subfolder: str = "") -> str:
         """Sube a la carpeta input de ComfyUI (sirve también para .glb/.fbx)."""
         boundary = uuid.uuid4().hex

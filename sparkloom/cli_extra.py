@@ -1005,6 +1005,9 @@ def cmd_herramienta(cfg, a):
             res = fn(deps=not a.sin_deps)
             res["uso"] = ("sparkloom nivel esbozo.glb --estilo '...' (skill sparkloom-nivel)" if a.nombre == "trompe"
                           else "sparkloom anymove <herramienta> ... (skill sparkloom-anymove)")
+        elif a.nombre == "nodos":
+            res = herramientas.install_comfy_nodes(herramientas.comfy_custom_nodes(cfg))
+            res["uso"] = "workflows/textura_api.json (sparkloom material hace texturas repetibles desde el modelo)"
         elif a.nombre == "spritecast":
             res = herramientas.install_spritecast()
             res["uso"] = "skill sparkloom-sprites-3d (Claude lanza sus scripts con tu ComfyUI)"
@@ -1264,8 +1267,8 @@ def add_parsers(sp):
     s.add_argument("--cwd", help="carpeta de trabajo (por defecto la actual)")
     s.set_defaults(fn=cmd_spritecast)
 
-    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D)")
-    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove"])
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom)")
+    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos"])
     s.add_argument("--sin-deps", action="store_true", help="trompe/anymove: no instalar sus dependencias (npm, torch)")
     s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
     s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")

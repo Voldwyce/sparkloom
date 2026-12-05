@@ -31,6 +31,7 @@ DEFAULTS = {
     "kinds": {},
     "workflows": {
         "concept": "workflows/concept_api.json",
+        "textura": "workflows/textura_api.json",  # material: textura repetible desde el modelo (si falta, concept)
         "edit": "workflows/edit_api.json",
         "inpaint": "workflows/inpaint_api.json",
         "trellis2": "workflows/trellis2_api.json",

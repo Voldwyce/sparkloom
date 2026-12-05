@@ -44,6 +44,9 @@ def _cfg(tmp_path, **wfs):
         p = tmp_path / f"{k}.json"
         p.write_text(json.dumps(nodes))
         lines.append(f'{k} = "{p.as_posix()}"')
+    for k in ("nivel_pintar", "nivel_rellenar", "anymove_video", "edit", "inpaint", "vfx_video"):
+        if k not in wfs:  # que no se cuelen los workflows reales del repo
+            lines.append(f'{k} = "{(tmp_path / "no_existe" / f"{k}.json").as_posix()}"')
     (tmp_path / "sparkloom.toml").write_text("\n".join(lines) + "\n")
     return config.load(str(tmp_path / "sparkloom.toml"))
 

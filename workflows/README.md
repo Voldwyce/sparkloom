@@ -123,6 +123,13 @@ Lo usa `sparkloom anymove film` (skill `sparkloom-anymove`). Si no existe, usa `
 ### LoRA de estilo de tu juego (opcional)
 Cuando entrenes uno con `sparkloom train-style`, añade un *Load LoRA* titulado `SPARKLOOM_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Sparkloom pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.
 
+### `textura_api.json` (materiales repetibles, opcional)
+Lo usa `sparkloom material` (si falta, usa `concept` y funde los bordes, que deja "fantasmas").
+- Copia de `concept_api.json` con dos nodos de Sparkloom (`comfy_nodes/sparkloom-tiling`, MIT; instálalos con
+  `sparkloom herramienta nodos` y reinicia ComfyUI): *Modelo en mosaico* entre el modelo y el KSampler, y
+  *Decodificar VAE en mosaico* en lugar del VAE Decode. Vale para cualquier modelo (Z-Image, FLUX, SDXL): desplaza el
+  latente al azar en cada paso, así la imagen sale continua de un borde al opuesto.
+
 ### `inpaint_api.json` (retoque de texturas con IA, opcional)
 - Plantilla de inpainting de ComfyUI con un modelo que lo soporte (FLUX.2 klein 4B o SDXL inpaint).
 - *Load Image* de la textura (`SPARKLOOM_IMAGE`), *Load Image (as Mask)* canal rojo (`SPARKLOOM_MASK`), prompt (`SPARKLOOM_PROMPT`) > *Save Image*.

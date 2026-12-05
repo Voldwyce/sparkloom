@@ -476,6 +476,11 @@ def cmd_doctor(cfg, a):
         rep["aseprite"] = f"OK ({aseprite.find_exe(cfg.get('aseprite', 'exe'))})"
     except aseprite.AsepriteError as e:
         rep["aseprite"] = f"opcional: {e}"
+    if cfg.has_workflow("textura") and not str(rep.get("comfyui", "")).startswith("NO"):
+        ok_n = comfy_client(cfg).has_node("SparkloomSeamlessModel")
+        rep["nodos_sparkloom"] = ("OK (texturas en mosaico)" if ok_n
+                                  else "NO: sparkloom herramienta nodos y reinicia ComfyUI (lo pide workflows/textura_api.json)")
+        ok &= ok_n
     rep["spritecast"] = ("OK (dibuja con workflows/spritecast_api.json)" if herramientas.spritecast_installed()
                          else "opcional: sparkloom herramienta spritecast")
     from . import patchgg  # noqa: PLC0415
@@ -767,11 +772,13 @@ def cmd_material(cfg, a):
     name = a.name or slugify(a.desc)
     d = workdir(cfg, name)
     style = cfg.get("style", "concept_style") or "hd"
+    wf_name = None
     if a.image:
         src = Path(a.image)
     else:
         c = comfy_client(cfg)
-        got = run_wf(cfg, c, "concept", d / "raw", (".png", ".jpg", ".webp"), "tex",
+        wf_name = "textura" if cfg.has_workflow("textura") else "concept"  # textura: repetible sin mezclar bordes
+        got = run_wf(cfg, c, wf_name, d / "raw", (".png", ".jpg", ".webp"), "tex",
                      prompt=presets.material_prompt(a.desc, style, cfg.get("style", "concept") or ""),
                      negative="object, perspective, horizon, shadow, text, watermark, border, frame")
         src = got[0]
@@ -782,6 +789,8 @@ def cmd_material(cfg, a):
     res = materials.build(Image.open(src), d, name, a.size, psx, a.normal_strength, a.roughness,
                           a.metallic, res_base, a.uv_scale)
     res["seam_ratio_origen"] = round(pixel.seam_ratio(Image.open(src)), 2)
+    res["mosaico"] = ("del modelo (workflow textura)" if not a.image and wf_name == "textura"
+                      else "mezcla de bordes" if res["seam_ratio_origen"] >= 1.6 else "ya era repetible")
     res.update({"desc": a.desc, "kind": "material"})
     if a.godot:
         res["godot"] = install(cfg, [Path(res["material"]), Path(res["albedo"]), Path(res["normal"]),

@@ -39,6 +39,32 @@ class HerramientaError(RuntimeError):
     pass
 
 
+# --------------------------------------------------------------------- nodos de ComfyUI propios
+COMFY_NODES = REPO / "comfy_nodes"
+
+
+def comfy_custom_nodes(cfg) -> Path | None:
+    """Carpeta custom_nodes de ComfyUI: [comfy] custom_nodes o, si no, junto a [comfy] output_dir."""
+    d = cfg.get("comfy", "custom_nodes") or ""
+    if d:
+        return Path(d)
+    out = cfg.get("comfy", "output_dir") or ""
+    cand = Path(out).parent / "custom_nodes" if out else None
+    return cand if cand and cand.is_dir() else None
+
+
+def install_comfy_nodes(dest: Path) -> dict:
+    """Copia los nodos de comfy_nodes/ a custom_nodes de ComfyUI (sobrescribe sus archivos, no borra otros)."""
+    if not dest or not dest.is_dir():
+        raise HerramientaError("No encuentro custom_nodes de ComfyUI: pon [comfy] custom_nodes en sparkloom.toml")
+    done = []
+    for src in sorted(p for p in COMFY_NODES.iterdir() if p.is_dir() and not p.name.startswith(("_", "."))):
+        shutil.copytree(src, dest / src.name, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", ".venv"))
+        done.append(src.name)
+    return {"nodos": done, "destino": str(dest), "siguiente": "Reinicia ComfyUI para cargarlos."}
+
+
 def _os_name(system: str | None = None) -> str:
     s = (system or platform.system()).lower()
     return {"windows": "windows", "darwin": "macos"}.get(s, "linux")
