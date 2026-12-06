@@ -62,3 +62,13 @@ def test_malla_con_ruta_absoluta_para_make_it_animatable():
     out = comfy.patch(wf, mesh="3d/x.glb", mesh_abs="C:/C/input/3d/x.glb")
     assert out["1"]["inputs"]["input_model_path"] == "C:/C/input/3d/x.glb"
     assert out["2"]["inputs"]["model_file"] == "3d/x.glb"
+
+
+def test_segunda_referencia_repite_la_principal_si_falta():
+    li = lambda t: {"class_type": "LoadImage", "inputs": {"image": "x.png"}, "_meta": {"title": t}}
+    wf = {"1": li("SPARKLOOM_IMAGE"), "2": li("SPARKLOOM_IMAGE_2"),
+          "3": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}}}
+    a = comfy.patch(wf, prompt="p", image="a.png")
+    assert a["1"]["inputs"]["image"] == a["2"]["inputs"]["image"] == "a.png"
+    b = comfy.patch(wf, prompt="p", image="a.png", images={"SPARKLOOM_IMAGE_2": "b.png"})
+    assert b["2"]["inputs"]["image"] == "b.png"

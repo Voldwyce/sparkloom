@@ -128,6 +128,11 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
         if len(ids) != 1:
             raise ComfyError("Necesito exactamente un nodo LoadImage o uno titulado SPARKLOOM_IMAGE")
         wf[ids[0]]["inputs"]["image"] = image
+    if image is not None:  # referencias extra que no llegan: se repite la principal (ComfyUI no admite Load Image vacío)
+        for extra in ("SPARKLOOM_IMAGE_2", "SPARKLOOM_IMAGE_3", "SPARKLOOM_IMAGE_4"):
+            if extra not in (images or {}):
+                for nid in find(wf, extra):
+                    wf[nid]["inputs"]["image"] = image
     for marker, name in (images or {}).items():
         ids = [nid for nid, n in wf.items() if _title(n) == marker]
         if not ids and marker == "SPARKLOOM_LYRICS":  # ACE-Step: la letra va en el mismo nodo que el prompt
