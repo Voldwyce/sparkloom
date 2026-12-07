@@ -82,6 +82,25 @@ def apuntar_gasto(servicio: str, accion: str, coste, detalle: dict | None = None
         fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
 
 
+def coste_pixellab(res: dict) -> dict:
+    """`usage` de PixelLab: USD con saldo de créditos, generaciones con suscripción."""
+    u = res.get("usage") or {}
+    if not isinstance(u, dict) or not u:
+        return {"coste": None}
+    if u.get("generations") is not None or u.get("type") == "generations":
+        return {"coste": u.get("generations", u.get("amount")), "unidad": "generaciones", "usage": u}
+    return {"coste": u.get("usd"), "unidad": "USD", "usage": u}
+
+
+def coste_eleven(cabeceras: dict) -> dict:
+    """ElevenLabs dice lo que ha costado en la cabecera `character-cost`."""
+    h = {k.lower(): v for k, v in (cabeceras or {}).items()}
+    try:
+        return {"coste": int(h["character-cost"]), "unidad": "créditos"}
+    except (KeyError, ValueError, TypeError):
+        return {"coste": None}
+
+
 def gastos(desde: str | None = None) -> list[dict]:
     f = REGISTRO / "gastos.jsonl"
     if not f.is_file():
@@ -289,7 +308,7 @@ class PixelLab:
                   "shading": sombreado, "detail": detalle, "seed": semilla,
                   "color_image": b64img(paleta) if paleta else None}
         res = self.http.pedir("POST", "/generate-image-pixflux", cuerpo)
-        apuntar_gasto("pixellab", "imagen", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        _gasto_pl("imagen", res, {"nombre": nombre})
         return _guardar_imgs(res.get("image"), dest, nombre)
 
     def animar(self, referencia: Path, accion: str, descripcion: str, dest: Path, nombre: str, *,
@@ -298,14 +317,14 @@ class PixelLab:
                   "n_frames": fotogramas, "view": vista, "direction": direccion,
                   "reference_image": b64img(referencia)}
         res = self.http.pedir("POST", "/animate-with-text", cuerpo)
-        apuntar_gasto("pixellab", "animar", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        _gasto_pl("animar", res, {"nombre": nombre})
         return _guardar_imgs(res.get("images"), dest, nombre)
 
     def rotar(self, imagen: Path, de: str, a: str, dest: Path, nombre: str, lado: int = 64) -> list[Path]:
         cuerpo = {"image_size": {"width": lado, "height": lado}, "from_direction": de, "to_direction": a,
                   "from_image": b64img(imagen)}
         res = self.http.pedir("POST", "/rotate", cuerpo)
-        apuntar_gasto("pixellab", "rotar", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        _gasto_pl("rotar", res, {"nombre": nombre})
         return _guardar_imgs(res.get("image"), dest, nombre)
 
     def inpaint(self, imagen: Path, mascara: Path, descripcion: str, dest: Path, nombre: str,
@@ -313,7 +332,7 @@ class PixelLab:
         cuerpo = {"description": descripcion, "image_size": {"width": lado, "height": lado},
                   "inpainting_image": b64img(imagen), "mask_image": b64img(mascara), "no_background": True}
         res = self.http.pedir("POST", "/inpaint", cuerpo)
-        apuntar_gasto("pixellab", "inpaint", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        _gasto_pl("inpaint", res, {"nombre": nombre})
         return _guardar_imgs(res.get("image"), dest, nombre)
 
     def llamar_v2(self, endpoint: str, cuerpo: dict, dest: Path, nombre: str, max_s: int = 900) -> list[Path]:
@@ -330,10 +349,15 @@ class PixelLab:
                 raise PagoError(f"PixelLab: el trabajo {job} acabó en {st}: {res.get('error') or res}")
             if time.time() - t0 > max_s:
                 raise PagoError(f"PixelLab: el trabajo {job} no ha terminado en {max_s}s")
-        apuntar_gasto("pixellab", endpoint, (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        _gasto_pl(endpoint, res, {"nombre": nombre})
         rutas = _guardar_imgs(res, dest, nombre)
         (dest / f"{nombre}.json").write_text(json.dumps(_sin_imagenes(res), indent=2, ensure_ascii=False))
         return rutas
+
+
+def _gasto_pl(accion: str, res: dict, detalle: dict) -> None:
+    c = coste_pixellab(res)
+    apuntar_gasto("pixellab", accion, c.pop("coste"), {**detalle, **c})
 
 
 def _sin_imagenes(o):
@@ -363,27 +387,30 @@ class ElevenLabs:
             cuerpo["duration_seconds"] = segundos
         if fidelidad is not None:
             cuerpo["prompt_influence"] = fidelidad
-        audio, _ = self.http.pedir("POST", "/v1/sound-generation?output_format=mp3_44100_128", cuerpo, crudo=True)
+        audio, h = self.http.pedir("POST", "/v1/sound-generation?output_format=mp3_44100_128", cuerpo, crudo=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(audio)
-        apuntar_gasto("elevenlabs", "efecto", None, {"archivo": dest.name})
+        c = coste_eleven(h)
+        apuntar_gasto("elevenlabs", "efecto", c.pop("coste"), {"archivo": dest.name, **c})
         return dest
 
     def musica(self, prompt: str, dest: Path, *, segundos: float = 60, instrumental: bool = True) -> Path:
         cuerpo = {"prompt": prompt, "music_length_ms": int(max(3, min(600, segundos)) * 1000),
                   "force_instrumental": instrumental}
-        audio, _ = self.http.pedir("POST", "/v1/music?output_format=mp3_44100_128", cuerpo, crudo=True)
+        audio, h = self.http.pedir("POST", "/v1/music?output_format=mp3_44100_128", cuerpo, crudo=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(audio)
-        apuntar_gasto("elevenlabs", "musica", None, {"archivo": dest.name, "segundos": segundos})
+        c = coste_eleven(h)
+        apuntar_gasto("elevenlabs", "musica", c.pop("coste"), {"archivo": dest.name, "segundos": segundos, **c})
         return dest
 
     def voz(self, texto: str, voz_id: str, dest: Path, *, modelo: str = "eleven_multilingual_v2") -> Path:
-        audio, _ = self.http.pedir("POST", f"/v1/text-to-speech/{voz_id}?output_format=mp3_44100_128",
+        audio, h = self.http.pedir("POST", f"/v1/text-to-speech/{voz_id}?output_format=mp3_44100_128",
                                    {"text": texto, "model_id": modelo}, crudo=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(audio)
-        apuntar_gasto("elevenlabs", "voz", len(texto), {"archivo": dest.name})
+        c = coste_eleven(h)
+        apuntar_gasto("elevenlabs", "voz", c.pop("coste") or len(texto), {"archivo": dest.name, "unidad": "créditos"})
         return dest
 
     def voces(self) -> list[dict]:

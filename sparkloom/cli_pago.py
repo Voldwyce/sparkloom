@@ -57,7 +57,9 @@ def cmd_gastos(cfg, a):
     tot = {}
     for f in g:
         if isinstance(f.get("coste"), (int, float)):
-            tot[f["servicio"]] = round(tot.get(f["servicio"], 0) + f["coste"], 4)
+            u = f.get("unidad") or {"meshy": "créditos", "elevenlabs": "créditos", "pixellab": "USD"}.get(f["servicio"], "")
+            k = f"{f['servicio']} ({u})" if u else f["servicio"]
+            tot[k] = round(tot.get(k, 0) + f["coste"], 4)
     say({"gastos": g[-a.ultimos:], "totales": tot})
     return 0
 
@@ -105,6 +107,17 @@ def cmd_meshy(cfg, a):
 
 
 # ------------------------------------------------------------------ PixelLab
+def _meta_pl(img: Path) -> dict:
+    """Descripción, vista y dirección con que se hizo una imagen de PixelLab (archivo .pixellab.json al lado)."""
+    f = Path(img).with_suffix(".pixellab.json")
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def _guardar_meta_pl(rutas, **meta) -> None:
+    for r in rutas:
+        Path(r).with_suffix(".pixellab.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+
+
 def cmd_pixellab(cfg, a):
     p = pago.PixelLab(cfg)
     if a.accion == "saldo":
@@ -116,18 +129,31 @@ def cmd_pixellab(cfg, a):
         pago.aprobar("pixellab", f"imagen {a.ancho}x{a.alto}", "~0,01 USD", a.si)
         rutas = p.imagen(a.prompt, a.ancho, a.alto, d, nombre, vista=a.vista, direccion=a.direccion,
                          paleta=Path(a.paleta) if a.paleta else None, sin_fondo=not a.con_fondo)
+        _guardar_meta_pl(rutas, prompt=a.prompt, vista=a.vista, direccion=a.direccion)
         tipo = "sprite"
     elif a.accion == "animar":
-        pago.aprobar("pixellab", f"animación '{a.accion_texto}' ({a.direccion or 'south'})", "~0,015 USD", a.si)
-        rutas = p.animar(Path(a.referencia), a.accion_texto, a.prompt, d, nombre,
-                         direccion=a.direccion or "south", fotogramas=a.fotogramas, lado=a.ancho)
+        # sin descripción ni la vista de la referencia, PixelLab dibuja otro personaje
+        meta = _meta_pl(a.referencia)
+        prompt = a.prompt or meta.get("prompt")
+        if not prompt:
+            raise SystemExit("animar necesita describir al personaje: pasa --prompt con la misma descripción "
+                             "que usaste para crearlo (no se ha gastado nada).")
+        vista = a.vista or meta.get("vista") or "low top-down"
+        direccion = a.direccion or meta.get("direccion") or "south"
+        pago.aprobar("pixellab", f"animación '{a.accion_texto}' ({direccion})", "~0,015 USD", a.si)
+        rutas = p.animar(Path(a.referencia), a.accion_texto, prompt, d, nombre,
+                         direccion=direccion, vista=vista, fotogramas=a.fotogramas, lado=a.ancho)
         tipo = "animacion"
     elif a.accion == "rotar":
         dirs = a.a.split(",") if a.a else [x for x in pago.PixelLab.DIRECCIONES if x != (a.direccion or "south")]
         pago.aprobar("pixellab", f"rotar a {len(dirs)} direcciones", f"~{0.011 * len(dirs):.3f} USD", a.si)
         rutas = []
         for to in dirs:
-            rutas += p.rotar(Path(a.referencia), a.direccion or "south", to, d, f"{nombre}_{to}", a.ancho)
+            nuevas = p.rotar(Path(a.referencia), a.direccion or "south", to, d, f"{nombre}_{to}", a.ancho)
+            meta = _meta_pl(a.referencia)
+            _guardar_meta_pl(nuevas, prompt=a.prompt or meta.get("prompt"), vista=a.vista or meta.get("vista"),
+                             direccion=to)
+            rutas += nuevas
         tipo = "sprite"
     elif a.accion == "v2":
         cuerpo = json.loads(Path(a.cuerpo).read_text()) if a.cuerpo and Path(a.cuerpo).is_file() else json.loads(a.cuerpo or "{}")
@@ -185,7 +211,9 @@ def cmd_biblioteca(cfg, a):
         res = biblioteca.buscar(cfg, a.texto or "", tipo=a.tipo, estilo=a.estilo, solo_comercial=not a.todas)
         say([{k: f[k] for k in ("id", "nombre", "tipo", "licencia", "origen", "estilo", "proyectos")} for f in res[:a.max]])
     elif a.accion == "añadir":
-        say(biblioteca.añadir(cfg, [Path(x) for x in a.archivos], nombre=a.nombre, tipo=a.tipo or "otro",
+        # el primer archivo cae en `texto` (el posicional de búsqueda): también es un archivo
+        archivos = ([a.texto] if a.texto else []) + list(a.archivos)
+        say(biblioteca.añadir(cfg, [Path(x) for x in archivos], nombre=a.nombre, tipo=a.tipo or "otro",
                               licencia=a.licencia, origen=a.origen or "manual", autor=a.autor or "",
                               url=a.url or "", tags=(a.tags or "").split(","), estilo=a.estilo or "",
                               proyecto=cfg.profile))

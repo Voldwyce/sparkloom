@@ -327,3 +327,45 @@ def test_pixellab_suscripcion_cuenta_generaciones(monkeypatch):
     assert fila["saldo"] == 1500 and fila["unidad"] == "generaciones" and creditos.modo(fila) == "normal"
     txt = creditos.texto_estado([fila])
     assert "1500.0 generaciones de 2000.0 [Tier 1]" in txt and "justo" not in txt
+
+
+def test_coste_con_suscripcion_y_cabeceras():
+    assert pago.coste_pixellab({"usage": {"type": "generations", "generations": 1}}) == {
+        "coste": 1, "unidad": "generaciones", "usage": {"type": "generations", "generations": 1}}
+    assert pago.coste_pixellab({"usage": {"type": "usd", "usd": 0.01}})["unidad"] == "USD"
+    assert pago.coste_pixellab({}) == {"coste": None}
+    assert pago.coste_eleven({"Character-Cost": "20"}) == {"coste": 20, "unidad": "créditos"}
+    assert pago.coste_eleven({}) == {"coste": None}
+
+
+def test_animar_usa_la_descripcion_de_la_referencia(tmp_path, monkeypatch):
+    from sparkloom import cli_pago
+    from sparkloom.cli import build_parser
+    ref = tmp_path / "heroe.png"
+    Image.new("RGBA", (64, 64)).save(ref)
+    visto = {}
+
+    def animar(self, referencia, accion, descripcion, dest, nombre, **kw):
+        visto.update(descripcion=descripcion, **kw)
+        return []
+    monkeypatch.setattr(pago.PixelLab, "animar", animar)
+    a = build_parser().parse_args(["pixellab", "animar", "--referencia", str(ref), "--accion-texto", "walk",
+                                   "--si", "--sin-biblioteca", "--out", str(tmp_path / "o")])
+    with pytest.raises(SystemExit, match="--prompt"):   # sin descripción no se gasta nada
+        cli_pago.cmd_pixellab(None, a)
+    assert not visto
+    cli_pago._guardar_meta_pl([ref], prompt="caballero de plata", vista=None, direccion="south")
+    cli_pago.cmd_pixellab(None, a)
+    assert visto["descripcion"] == "caballero de plata" and visto["vista"] == "low top-down"
+    assert visto["direccion"] == "south"
+
+
+def test_biblioteca_añadir_no_pierde_el_primer_archivo(monkeypatch):
+    from sparkloom import cli_pago
+    from sparkloom.cli import build_parser
+    visto = {}
+    monkeypatch.setattr(biblioteca, "añadir", lambda cfg, archivos, **kw: visto.setdefault("a", archivos))
+    monkeypatch.setattr(cli_pago, "say", lambda x: None)
+    a = build_parser().parse_args(["biblioteca", "añadir", "f0.png", "f1.png", "--nombre", "x"])
+    cli_pago.cmd_biblioteca(type("C", (), {"profile": "p"})(), a)
+    assert [p.name for p in visto["a"]] == ["f0.png", "f1.png"]
