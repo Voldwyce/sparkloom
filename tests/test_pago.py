@@ -345,10 +345,10 @@ def test_animar_usa_la_descripcion_de_la_referencia(tmp_path, monkeypatch):
     Image.new("RGBA", (64, 64)).save(ref)
     visto = {}
 
-    def animar(self, referencia, accion, descripcion, dest, nombre, **kw):
-        visto.update(descripcion=descripcion, **kw)
+    def animar(self, referencia, accion, dest, nombre, **kw):
+        visto.update(accion=accion, **kw)
         return []
-    monkeypatch.setattr(pago.PixelLab, "animar", animar)
+    monkeypatch.setattr(pago.PixelLab, "animar_imagen_v3", animar)
     a = build_parser().parse_args(["pixellab", "animar", "--referencia", str(ref), "--accion-texto", "walk",
                                    "--si", "--sin-biblioteca", "--out", str(tmp_path / "o")])
     with pytest.raises(SystemExit, match="--prompt"):   # sin descripción no se gasta nada
@@ -356,8 +356,7 @@ def test_animar_usa_la_descripcion_de_la_referencia(tmp_path, monkeypatch):
     assert not visto
     cli_pago._guardar_meta_pl([ref], prompt="caballero de plata", vista=None, direccion="south")
     cli_pago.cmd_pixellab(None, a)
-    assert visto["descripcion"] == "caballero de plata" and visto["vista"] == "low top-down"
-    assert visto["direccion"] == "south"
+    assert visto["accion"] == "caballero de plata, walk" and visto["fotogramas"] == 8
 
 
 def test_biblioteca_añadir_no_pierde_el_primer_archivo(monkeypatch):
@@ -369,3 +368,58 @@ def test_biblioteca_añadir_no_pierde_el_primer_archivo(monkeypatch):
     a = build_parser().parse_args(["biblioteca", "añadir", "f0.png", "f1.png", "--nombre", "x"])
     cli_pago.cmd_biblioteca(type("C", (), {"profile": "p"})(), a)
     assert [p.name for p in visto["a"]] == ["f0.png", "f1.png"]
+
+
+def test_personaje_v2_y_animacion(tmp_path, monkeypatch):
+    """Personaje v3 guardado en PixelLab y animado por su id; el gasto sale de la diferencia de saldo."""
+    import zipfile as zf
+    from sparkloom import cli_pago
+    from sparkloom.cli import build_parser
+
+    def zip_de(anims):
+        b = io.BytesIO()
+        with zf.ZipFile(b, "w") as z:
+            for d in pago.PixelLab.DIRECCIONES:
+                z.writestr(f"heroe/rotations/{d}.png", _png())
+            for (an, d), n in anims.items():
+                for i in range(n):
+                    z.writestr(f"heroe/animations/{an}/{d}/frame_{i:03d}.png", _png())
+        return b.getvalue()
+    estado = {"gen": 100.0, "anims": {}, "posts": []}
+
+    def pedir(self, metodo, ruta, cuerpo=None, crudo=False):
+        if ruta == "/balance":
+            return {"credits": {"usd": 0}, "subscription": {"status": "active", "generations": estado["gen"]}}
+        if metodo == "POST":
+            estado["posts"].append((ruta, cuerpo))
+            if ruta == "/create-character-v3":
+                estado["gen"] -= 2
+                return {"character_id": "c1", "background_job_id": "j1"}
+            if ruta == "/characters/animations":
+                estado["gen"] -= 1
+                estado["anims"][("caminar-abc", "south")] = 8
+                return {"background_job_ids": ["j2"], "directions": ["south"]}
+        if ruta.startswith("/background-jobs/"):
+            return {"status": "completed", "last_response": {}}
+        if ruta.endswith("/zip"):
+            return zip_de(estado["anims"]), {}
+        raise AssertionError(ruta)
+    monkeypatch.setattr(pago.Http, "pedir", pedir)
+    monkeypatch.setattr(pago, "REGISTRO", tmp_path / "reg")
+    monkeypatch.setattr(cli_pago, "say", lambda x: estado.setdefault("dicho", []).append(x))
+    out = tmp_path / "o"
+    a = build_parser().parse_args(["pixellab", "personaje", "--prompt", "heroe", "--si", "--sin-biblioteca",
+                                   "--out", str(out), "--nombre", "heroe"])
+    cli_pago.cmd_pixellab(None, a)
+    assert (out / "heroe_south.png").is_file() and len(list(out.glob("heroe_*.png"))) == 8
+    assert json.loads((out / "heroe_east.pixellab.json").read_text())["character_id"] == "c1"
+    a = build_parser().parse_args(["pixellab", "animar", "--referencia", str(out / "heroe_south.png"),
+                                   "--accion-texto", "walk", "--si", "--sin-biblioteca", "--out", str(out),
+                                   "--nombre", "heroe-walk"])
+    cli_pago.cmd_pixellab(None, a)
+    assert len(list(out.glob("heroe-walk_south_*.png"))) == 8
+    cuerpo = estado["posts"][-1][1]
+    assert cuerpo["character_id"] == "c1" and cuerpo["directions"] == ["south"] and cuerpo["mode"] == "v3"
+    g = pago.gastos()
+    assert [(x["accion"], x["coste"], x["unidad"]) for x in g] == [("personaje-v3", 2.0, "generaciones"),
+                                                                 ("animar-v3", 1.0, "generaciones")]

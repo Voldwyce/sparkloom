@@ -11,6 +11,7 @@ Reglas que cumple todo este módulo:
 from __future__ import annotations
 
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -18,6 +19,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -181,7 +183,7 @@ def _guardar_imgs(res, dest: Path, nombre: str) -> list[Path]:
     imgs = _imagenes(res)
     for i, b in enumerate(imgs):
         p = dest / (f"{nombre}.png" if len(imgs) == 1 else f"{nombre}_{i:02d}.png")
-        p.write_bytes(base64.b64decode(b))
+        p.write_bytes(base64.b64decode(b.split(",", 1)[1] if b.startswith("data:") else b))
         rutas.append(p)
     return rutas
 
@@ -334,6 +336,143 @@ class PixelLab:
         res = self.http.pedir("POST", "/inpaint", cuerpo)
         _gasto_pl("inpaint", res, {"nombre": nombre})
         return _guardar_imgs(res.get("image"), dest, nombre)
+
+    # ---------------------------------------------------------------- v2: personajes (modelos buenos)
+    def _esperar(self, job: str, max_s: int = 1200) -> dict:
+        t0 = time.time()
+        while True:
+            r = self.http2.pedir("GET", f"/background-jobs/{job}")
+            st = str(r.get("status", "")).lower()
+            if st == "completed":
+                return r
+            if st in ("failed", "error", "canceled", "cancelled"):
+                lr = r.get("last_response") or {}
+                raise PagoError(f"PixelLab: el trabajo {job} acabó en {st}: {lr.get('detail') or lr.get('error') or r}")
+            if time.time() - t0 > max_s:
+                raise PagoError(f"PixelLab: el trabajo {job} no ha terminado en {max_s}s")
+            time.sleep(self.espera)
+
+    def _consumo(self) -> tuple:
+        """(cantidad, unidad) del saldo: generaciones con suscripción, si no USD."""
+        try:
+            b = self.saldo()
+        except PagoError:
+            return None, None
+        sub = b.get("subscription") or {}
+        if sub.get("status") == "active":
+            return sub.get("generations"), "generaciones"
+        return (b.get("credits") or {}).get("usd"), "USD"
+
+    def _apuntar_diferencia(self, accion: str, antes: tuple, detalle: dict) -> None:
+        # los trabajos en segundo plano no dicen lo que cuestan: se mide el saldo antes y después
+        despues = self._consumo()
+        coste = None
+        if antes[0] is not None and despues[0] is not None and antes[1] == despues[1]:
+            coste = round(antes[0] - despues[0], 4)
+        apuntar_gasto("pixellab", accion, coste, {**detalle, "unidad": antes[1]})
+
+    def _zip(self, character_id: str, max_s: int = 600) -> zipfile.ZipFile:
+        t0 = time.time()
+        while True:
+            try:
+                body, _ = self.http2.pedir("GET", f"/characters/{character_id}/zip", crudo=True)
+                return zipfile.ZipFile(io.BytesIO(body))
+            except PagoError as e:
+                if " 423 " not in str(e) or time.time() - t0 > max_s:
+                    raise
+                time.sleep(self.espera)
+
+    def _orden(self, d: str) -> int:
+        return self.DIRECCIONES.index(d) if d in self.DIRECCIONES else 99
+
+    def personaje(self, descripcion: str, lado: int, dest: Path, nombre: str, *, modo: str = "v3",
+                  vista: str = "low top-down", referencia: Path | None = None, semilla: int | None = None) -> dict:
+        """Personaje en 8 direcciones guardado en PixelLab (se puede animar después).
+        v3: ~1 + ceil(lado²·8/65536) generaciones. pro: 10-25 generaciones, más calidad."""
+        antes = self._consumo()
+        cuerpo: dict = {"description": descripcion, "view": vista, "no_background": True}
+        if semilla is not None:
+            cuerpo["seed"] = semilla
+        if modo == "pro":
+            cuerpo["image_size"] = {"width": lado, "height": lado}
+            if referencia:
+                cuerpo.update(method="rotate_character", reference_image=b64img(referencia))
+            res = self.http2.pedir("POST", "/create-character-pro", cuerpo)
+        elif modo == "v3":
+            if referencia:
+                cuerpo["reference_image"] = b64img(referencia)
+            else:
+                cuerpo["image_size"] = {"width": lado, "height": lado}
+            res = self.http2.pedir("POST", "/create-character-v3", cuerpo)
+        else:
+            raise ValueError(f"modo {modo}: usa v3 o pro")
+        cid = res["character_id"]
+        self._esperar(res["background_job_id"])
+        z = self._zip(cid)
+        dest.mkdir(parents=True, exist_ok=True)
+        rutas = []
+        for n in z.namelist():
+            if "/rotations/" in "/" + n and n.lower().endswith(".png"):
+                f = dest / f"{nombre}_{Path(n).stem}.png"
+                f.write_bytes(z.read(n))
+                rutas.append(f)
+        rutas.sort(key=lambda f: self._orden(f.stem[len(nombre) + 1:]))
+        self._apuntar_diferencia(f"personaje-{modo}", antes, {"nombre": nombre, "character_id": cid})
+        return {"character_id": cid, "archivos": rutas}
+
+    @staticmethod
+    def _animaciones(z: zipfile.ZipFile) -> dict:
+        """{(animación, dirección): [frames ordenados]} de un zip de personaje."""
+        out: dict = {}
+        for n in sorted(z.namelist()):
+            partes = n.split("/")
+            if "animations" in partes and n.lower().endswith(".png"):
+                i = partes.index("animations")
+                if len(partes) >= i + 4:
+                    out.setdefault((partes[i + 1], partes[i + 2]), []).append(n)
+        return out
+
+    def animar_personaje(self, character_id: str, accion: str, dest: Path, nombre: str, *,
+                         direcciones: list[str] | None = None, fotogramas: int = 8, modo: str = "v3",
+                         plantilla: str | None = None) -> list[Path]:
+        """Anima un personaje de PixelLab. v3: ~1 generación por dirección; pixminimax (beta) hasta 40
+        fotogramas; `plantilla` usa los movimientos de la web (walking, running, punch...)."""
+        antes = self._consumo()
+        previas = set(self._animaciones(self._zip(character_id)))
+        cuerpo: dict = {"character_id": character_id, "animation_name": nombre, "mode": modo,
+                        "directions": direcciones or ["south"]}
+        if plantilla:
+            cuerpo["template_action"] = plantilla
+        else:
+            cuerpo.update(action_description=accion, frame_count=fotogramas, keep_first_frame=False)
+        res = self.http2.pedir("POST", "/characters/animations", cuerpo)
+        for job in res.get("background_job_ids") or []:
+            self._esperar(job)
+        z = self._zip(character_id)
+        nuevas = {k: v for k, v in self._animaciones(z).items() if k not in previas}
+        dest.mkdir(parents=True, exist_ok=True)
+        rutas = []
+        for (_, d), frames in sorted(nuevas.items(), key=lambda kv: self._orden(kv[0][1])):
+            for i, n in enumerate(frames):
+                f = dest / f"{nombre}_{d}_{i:02d}.png"
+                f.write_bytes(z.read(n))
+                rutas.append(f)
+        if not rutas:
+            raise PagoError(f"PixelLab: la animación terminó pero no aparece en el zip del personaje {character_id}")
+        self._apuntar_diferencia(f"animar-{modo}", antes, {"nombre": nombre, "character_id": character_id})
+        return rutas
+
+    def animar_imagen_v3(self, referencia: Path, accion: str, dest: Path, nombre: str,
+                         fotogramas: int = 8) -> list[Path]:
+        """Animación v3 desde una imagen suelta (sin personaje guardado)."""
+        antes = self._consumo()
+        res = self.http2.pedir("POST", "/animate-with-text-v3",
+                               {"first_frame": b64img(referencia), "action": accion, "frame_count": fotogramas,
+                                "no_background": True})
+        r = self._esperar(res["background_job_id"])
+        rutas = _guardar_imgs((r.get("last_response") or {}).get("images"), dest, nombre)
+        self._apuntar_diferencia("animar-v3-imagen", antes, {"nombre": nombre})
+        return rutas
 
     def llamar_v2(self, endpoint: str, cuerpo: dict, dest: Path, nombre: str, max_s: int = 900) -> list[Path]:
         """Endpoints v2 (create-character-with-8-directions, animate-character...). Si devuelven un

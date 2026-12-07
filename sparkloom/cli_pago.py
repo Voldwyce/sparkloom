@@ -109,6 +109,8 @@ def cmd_meshy(cfg, a):
 # ------------------------------------------------------------------ PixelLab
 def _meta_pl(img: Path) -> dict:
     """Descripción, vista y dirección con que se hizo una imagen de PixelLab (archivo .pixellab.json al lado)."""
+    if not img:
+        return {}
     f = Path(img).with_suffix(".pixellab.json")
     return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
 
@@ -131,18 +133,44 @@ def cmd_pixellab(cfg, a):
                          paleta=Path(a.paleta) if a.paleta else None, sin_fondo=not a.con_fondo)
         _guardar_meta_pl(rutas, prompt=a.prompt, vista=a.vista, direccion=a.direccion)
         tipo = "sprite"
+    elif a.accion == "personaje":
+        if not a.prompt:
+            raise SystemExit("personaje necesita --prompt (no se ha gastado nada).")
+        lado = a.lado or a.ancho
+        coste = f"~{1 + -(-lado * lado * 8 // 65536)} generaciones" if a.modo == "v3" else "10-25 generaciones"
+        pago.aprobar("pixellab", f"personaje {a.modo} de {lado}px en 8 direcciones", coste, a.si)
+        vista = a.vista or "low top-down"
+        r = p.personaje(a.prompt, lado, d, nombre, modo=a.modo, vista=vista,
+                        referencia=Path(a.referencia) if a.referencia else None)
+        rutas = r["archivos"]
+        _guardar_meta_pl(rutas, prompt=a.prompt, vista=vista, character_id=r["character_id"], modo=a.modo)
+        for f in rutas:   # la dirección de cada archivo, para animarlo después desde él
+            m = _meta_pl(f)
+            m["direccion"] = f.stem[len(nombre) + 1:]
+            f.with_suffix(".pixellab.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
+        tipo = "sprite"
+    elif a.accion == "animar" and (a.personaje or _meta_pl(a.referencia or "").get("character_id")):
+        meta = _meta_pl(a.referencia or "")
+        cid = a.personaje or meta["character_id"]
+        if a.direcciones == "todas":
+            dirs = list(pago.PixelLab.DIRECCIONES)
+        else:
+            dirs = a.direcciones.split(",") if a.direcciones else [a.direccion or meta.get("direccion") or "south"]
+        pago.aprobar("pixellab", f"animación '{a.plantilla or a.accion_texto}' ({a.modo_animacion}) en {len(dirs)} "
+                     f"dirección(es)", f"~{len(dirs)}-{2 * len(dirs)} generaciones", a.si)
+        rutas = p.animar_personaje(cid, a.accion_texto, d, nombre, direcciones=dirs, fotogramas=a.fotogramas,
+                                   modo=a.modo_animacion, plantilla=a.plantilla)
+        tipo = "animacion"
     elif a.accion == "animar":
-        # sin descripción ni la vista de la referencia, PixelLab dibuja otro personaje
+        # sin personaje guardado: modelo v3 desde la imagen. Sin descripción PixelLab inventa a otro.
         meta = _meta_pl(a.referencia)
         prompt = a.prompt or meta.get("prompt")
         if not prompt:
             raise SystemExit("animar necesita describir al personaje: pasa --prompt con la misma descripción "
                              "que usaste para crearlo (no se ha gastado nada).")
-        vista = a.vista or meta.get("vista") or "low top-down"
-        direccion = a.direccion or meta.get("direccion") or "south"
-        pago.aprobar("pixellab", f"animación '{a.accion_texto}' ({direccion})", "~0,015 USD", a.si)
-        rutas = p.animar(Path(a.referencia), a.accion_texto, prompt, d, nombre,
-                         direccion=direccion, vista=vista, fotogramas=a.fotogramas, lado=a.ancho)
+        pago.aprobar("pixellab", f"animación v3 '{a.accion_texto}' desde la imagen", "~1-2 generaciones", a.si)
+        rutas = p.animar_imagen_v3(Path(a.referencia), f"{prompt}, {a.accion_texto}", d, nombre,
+                                   fotogramas=a.fotogramas)
         tipo = "animacion"
     elif a.accion == "rotar":
         dirs = a.a.split(",") if a.a else [x for x in pago.PixelLab.DIRECCIONES if x != (a.direccion or "south")]
@@ -349,8 +377,15 @@ def add_parsers(sp):
     _comunes(s)
     s.set_defaults(fn=cmd_meshy)
 
-    s = sp.add_parser("pixellab", help="PixelLab por API: imagen, animar, rotar, v2 (personajes), saldo")
-    s.add_argument("accion", choices=["saldo", "imagen", "animar", "rotar", "v2"])
+    s = sp.add_parser("pixellab", help="PixelLab por API: personaje (8 direcciones, modelos v3/Pro), animar, imagen, rotar, v2, saldo")
+    s.add_argument("accion", choices=["saldo", "personaje", "imagen", "animar", "rotar", "v2"])
+    s.add_argument("--modo", choices=["v3", "pro"], default="v3",
+                   help="personaje: v3 (~2 generaciones a 64 px) o pro (10-25, más calidad)")
+    s.add_argument("--personaje", help="animar: character_id de PixelLab (si no, se lee del .pixellab.json de --referencia)")
+    s.add_argument("--modo-animacion", choices=["v3", "pixminimax", "skeleton-v3"], default="v3",
+                   help="animar: v3 (por defecto), pixminimax (beta, hasta 40 fotogramas), skeleton-v3")
+    s.add_argument("--plantilla", help="animar: movimiento de la web (walking, running, full sprinting, idle breathing, punch...)")
+    s.add_argument("--direcciones", help="animar: direcciones separadas por comas, o 'todas' (por defecto la de --direccion o south)")
     s.add_argument("--prompt", default="")
     s.add_argument("--ancho", type=int, default=64)
     s.add_argument("--alto", type=int, default=64)
@@ -359,7 +394,7 @@ def add_parsers(sp):
     s.add_argument("--a", help="rotar: direcciones destino separadas por comas (por defecto las otras 7)")
     s.add_argument("--referencia", help="imagen del personaje (animar/rotar)")
     s.add_argument("--accion-texto", default="walk", help="animar: walk, run, attack, idle...")
-    s.add_argument("--fotogramas", type=int, default=4)
+    s.add_argument("--fotogramas", type=int, default=8)
     s.add_argument("--endpoint", help="v2: p. ej. create-character-with-8-directions")
     s.add_argument("--cuerpo", help="v2: JSON (texto o archivo) con los parámetros del endpoint")
     s.add_argument("--paleta", help="paleta del juego (hex/png) para forzar colores y para limpiar")
