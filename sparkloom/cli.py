@@ -541,6 +541,10 @@ def cmd_doctor(cfg, a):
                       else "opcional: sparkloom herramienta anymove")
     rep["qremeshify"] = ("OK (retopología en quads gratis)" if herramientas.qremeshify_installed()
                          else "opcional: sparkloom herramienta qremeshify")
+    from . import addons as _addons, pago as _pago  # noqa: PLC0415
+    rep["servicios_pago"] = {s: ("clave puesta" if _pago.configurado(s) else f"sin clave ({v['env']})")
+                             for s, v in _pago.SERVICIOS.items()}
+    rep["generadores_blender"] = len(_addons.blends_instalados()) or "ninguno: sparkloom addons instalar <carpeta>"
     lib = cfg.get("animations", "library")
     rep["animaciones"] = (f"OK, {len(list(Path(lib).glob('*.fbx')))} FBX" if lib and Path(lib).is_dir()
                           else "opcional: sin biblioteca Mixamo configurada")
@@ -2146,8 +2150,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", help="archivo del lote")
     s.set_defaults(fn=cmd_ccgs)
 
-    from . import cli_extra
+    from . import cli_extra, cli_pago, cli_render
     cli_extra.add_parsers(sp)
+    cli_pago.add_parsers(sp)
+    cli_render.add_parsers(sp)
 
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")
@@ -2158,6 +2164,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
+    from . import pago as _pago  # noqa: PLC0415
     a = build_parser().parse_args(argv)
     cfg = load(a.config, a.profile)
     global SEP, NAMING
@@ -2166,7 +2173,7 @@ def main(argv=None):
     try:
         rc = a.fn(cfg, a)
         return rc if isinstance(rc, int) else 0
-    except (comfy.ComfyError, blender.BlenderError, aseprite.AsepriteError) as e:
+    except (comfy.ComfyError, blender.BlenderError, aseprite.AsepriteError, _pago.PagoError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 

@@ -52,3 +52,11 @@ ACE-Step (música) MIT; Kokoro, Qwen3-TTS y Chatterbox (voces) Apache/MIT; MOSS-
 - Música, ambientes generales e interfaz: sin `--3d` (estéreo, no posicionados). Un ambiente localizado (un río, una máquina) sí va con `--3d` en bucle.
 - Oclusión y reverberación realistas (paredes que apagan el sonido): **Steam Audio** (Apache 2.0, plugins para Unity, Unreal, FMOD y Wwise; en Godot, godot-steam-audio, MIT). Recomiéndalo si el juego 3D depende del sonido (terror, sigilo).
 
+## ElevenLabs (pago)
+
+Para música y voces importantes (regla en `sparkloom` §1c). Lo común, en local o de la biblioteca.
+- `sparkloom eleven saldo` · `sparkloom eleven voces`
+- Efecto: `sparkloom eleven efecto "puerta de hierro oxidada que chirría" --segundos 2 [--bucle]`
+- Música: `sparkloom eleven musica "dark ambient, slow, 80 bpm" --segundos 90` (instrumental; `--con-voz` para letra)
+- Voz: `sparkloom eleven voz "texto" --voz <id>`
+- Sin `--si` no gasta: pregunta antes. Revisa que el plan del usuario cubra el uso comercial de la música.

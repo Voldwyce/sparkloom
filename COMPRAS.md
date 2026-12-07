@@ -1,8 +1,25 @@
-# Qué comprar (todo local, licencias perpetuas)
+# Qué comprar
 
 Precios de diciembre de 2026, en euros con IVA. Pueden cambiar.
 
-## Imprescindible
+## Servicios de pago que usa Sparkloom (desde la 4.2)
+
+Solo para lo importante y único; lo demás se busca en la biblioteca o se genera en local (regla en la skill `sparkloom`).
+Ninguno guarda la clave en el repo: van en variables de entorno de tu PC (`setx MESHY_API_KEY "..."`, `PIXELLAB_API_KEY`, `ELEVENLABS_API_KEY`).
+
+| Servicio | Para qué | Plan | Licencia de lo generado |
+|---|---|---|---|
+| **Meshy** | Modelos 3D importantes, retexturizado, rig y animación por API | Pro (desde ~20 €/mes; mira las ofertas anuales) | De pago: tuyo, uso comercial. La comunidad publica en CC0 |
+| **PixelLab** | Personajes pixel art, rotaciones a 4/8 direcciones y animaciones por API | Tier 1, 12 $/mes, mensual (pausar los meses sin pixel art) | Uso comercial; no se puede usar para entrenar modelos |
+| **ElevenLabs** | Voces, efectos y música (Eleven Music) por API | Starter o superior | Comercial según plan; cine, TV y grandes estudios piden Enterprise |
+
+`sparkloom creditos` dice cuánto queda, cuánto caduca y cuándo, y propone usar lo que se va a perder con la `cola` de mejoras.
+
+**Retro Diffusion (extensión de Aseprite, 65 $, opcional):** su EULA prohíbe modificarla, combinarla con otro
+software y usar el software o los modelos con fines comerciales. Úsala **solo a mano dentro de Aseprite** y pasa lo
+exportado por `sparkloom limpiar`; el motor `retro` de ComfyUI necesita permiso escrito del autor.
+
+## Imprescindible (local)
 
 **Nada: 0 €.** Lo que antes era de pago tiene sustituto gratis que Sparkloom instala o compila por ti:
 
@@ -28,8 +45,6 @@ Alternativas gratis a EmberGen (ninguna igual de rápida): **Niagara Fluids + Ni
 Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blender con eliminación de ruido, pero parado en Blender 3.x) y **three.quarks** (MIT, editor visual de partículas para three.js).
 
 ## Ya no hace falta
-
-- **Retro Diffusion**: su modelo local es de la generación SD 1.5 y nadie ha demostrado que supere a los motores gratis con el postprocesado de Sparkloom. Lo sustituyen Z-Image Turbo y SDXL con LoRAs de pixel art.
 
 - **Auto-Rig Pro**: lo sustituye Make-It-Animatable (gratis, Apache 2.0, esqueleto compatible con Mixamo, sin marcadores).
 - **Image to 3D 3**: Sparkloom ya hace lo mismo con ComfyUI.
@@ -61,3 +76,13 @@ Gratis y en la misma línea que Light Bake: **The Lightmapper** (addon de Blende
 ## Hardware
 
 Nada más si tienes una GPU NVIDIA con 12 GB de VRAM o más (16 GB recomendados para TRELLIS.2 y la música).
+
+## Addons gratis descargados (Gumroad)
+
+`sparkloom addons instalar <carpeta>` los instala en Blender y Aseprite y apunta qué hace cada uno (`sparkloom addons lista`).
+GPL/MIT/CC0 (sin problema): BagaPie, Anti-Seam, Texel Density Checker, GeoCables, BY-GEN (contenido oficial CC0),
+Easy HDRI, Cloth Builder, Pixel Art Rendering, Clean Rotate, Texture Preview, Block Preview; AdoptPixels y K-Centroid
+(CC BY 4.0: crédito al autor). Buildify: gratis también en comercial (no revender el archivo). El resto de .blend
+(ciudad abandonada, desierto, edificios anime, hiedra, musgo, terreno, lluvia) y Grungit, Game Rig Tools, Fire Scatter,
+Crowds, Water y Tiny Eye: **revisar la licencia de su página antes de vender** algo hecho con ellos.
+Descartados: Post USSR Builder (solo Blender 2.93) y SSGI (Blender 4.1 modificado; EEVEE de Blender 5 ya trae GI).

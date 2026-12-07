@@ -64,3 +64,14 @@ audio_sfx = "workflows/audio_sfx_api.json"            # efectos (Stable Audio)
 audio_ambience = "workflows/audio_ambience_api.json"  # ambientes (opcional: si no, usa audio_sfx)
 audio_music = "workflows/audio_music_api.json"        # música (ACE-Step 1.5)
 audio_voice = "workflows/audio_voice_api.json"        # voces (Qwen3-TTS / Chatterbox / Kokoro)
+
+# --- Sparkloom 4.2: servicios de pago, créditos y biblioteca ---
+# Las claves NUNCA van aquí: variables de entorno MESHY_API_KEY, PIXELLAB_API_KEY, ELEVENLABS_API_KEY.
+[creditos]
+# Día del mes en que se renueva cada plan (Meshy y ElevenLabs lo dicen solos; PixelLab no).
+pixellab_renueva = 7
+dias_aviso = 5            # cuántos días antes de renovar se propone gastar lo que caduca
+# meshy_minimo = 60       # por debajo, "modo justo": pago solo para lo imprescindible
+
+[biblioteca]
+ruta = "~/SparkloomBiblioteca"   # compartida entre todos tus juegos y proyectos

@@ -1,6 +1,6 @@
 ---
 name: sparkloom
-description: Punto de entrada de Sparkloom, el taller local para crear juegos. Úsala cuando el usuario pida cualquier asset (modelo 3D, personaje, sprite, icono, tileset, cartas, sonido, música, voces), probar o grabar el juego, un tráiler, preparar la publicación o conectar un proyecto: entiende la petición, pregunta solo lo que falta con opciones y lanza la skill correcta.
+description: Punto de entrada de Sparkloom, el taller multimedia local para crear juegos, renders y vídeos. Úsala cuando el usuario pida cualquier asset (modelo 3D, personaje, sprite, icono, tileset, cartas, sonido, música, voces), un render o una escena, probar o grabar el juego, un tráiler, preparar la publicación o conectar un proyecto: entiende la petición, pregunta solo lo que falta con opciones y lanza la skill correcta.
 ---
 
 # Sparkloom: entender la petición antes de generar
@@ -23,6 +23,36 @@ porción jugable, lista de assets, ajuste en vivo y definición de terminado) y 
 
 Antes de generar un asset concreto, búscalo: `sparkloom find <palabras en inglés y en español>`. Si hay algo parecido (sobre todo `aprobado`), enséñale la miniatura y ofrece con AskUserQuestion: "Reutilizar" / "Reutilizar adaptado a este juego" / "Generar uno nuevo". Reutilizar: `reuse <id> --godot` (adaptado: `--reprocess`, que lo vuelve a procesar con los presets del perfil). Si no hay nada parecido, sigue sin decir nada.
 
+## 1c. Buscar o crear, y con qué (local o de pago)
+
+Regla general (Sparkloom 4.2). Decide tú; pregunta solo antes de gastar.
+
+**Siempre se crean (únicos):** protagonista, personajes, enemigos principales, jefes, el objeto clave y lo que identifica al juego.
+- Importancia **alta** → de pago: 3D con Meshy (`sparkloom meshy imagen ...`), pixel art con PixelLab (`sparkloom pixellab ...`).
+  Después siempre local: `process` (retopo/LOD), rig y animación locales, `limpiar` para el pixel art.
+- Importancia **media/baja** (NPC secundario, enemigo común) → local primero; si no da la calidad, pago.
+
+**Se buscan antes de crear (genéricos):** props, decorado, vegetación, rocas, muebles, armas genéricas, texturas, HDRI, efectos de sonido comunes.
+1. Tu biblioteca: `sparkloom biblioteca buscar "<palabras>"` (y `sparkloom find` en el proyecto).
+2. Bibliotecas CC0: `sparkloom biblioteca polyhaven "<palabras>" --tipo-ph models|textures|hdris` → `importar <id>`.
+3. Generadores procedurales instalados: `sparkloom addons lista` → `sparkloom generar <generador> --param ...`.
+4. Comunidad de Meshy (CC0) solo si lo pide el usuario o es un prop destacado: con el navegador, sin API.
+5. Generar: local si es relleno; de pago si se ve de cerca o es importante.
+Lo reutilizado se **adapta al estilo** del juego (paleta, pixelado, materiales, escala) antes de usarlo.
+
+**Audio:** música y voces de personajes se crean (ElevenLabs si es importante, local si no). Efectos comunes: biblioteca → generar.
+
+**Créditos:** antes de un lote de pago, `sparkloom creditos`.
+- `modo sobrado` (caducan pronto): sube a pago los assets de importancia media y propone el lote de `sparkloom cola` (un sí por lote).
+- `modo justo`: pago solo para lo imprescindible de importancia alta.
+- Si algo local "quedaría mejor" con pago, apúntalo: `sparkloom cola añadir <asset> --servicio meshy --tipo imagen3d --importancia media`.
+
+**Gasto:** las órdenes de pago se paran sin `--si`. Pregunta con AskUserQuestion qué se va a hacer y cuánto cuesta
+(lo dice la propia orden), y solo tras el sí repítela con `--si`. Nunca pongas `--si` por tu cuenta.
+Las claves están en variables de entorno del PC del usuario: no las pidas, no las escribas en archivos ni en el chat.
+
+**Créditos del juego:** al publicar, `sparkloom biblioteca creditos --proyecto <perfil> --dest CREDITOS.md`.
+
 ## 2. Qué es (ruta)
 
 Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un juego que mezcla 3D y 2D).
@@ -35,9 +65,11 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Personaje, monstruo o NPC 2D en 8 direcciones **sin modelo 3D**, sentado en tus muebles, o todo al mismo ángulo isométrico | `sparkloom-spritecast` (`sparkloom spritecast ...`, dibuja tu ComfyUI sobre un maniquí 3D) |
 | Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
 | Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
-| Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
-| Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
 | Pixel art que gira en falso 3D (coche, árbol, edificio cenital) | `sparkloom apilar modelo.glb` (desde 3D) o la skill `sprite-stacking` (desde 4 vistas) |
+| Render, imagen o vídeo de una escena/modelo (no para el juego), giratoria, póster, portada | `sparkloom-render` (`sparkloom render ...`) |
+| Edificios, ciudades, hiedra, cables, terreno procedurales | `sparkloom-render` → `sparkloom generar` |
+| Limpiar pixel art que viene de PixelLab, Retro Diffusion o la web | `sparkloom-pixel` → `sparkloom limpiar` |
+| Normales/rugosidad de un sprite o tile (luces 2D, material 3D pixel) | `sparkloom normales` (+ `vista-material`) |
 | Varios assets o "déjalo generando" | `sparkloom-lote` |
 | Piezas para construir niveles (paredes, suelos, puertas) | `sparkloom-3d` → `kit` |
 | Textura/material de suelo, pared, madera, metal para 3D | `sparkloom-3d` → `material` |

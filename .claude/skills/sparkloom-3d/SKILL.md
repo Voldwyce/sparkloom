@@ -134,3 +134,14 @@ Para que un juego 3D se vea de verdad bien, no basta con buenos modelos: luz, ci
 ## 9. Animación sin esqueleto
 
 Criaturas simples, objetos y enemigos flotantes: `sparkloom anim modelo.glb --anims respirar flotar girar balanceo latir --godot` añade acciones en bucle al GLB. Para humanoides, el rig de Mixamo (sección 7). Modelos de texto a movimiento: Kimodo de NVIDIA (código Apache-2.0, pesos con licencia de NVIDIA) es la opción a vigilar; HY-Motion es de Tencent (revisa su licencia como con Hunyuan3D).
+
+## Meshy (pago) para modelos importantes
+
+Regla en `sparkloom` §1c: solo para lo único e importante; lo genérico se busca antes en la biblioteca.
+- `sparkloom meshy saldo` · `sparkloom creditos`
+- Imagen(es) → 3D: `sparkloom meshy imagen frente.png [lado.png espalda.png] --pose a-pose --poligonos 20000`
+  (personajes: `--pose a-pose`; la primera imagen de frente). Las vistas salen de tu ComfyUI (`views`).
+- Retexturizar una malla local: `sparkloom meshy retextura modelo.glb --prompt "..."` o `--referencia img.png`.
+- Rig y animaciones de Meshy: `sparkloom meshy rig modelo.glb --altura 1.7` → `sparkloom meshy animar --tarea <id> --acciones 1,2`.
+- Todo se para sin `--si`: pregunta antes con el coste que da la orden. El resultado va a la biblioteca y luego
+  pasa por `sparkloom process` como cualquier modelo local.

@@ -16,6 +16,18 @@ Jugar:  escenario de pasos ─► Godot juega solo ─► capturas + errores · 
 Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md + borrador de declaración de IA de Steam
 ```
 
+## Novedades 4.2: pago con cabeza, biblioteca y renders
+
+- **Servicios de pago por API** solo para lo importante: Meshy (3D), PixelLab (pixel art) y ElevenLabs (audio).
+  Nada gasta sin aprobación (`--si`), cada gasto queda en `registro/gastos.jsonl` y las claves viven en variables de entorno.
+- **Créditos**: `sparkloom creditos` (saldo, lo que caduca y cuándo) y `sparkloom cola` (mejoras a hacer cuando sobren).
+- **Biblioteca compartida** entre juegos (`sparkloom biblioteca ...`) con origen y licencia de cada asset, importación
+  CC0 de Poly Haven y `CREDITOS.md` automático. La skill `sparkloom` decide cuándo buscar y cuándo crear.
+- **Pixel art de fuera**: `sparkloom limpiar` (paleta común, huérfanos, fotogramas alineados, hoja, Godot, .aseprite).
+- **Mapas de material**: `sparkloom normales` y `sparkloom vista-material` (estilo pixel).
+- **Renders y escenas**: `sparkloom render` (HDRI, suelo, niebla, DOF, giratoria en vídeo, versión pixel),
+  `sparkloom generar` (geometría procedural de los .blend instalados) y `sparkloom addons instalar <carpeta>`.
+
 ## Qué resuelve
 
 | Problema | Qué hace Sparkloom |

@@ -1,0 +1,386 @@
+"""Servicios de pago con API: Meshy (3D), PixelLab (pixel art) y ElevenLabs (audio).
+
+Reglas que cumple todo este módulo:
+- Las claves salen solo de variables de entorno (MESHY_API_KEY, PIXELLAB_API_KEY,
+  ELEVENLABS_API_KEY). Nunca se guardan en el repo ni se imprimen.
+- Nada que gaste créditos se lanza sin aprobación: `--si` en la orden (Claude solo lo pone
+  después de que el usuario diga que sí) o SPARKLOOM_SI=1. Sin eso, se para y dice qué costaría.
+- Cada gasto queda apuntado en registro/gastos.jsonl (gitignored) con servicio, acción y coste.
+- No se envía ningún dato personal: solo prompts, imágenes y parámetros.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from .config import REPO
+
+REGISTRO = REPO / "registro"
+
+SERVICIOS = {
+    "meshy": {"env": "MESHY_API_KEY", "url": "https://api.meshy.ai/openapi/v2", "auth": "bearer"},
+    "pixellab": {"env": "PIXELLAB_API_KEY", "url": "https://api.pixellab.ai/v1", "auth": "bearer",
+                 "url_v2": "https://api.pixellab.ai/v2"},
+    "elevenlabs": {"env": "ELEVENLABS_API_KEY", "url": "https://api.elevenlabs.io", "auth": "xi"},
+}
+
+
+class PagoError(RuntimeError):
+    pass
+
+
+class SinAprobacion(SystemExit):
+    pass
+
+
+# ------------------------------------------------------------------ utilidades
+def clave(servicio: str) -> str:
+    env = SERVICIOS[servicio]["env"]
+    k = os.environ.get(env, "").strip()
+    if not k:
+        raise PagoError(f"Falta la clave de {servicio}: define la variable de entorno {env} en tu PC "
+                        f"(PowerShell: setx {env} \"tu-clave\") y abre una terminal nueva.")
+    return k
+
+
+def configurado(servicio: str) -> bool:
+    return bool(os.environ.get(SERVICIOS[servicio]["env"], "").strip())
+
+
+def base_url(cfg, servicio: str, v2: bool = False) -> str:
+    key = "url_v2" if v2 else "url"
+    over = cfg.get("pago", servicio, key) if cfg is not None else None
+    return (over or SERVICIOS[servicio][key]).rstrip("/")
+
+
+def aprobar(servicio: str, accion: str, coste: str, si: bool = False) -> None:
+    """Para antes de gastar si nadie ha dicho que sí."""
+    if si or os.environ.get("SPARKLOOM_SI") == "1":
+        return
+    msg = f"{servicio}: {accion} gastará {coste}."
+    if sys.stdin is not None and sys.stdin.isatty():
+        r = input(msg + " ¿Seguimos? [s/N] ").strip().lower()
+        if r in ("s", "si", "sí", "y", "yes"):
+            return
+        raise SinAprobacion("Cancelado: no se ha gastado nada.")
+    raise SinAprobacion(f"{msg} No se ha lanzado. Pide permiso al usuario y repite la orden con --si.")
+
+
+def apuntar_gasto(servicio: str, accion: str, coste, detalle: dict | None = None) -> None:
+    REGISTRO.mkdir(exist_ok=True)
+    fila = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "servicio": servicio, "accion": accion,
+            "coste": coste, **(detalle or {})}
+    with open(REGISTRO / "gastos.jsonl", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(fila, ensure_ascii=False) + "\n")
+
+
+def gastos(desde: str | None = None) -> list[dict]:
+    f = REGISTRO / "gastos.jsonl"
+    if not f.is_file():
+        return []
+    filas = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [g for g in filas if not desde or g["t"] >= desde]
+
+
+def data_uri(path: Path) -> str:
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    if path.suffix.lower() == ".glb":
+        mime = "model/gltf-binary"
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+def b64img(path: Path) -> dict:
+    return {"type": "base64", "base64": base64.b64encode(path.read_bytes()).decode(), "format": "png"}
+
+
+@dataclass
+class Http:
+    servicio: str
+    url: str
+    timeout: int = 120
+
+    def _headers(self, extra: dict | None = None) -> dict:
+        k = clave(self.servicio)
+        h = {"xi-api-key": k} if SERVICIOS[self.servicio]["auth"] == "xi" else {"Authorization": f"Bearer {k}"}
+        h["User-Agent"] = "sparkloom"
+        return {**h, **(extra or {})}
+
+    def pedir(self, metodo: str, ruta: str, cuerpo: dict | None = None, crudo: bool = False):
+        data = json.dumps(cuerpo).encode() if cuerpo is not None else None
+        h = self._headers({"Content-Type": "application/json"} if data else None)
+        req = urllib.request.Request(self.url + ruta, data=data, headers=h, method=metodo)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                body = r.read()
+                if crudo:
+                    return body, dict(r.headers)
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as e:
+            detalle = e.read()[:1500].decode("utf-8", "replace")
+            if e.code in (401, 403):
+                raise PagoError(f"{self.servicio}: la clave no vale o no tiene permiso ({e.code}). {detalle}")
+            if e.code == 402:
+                raise PagoError(f"{self.servicio}: sin créditos suficientes. {detalle}")
+            raise PagoError(f"{self.servicio} respondió {e.code} en {ruta}: {detalle}")
+        except urllib.error.URLError as e:
+            raise PagoError(f"No puedo conectar con {self.servicio} ({self.url}): {e.reason}")
+
+
+def descargar(url: str, dest: Path) -> Path:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": "sparkloom"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        dest.write_bytes(r.read())
+    return dest
+
+
+def _imagenes(obj) -> list[str]:
+    """Saca todas las imágenes base64 de una respuesta, tenga la forma que tenga."""
+    out = []
+    if isinstance(obj, dict):
+        if obj.get("type") == "base64" and isinstance(obj.get("base64"), str):
+            return [obj["base64"]]
+        for v in obj.values():
+            out += _imagenes(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            out += _imagenes(v)
+    return out
+
+
+def _guardar_imgs(res, dest: Path, nombre: str) -> list[Path]:
+    dest.mkdir(parents=True, exist_ok=True)
+    rutas = []
+    imgs = _imagenes(res)
+    for i, b in enumerate(imgs):
+        p = dest / (f"{nombre}.png" if len(imgs) == 1 else f"{nombre}_{i:02d}.png")
+        p.write_bytes(base64.b64decode(b))
+        rutas.append(p)
+    return rutas
+
+
+# ------------------------------------------------------------------ Meshy
+class Meshy:
+    """3D: imagen→3D, varias vistas→3D, retexturizado, rig y animaciones. Créditos de tu plan."""
+
+    def __init__(self, cfg=None, espera: float = 5.0):
+        self.http = Http("meshy", base_url(cfg, "meshy"))
+        self.espera = espera
+        self.cfg = cfg
+
+    def saldo(self) -> dict:
+        return self.http.pedir("GET", "/balance")
+
+    def _crear(self, ruta: str, cuerpo: dict) -> str:
+        res = self.http.pedir("POST", ruta, cuerpo)
+        tid = res.get("result") or res.get("id")
+        if not tid:
+            raise PagoError(f"Meshy no devolvió id de tarea: {res}")
+        return tid
+
+    def esperar(self, tid: str, max_s: int = 1800) -> dict:
+        t0 = time.time()
+        while True:
+            t = self.http.pedir("GET", f"/tasks/{tid}")
+            st = t.get("status")
+            if st == "SUCCEEDED":
+                return t
+            if st in ("FAILED", "CANCELED"):
+                err = t.get("task_error") or {}
+                raise PagoError(f"Meshy: la tarea {tid} acabó en {st}: {err.get('message') or err}")
+            if time.time() - t0 > max_s:
+                raise PagoError(f"Meshy: la tarea {tid} sigue en {st} tras {max_s}s")
+            time.sleep(self.espera)
+
+    def imagen_a_3d(self, imagenes: list[Path], *, textura: bool = True, pbr: bool = True,
+                    poligonos: int | None = None, pose: str | None = None, modelo: str = "latest",
+                    textura_modelo: str = "meshy-7", low_poly: bool = False) -> str:
+        cuerpo: dict = {"ai_model": modelo, "should_texture": textura, "target_formats": ["glb"]}
+        if textura:
+            cuerpo["texture_model"] = textura_modelo
+            cuerpo["enable_pbr"] = pbr and textura_modelo != "meshy-n1"
+        if poligonos:
+            cuerpo.update(should_remesh=True, target_polycount=poligonos)
+        if pose:
+            cuerpo["pose_mode"] = pose
+        if low_poly:
+            cuerpo["add_low_poly"] = True
+        if len(imagenes) == 1:
+            cuerpo["image_url"] = data_uri(imagenes[0])
+            return self._crear("/image-to-3d", cuerpo)
+        cuerpo["image_urls"] = [data_uri(p) for p in imagenes[:4]]
+        return self._crear("/multi-image-to-3d", cuerpo)
+
+    def retexturizar(self, modelo_glb: Path, *, prompt: str | None = None, imagen: Path | None = None,
+                     textura_modelo: str = "meshy-7", pbr: bool = True) -> str:
+        cuerpo = {"model_url": data_uri(modelo_glb), "texture_model": textura_modelo,
+                  "enable_pbr": pbr and textura_modelo != "meshy-n1", "uv_mode": "preserve"}
+        if imagen:
+            cuerpo["texture_image_url"] = data_uri(imagen)
+        elif prompt:
+            cuerpo["texture_prompt"] = prompt[:800]
+        return self._crear("/retexture", cuerpo)
+
+    def rig(self, modelo_glb: Path | None = None, tarea: str | None = None, *, altura: float = 0,
+            tipo: str = "biped") -> str:
+        cuerpo: dict = {"animation_type": tipo}
+        if tarea:
+            cuerpo["input_task_id"] = tarea
+        else:
+            cuerpo["model_url"] = data_uri(modelo_glb)
+        if altura:
+            cuerpo["height_meters"] = altura
+        return self._crear("/rigging", cuerpo)
+
+    def animar(self, rig_tarea: str, acciones: list[int]) -> str:
+        cuerpo = {"rig_task_id": rig_tarea}
+        cuerpo["action_ids" if len(acciones) > 1 else "action_id"] = acciones if len(acciones) > 1 else acciones[0]
+        return self._crear("/animations", cuerpo)
+
+    def bajar(self, tarea: dict, dest: Path, nombre: str) -> list[Path]:
+        """Baja todos los .glb/.fbx/.png que devuelva la tarea (los enlaces caducan)."""
+        out = []
+
+        def recorre(o, pref):
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    recorre(v, f"{pref}_{k}" if pref else k)
+            elif isinstance(o, str) and o.startswith("http"):
+                ext = Path(o.split("?")[0]).suffix or ".bin"
+                out.append(descargar(o, dest / f"{nombre}_{pref}{ext}"))
+        recorre(tarea.get("output") or {}, "")
+        return out
+
+
+# ------------------------------------------------------------------ PixelLab
+class PixelLab:
+    """Pixel art: imagen, animación desde texto, rotar a otra dirección, inpainting.
+    Usa la API v1 documentada en el SDK oficial; los personajes por direcciones (v2) pasan
+    por `llamar_v2`, que acepta cualquier endpoint y espera los trabajos en segundo plano."""
+
+    DIRECCIONES = ["south", "south-east", "east", "north-east", "north", "north-west", "west", "south-west"]
+
+    def __init__(self, cfg=None, espera: float = 3.0):
+        self.http = Http("pixellab", base_url(cfg, "pixellab"))
+        self.http2 = Http("pixellab", base_url(cfg, "pixellab", v2=True))
+        self.espera = espera
+
+    def saldo(self) -> dict:
+        return self.http.pedir("GET", "/balance")
+
+    def imagen(self, descripcion: str, ancho: int, alto: int, dest: Path, nombre: str, *,
+               sin_fondo: bool = True, vista: str | None = None, direccion: str | None = None,
+               contorno: str | None = None, sombreado: str | None = None, detalle: str | None = None,
+               paleta: Path | None = None, semilla: int = 0) -> list[Path]:
+        cuerpo = {"description": descripcion, "image_size": {"width": ancho, "height": alto},
+                  "no_background": sin_fondo, "view": vista, "direction": direccion, "outline": contorno,
+                  "shading": sombreado, "detail": detalle, "seed": semilla,
+                  "color_image": b64img(paleta) if paleta else None}
+        res = self.http.pedir("POST", "/generate-image-pixflux", cuerpo)
+        apuntar_gasto("pixellab", "imagen", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        return _guardar_imgs(res.get("image"), dest, nombre)
+
+    def animar(self, referencia: Path, accion: str, descripcion: str, dest: Path, nombre: str, *,
+               direccion: str = "south", vista: str = "side", fotogramas: int = 4, lado: int = 64) -> list[Path]:
+        cuerpo = {"image_size": {"width": lado, "height": lado}, "description": descripcion, "action": accion,
+                  "n_frames": fotogramas, "view": vista, "direction": direccion,
+                  "reference_image": b64img(referencia)}
+        res = self.http.pedir("POST", "/animate-with-text", cuerpo)
+        apuntar_gasto("pixellab", "animar", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        return _guardar_imgs(res.get("images"), dest, nombre)
+
+    def rotar(self, imagen: Path, de: str, a: str, dest: Path, nombre: str, lado: int = 64) -> list[Path]:
+        cuerpo = {"image_size": {"width": lado, "height": lado}, "from_direction": de, "to_direction": a,
+                  "from_image": b64img(imagen)}
+        res = self.http.pedir("POST", "/rotate", cuerpo)
+        apuntar_gasto("pixellab", "rotar", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        return _guardar_imgs(res.get("image"), dest, nombre)
+
+    def inpaint(self, imagen: Path, mascara: Path, descripcion: str, dest: Path, nombre: str,
+                lado: int = 64) -> list[Path]:
+        cuerpo = {"description": descripcion, "image_size": {"width": lado, "height": lado},
+                  "inpainting_image": b64img(imagen), "mask_image": b64img(mascara), "no_background": True}
+        res = self.http.pedir("POST", "/inpaint", cuerpo)
+        apuntar_gasto("pixellab", "inpaint", (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        return _guardar_imgs(res.get("image"), dest, nombre)
+
+    def llamar_v2(self, endpoint: str, cuerpo: dict, dest: Path, nombre: str, max_s: int = 900) -> list[Path]:
+        """Endpoints v2 (create-character-with-8-directions, animate-character...). Si devuelven un
+        trabajo en segundo plano, lo espera en /background-jobs/{id} y guarda todas las imágenes."""
+        res = self.http2.pedir("POST", "/" + endpoint.lstrip("/"), cuerpo)
+        job = res.get("background_job_id") or res.get("job_id") or (res.get("data") or {}).get("background_job_id")
+        t0 = time.time()
+        while job and not _imagenes(res):
+            time.sleep(self.espera)
+            res = self.http2.pedir("GET", f"/background-jobs/{job}")
+            st = str(res.get("status", "")).lower()
+            if st in ("failed", "error", "canceled", "cancelled"):
+                raise PagoError(f"PixelLab: el trabajo {job} acabó en {st}: {res.get('error') or res}")
+            if time.time() - t0 > max_s:
+                raise PagoError(f"PixelLab: el trabajo {job} no ha terminado en {max_s}s")
+        apuntar_gasto("pixellab", endpoint, (res.get("usage") or {}).get("usd"), {"nombre": nombre})
+        rutas = _guardar_imgs(res, dest, nombre)
+        (dest / f"{nombre}.json").write_text(json.dumps(_sin_imagenes(res), indent=2, ensure_ascii=False))
+        return rutas
+
+
+def _sin_imagenes(o):
+    if isinstance(o, dict):
+        if o.get("type") == "base64":
+            return "<imagen>"
+        return {k: _sin_imagenes(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_sin_imagenes(v) for v in o]
+    return o
+
+
+# ------------------------------------------------------------------ ElevenLabs
+class ElevenLabs:
+    """Audio: efectos de sonido, música (Eleven Music) y voces. Gasta créditos de tu plan."""
+
+    def __init__(self, cfg=None):
+        self.http = Http("elevenlabs", base_url(cfg, "elevenlabs"), timeout=600)
+
+    def suscripcion(self) -> dict:
+        return self.http.pedir("GET", "/v1/user/subscription")
+
+    def efecto(self, texto: str, dest: Path, *, segundos: float | None = None, bucle: bool = False,
+               fidelidad: float | None = None) -> Path:
+        cuerpo: dict = {"text": texto, "loop": bucle}
+        if segundos:
+            cuerpo["duration_seconds"] = segundos
+        if fidelidad is not None:
+            cuerpo["prompt_influence"] = fidelidad
+        audio, _ = self.http.pedir("POST", "/v1/sound-generation?output_format=mp3_44100_128", cuerpo, crudo=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(audio)
+        apuntar_gasto("elevenlabs", "efecto", None, {"archivo": dest.name})
+        return dest
+
+    def musica(self, prompt: str, dest: Path, *, segundos: float = 60, instrumental: bool = True) -> Path:
+        cuerpo = {"prompt": prompt, "music_length_ms": int(max(3, min(600, segundos)) * 1000),
+                  "force_instrumental": instrumental}
+        audio, _ = self.http.pedir("POST", "/v1/music?output_format=mp3_44100_128", cuerpo, crudo=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(audio)
+        apuntar_gasto("elevenlabs", "musica", None, {"archivo": dest.name, "segundos": segundos})
+        return dest
+
+    def voz(self, texto: str, voz_id: str, dest: Path, *, modelo: str = "eleven_multilingual_v2") -> Path:
+        audio, _ = self.http.pedir("POST", f"/v1/text-to-speech/{voz_id}?output_format=mp3_44100_128",
+                                   {"text": texto, "model_id": modelo}, crudo=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(audio)
+        apuntar_gasto("elevenlabs", "voz", len(texto), {"archivo": dest.name})
+        return dest
+
+    def voces(self) -> list[dict]:
+        return self.http.pedir("GET", "/v1/voices").get("voices", [])

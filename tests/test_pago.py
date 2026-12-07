@@ -1,0 +1,317 @@
+"""Sparkloom 4.2: servicios de pago (con un servidor falso), créditos, cola, biblioteca, normales y limpieza."""
+import base64
+import datetime as dt
+import io
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from sparkloom import biblioteca, creditos, limpiar, normales, pago
+from sparkloom.config import Config
+
+
+def _png(color=(200, 40, 40, 255), size=32, forma=True) -> bytes:
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    a = np.array(im)
+    if forma:
+        a[6:28, 10:22] = color
+        a[4:8, 12:20] = (240, 220, 200, 255)
+    else:
+        a[:] = color
+    b = io.BytesIO()
+    Image.fromarray(a).save(b, "PNG")
+    return b.getvalue()
+
+
+PNG64 = base64.b64encode(_png()).decode()
+
+
+class Falso(BaseHTTPRequestHandler):
+    log = []
+    sondeos = {}
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, code, obj, headers=None):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _bin(self, data, ctype="audio/mpeg"):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _cuerpo(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        p = self.path
+        Falso.log.append(("GET", p, dict(self.headers)))
+        host = f"http://127.0.0.1:{self.server.server_port}"
+        if p == "/meshy/balance":
+            return self._json(200, {"balance": 400, "monthly_credits": 300, "permanent_credits": 100,
+                                    "monthly_resets_at": int((dt.datetime.now() + dt.timedelta(days=2)).timestamp() * 1000)})
+        if p.startswith("/meshy/tasks/"):
+            tid = p.rsplit("/", 1)[1]
+            n = Falso.sondeos.get(tid, 0)
+            Falso.sondeos[tid] = n + 1
+            if n == 0:
+                return self._json(200, {"id": tid, "status": "IN_PROGRESS"})
+            return self._json(200, {"id": tid, "status": "SUCCEEDED", "consumed_credits": 30,
+                                    "output": {"model_urls": {"glb": f"{host}/files/model.glb"},
+                                               "thumbnail_url": f"{host}/files/thumb.png"}})
+        if p.startswith("/files/"):
+            return self._bin(b"glTF-falso" if p.endswith(".glb") else _png(), "application/octet-stream")
+        if p == "/pl/balance":
+            return self._json(200, {"type": "usd", "usd": 7.5})
+        if p.startswith("/pl2/background-jobs/"):
+            return self._json(200, {"status": "completed", "usage": {"usd": 0.02},
+                                    "images": {d: {"type": "base64", "base64": PNG64}
+                                               for d in ("south", "east", "north", "west")}})
+        if p == "/el/v1/user/subscription":
+            return self._json(200, {"tier": "starter", "character_count": 4000, "character_limit": 30000,
+                                    "next_character_count_reset_unix": int((dt.datetime.now() + dt.timedelta(days=20)).timestamp())})
+        if p == "/ph/assets?t=models":
+            return self._json(200, {"wooden_crate": {"name": "Wooden Crate", "tags": ["crate", "wood"],
+                                                     "categories": ["props"], "download_count": 50},
+                                    "rock_01": {"name": "Rock", "tags": ["rock"], "categories": ["nature"]}})
+        if p == "/ph/info/wooden_crate":
+            return self._json(200, {"name": "Wooden Crate", "authors": {"Jane Doe": "All"}, "tags": ["crate"],
+                                    "categories": ["props"]})
+        if p == "/ph/files/wooden_crate":
+            return self._json(200, {"gltf": {"1k": {"gltf": {"url": f"{host}/files/crate.gltf", "include": {
+                "textures/crate_diff.png": {"url": f"{host}/files/crate_diff.png"}}}}}})
+        self._json(404, {"detail": "no"})
+
+    def do_POST(self):
+        p = self.path
+        body = self._cuerpo()
+        Falso.log.append(("POST", p, body))
+        if p in ("/meshy/image-to-3d", "/meshy/multi-image-to-3d", "/meshy/rigging", "/meshy/retexture"):
+            return self._json(202, {"result": "t-" + p.rsplit("/", 1)[1]})
+        if p == "/pl/generate-image-pixflux":
+            return self._json(200, {"image": {"type": "base64", "base64": PNG64}, "usage": {"type": "usd", "usd": 0.01}})
+        if p == "/pl/animate-with-text":
+            return self._json(200, {"images": [{"type": "base64", "base64": PNG64}] * 4, "usage": {"usd": 0.015}})
+        if p == "/pl2/create-character-with-4-directions":
+            return self._json(200, {"background_job_id": "job1"})
+        if p.startswith("/el/v1/sound-generation") or p.startswith("/el/v1/music") or p.startswith("/el/v1/text-to-speech"):
+            return self._bin(b"ID3fake-mp3")
+        self._json(404, {"detail": "no"})
+
+
+@pytest.fixture()
+def servidor(tmp_path, monkeypatch):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Falso)
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    for k in ("MESHY_API_KEY", "PIXELLAB_API_KEY", "ELEVENLABS_API_KEY"):
+        monkeypatch.setenv(k, "clave-de-prueba")
+    monkeypatch.setattr(pago, "REGISTRO", tmp_path / "registro")
+    monkeypatch.setattr(creditos, "COLA", tmp_path / "registro" / "cola.json")
+    Falso.log.clear()
+    Falso.sondeos.clear()
+    cfg = Config({"pago": {"meshy": {"url": base + "/meshy"}, "pixellab": {"url": base + "/pl", "url_v2": base + "/pl2"},
+                           "elevenlabs": {"url": base + "/el"}},
+                  "biblioteca": {"ruta": str(tmp_path / "biblio")}, "out_dir": str(tmp_path / "out"),
+                  "creditos": {"pixellab_renueva": 15, "dias_aviso": 5}})
+    yield cfg, base, tmp_path
+    srv.shutdown()
+
+
+def test_sin_aprobacion_no_gasta(monkeypatch):
+    monkeypatch.delenv("SPARKLOOM_SI", raising=False)
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    with pytest.raises(pago.SinAprobacion) as e:
+        pago.aprobar("meshy", "imagen→3D", "~30 créditos")
+    assert "--si" in str(e.value)
+    pago.aprobar("meshy", "imagen→3D", "~30 créditos", si=True)  # no lanza
+
+
+def test_falta_clave(monkeypatch):
+    monkeypatch.delenv("MESHY_API_KEY", raising=False)
+    with pytest.raises(pago.PagoError, match="setx MESHY_API_KEY"):
+        pago.clave("meshy")
+
+
+def test_meshy_imagen_a_3d(servidor):
+    cfg, base, tmp = servidor
+    img = tmp / "frente.png"
+    img.write_bytes(_png())
+    m = pago.Meshy(cfg, espera=0.01)
+    tid = m.imagen_a_3d([img], poligonos=8000, pose="a-pose")
+    assert tid == "t-image-to-3d"
+    post = [l for l in Falso.log if l[0] == "POST"][0][2]
+    assert post["image_url"].startswith("data:image/png;base64,")
+    assert post["target_polycount"] == 8000 and post["should_remesh"] and post["pose_mode"] == "a-pose"
+    assert post["texture_model"] == "meshy-7"
+    t = m.esperar(tid)
+    files = m.bajar(t, tmp / "dl", "caja")
+    assert {f.suffix for f in files} == {".glb", ".png"}
+    # la clave va en la cabecera y nunca en el cuerpo
+    get = [l for l in Falso.log if l[0] == "GET"][0][2]
+    assert get.get("Authorization") == "Bearer clave-de-prueba"
+    assert "clave-de-prueba" not in json.dumps(post)
+
+
+def test_meshy_varias_vistas_y_retextura(servidor):
+    cfg, base, tmp = servidor
+    imgs = []
+    for n in ("f", "l", "b"):
+        p = tmp / f"{n}.png"
+        p.write_bytes(_png())
+        imgs.append(p)
+    m = pago.Meshy(cfg)
+    assert m.imagen_a_3d(imgs) == "t-multi-image-to-3d"
+    assert len([l for l in Falso.log if l[1].endswith("multi-image-to-3d")][0][2]["image_urls"]) == 3
+    glb = tmp / "x.glb"
+    glb.write_bytes(b"glTF")
+    m.retexturizar(glb, prompt="madera vieja")
+    body = [l for l in Falso.log if l[1].endswith("retexture")][0][2]
+    assert body["texture_prompt"] == "madera vieja" and body["model_url"].startswith("data:model/gltf-binary")
+    assert "text_style_prompt" not in body
+
+
+def test_pixellab_imagen_animar_y_v2(servidor):
+    cfg, base, tmp = servidor
+    p = pago.PixelLab(cfg, espera=0.01)
+    out = p.imagen("anime swordswoman", 64, 64, tmp / "pl", "chica")
+    assert out[0].is_file() and Image.open(out[0]).size == (32, 32)
+    ref = out[0]
+    frames = p.animar(ref, "walk", "anime swordswoman", tmp / "pl", "chica_walk", direccion="east")
+    assert len(frames) == 4
+    dirs = p.llamar_v2("create-character-with-4-directions", {"description": "x"}, tmp / "pl", "chica4")
+    assert len(dirs) == 4 and (tmp / "pl" / "chica4.json").is_file()
+    assert len(pago.gastos()) == 3
+
+
+def test_elevenlabs(servidor):
+    cfg, base, tmp = servidor
+    e = pago.ElevenLabs(cfg)
+    f = e.efecto("puerta oxidada", tmp / "a" / "puerta.mp3", segundos=2, bucle=False)
+    assert f.read_bytes().startswith(b"ID3")
+    m = e.musica("dark ambient", tmp / "a" / "tema.mp3", segundos=1)
+    body = [l for l in Falso.log if l[1].startswith("/el/v1/music")][0][2]
+    assert body["music_length_ms"] == 3000 and body["force_instrumental"]
+    assert m.is_file()
+    get = [l for l in Falso.log if l[0] == "GET"]
+    assert not get  # ninguna consulta extra
+    e.suscripcion()
+    assert [l for l in Falso.log if l[0] == "GET"][0][2].get("Xi-Api-Key") == "clave-de-prueba"
+
+
+def test_creditos_y_propuesta(servidor):
+    cfg, base, tmp = servidor
+    est = {f["servicio"]: f for f in creditos.estado(cfg)}
+    assert est["meshy"]["saldo"] == 400 and est["meshy"]["dias"] <= 2
+    assert creditos.modo(est["meshy"], cfg) == "sobrado"
+    assert est["pixellab"]["renueva"].day == 15
+    assert est["elevenlabs"]["saldo"] == 26000 and creditos.modo(est["elevenlabs"], cfg) == "normal"
+    creditos.cola_añadir("jefe-bosque", "meshy", "imagen3d", importancia="alta")
+    creditos.cola_añadir("barril", "meshy", "imagen3d", importancia="baja")
+    creditos.cola_añadir("sfx-puerta", "elevenlabs", "efecto")
+    prop = creditos.propuesta(list(est.values()), cfg)
+    assert len(prop) == 1 and prop[0]["servicio"] == "meshy"
+    assert [e["asset"] for e in prop[0]["lote"]] == ["jefe-bosque", "barril"]
+    txt = creditos.texto_estado(list(est.values()), cfg)
+    assert "caducan" in txt and "modo sobrado" in txt
+    ident = creditos.cola()[0]["id"]
+    creditos.cola_marcar(ident)
+    assert len(creditos.cola()) == 2
+
+
+def test_proxima_renovacion():
+    assert creditos.proxima_renovacion(15, dt.date(2026, 12, 7)) == dt.date(2026, 12, 15)
+    assert creditos.proxima_renovacion(5, dt.date(2026, 12, 7)) == dt.date(2027, 1, 5)
+
+
+def test_biblioteca(servidor):
+    cfg, base, tmp = servidor
+    a = tmp / "barril.glb"
+    a.write_bytes(b"glTF")
+    f = biblioteca.añadir(cfg, [a], nombre="Barril de madera", tipo="modelo3d", licencia="cc-by 4.0",
+                          origen="poly.pizza", autor="Quaternius", url="https://x", tags=["barril", "madera"],
+                          estilo="low poly")
+    biblioteca.añadir(cfg, [a], nombre="Barril NC", tipo="modelo3d", licencia="CC-BY-NC", origen="x", tags=["barril"])
+    res = biblioteca.buscar(cfg, "barril madera")
+    assert [r["nombre"] for r in res] == ["Barril de madera"]  # la NC no sale por defecto
+    assert len(biblioteca.buscar(cfg, "barril", solo_comercial=False)) == 2
+    biblioteca.usar(cfg, f["id"], "terror", tmp / "proj")
+    assert (tmp / "proj" / "barril.glb").is_file()
+    md = biblioteca.creditos_md(cfg, "terror")
+    assert "Quaternius" in md and "Requieren atribución" in md
+
+
+def test_polyhaven(servidor):
+    cfg, base, tmp = servidor
+    res = biblioteca.polyhaven_buscar("crate", base=base + "/ph")
+    assert res[0]["id"] == "wooden_crate"
+    f = biblioteca.polyhaven_importar(cfg, "wooden_crate", base=base + "/ph", proyecto="terror")
+    assert f["licencia"] == "CC0" and f["origen"] == "polyhaven"
+    d = biblioteca.carpeta(cfg, f) / "wooden_crate"
+    assert (d / "crate.gltf").is_file() and (d / "textures" / "crate_diff.png").is_file()
+
+
+def test_normales_sprite_y_tile(tmp_path):
+    s = tmp_path / "sprite.png"
+    s.write_bytes(_png())
+    m = normales.generar(s)
+    n = np.array(Image.open(m["normal"]))
+    a = np.array(Image.open(s))[..., 3]
+    assert (n[a == 0] == (128, 128, 255)).all()           # fuera del sprite: normal plana
+    assert n[a > 0][:, 2].min() > 128                       # todas miran hacia la cámara
+    assert n[a > 0][:, 0].std() > 3                         # y hay volumen
+    t = tmp_path / "tile.png"
+    rng = np.random.default_rng(0)
+    arr = (rng.integers(60, 200, (16, 16, 1)) * np.ones((1, 1, 3))).astype(np.uint8)
+    Image.fromarray(np.dstack([arr, np.full((16, 16), 255, np.uint8)])).save(t)
+    mt = normales.generar(t, repetible=True)
+    nt = np.array(Image.open(mt["normal"])).astype(int)
+    assert abs(nt[:, 0].mean() - nt[:, -1].mean()) < 40     # sin costura fuerte en los bordes
+    g = normales.godot_recursos(t, mt, "res://tiles", tmp_path)
+    assert 'normal_texture = ExtResource("2")' in Path(g["canvas_texture"]).read_text()
+    assert "res://tiles/tile_rugosidad.png" in Path(g["material_3d"]).read_text()
+
+
+def test_limpiar_alinea_y_paleta(tmp_path):
+    src = tmp_path / "walk"
+    src.mkdir()
+    for i in range(4):
+        im = Image.new("RGBA", (88, 88), (0, 0, 0, 0))
+        a = np.array(im)
+        y = 20 + (i % 2)                                   # bote al caminar: se conserva
+        a[y:y + 40, 30:52] = (200 + i, 40, 40, 255)         # tonos casi iguales: se unifican
+        a[y + 2, 31] = (10, 250, 10, 255)                   # píxel huérfano
+        Image.fromarray(a).save(src / f"{i}.png")
+    out = limpiar.limpiar([src], tmp_path / "out", colores=4, lado=64, fps=10, normales_luz=True)
+    fr = sorted((tmp_path / "out" / "frames" / "walk").glob("*.png"))
+    assert len(fr) == 4 and Image.open(fr[0]).size == (64, 64)
+    a0, a1 = (np.array(Image.open(f)) for f in fr[:2])
+    assert a0[..., 3].any() and not np.array_equal(a0[..., 3], a1[..., 3])  # el bote sigue ahí
+    cols = {tuple(c) for f in fr for c in np.array(Image.open(f)).reshape(-1, 4) if c[3]}
+    assert len(cols) <= 4 and (10, 250, 10, 255) not in cols
+    assert (tmp_path / "out" / "hoja.png").is_file() and (tmp_path / "out" / "walk.gif").is_file()
+    assert (tmp_path / "out" / "normales" / "walk" / "0.png").is_file()
+    assert out["animaciones"] == {"walk": 4}
+
+
+def test_cli_registra_ordenes():
+    from sparkloom.cli import build_parser
+    p = build_parser()
+    for o in (["creditos"], ["cola"], ["meshy", "saldo"], ["pixellab", "saldo"], ["eleven", "saldo"],
+              ["biblioteca", "ruta"], ["normales", "x.png"], ["limpiar", "x"], ["vista-material", "x.png"], ["gastos"]):
+        assert p.parse_args(o).fn

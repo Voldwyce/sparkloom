@@ -94,3 +94,21 @@ Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
 - **Fuentes**: `sparkloom font <ttf> --size 8` → fuente bitmap nítida (BMFont) con tildes, ñ, ¿ y ¡. Usa fuentes con licencia OFL.
 - **Animar sin rig** (2D): `sparkloom anim sprite.png --anims respirar saltitos golpe muerte --godot` (también flotar, girar, latir, temblar).
 - **Variantes de color**: `sparkloom recolor enemigo.png --n 3` (élite, veneno, hielo...).
+
+## PixelLab (pago) y limpieza de pixel art de fuera
+
+Para personajes principales en pixel art (regla de `sparkloom` §1c):
+- Saldo: `sparkloom pixellab saldo`. Gasto: la orden se para sin `--si`; pregunta antes.
+- Imagen: `sparkloom pixellab imagen --prompt "..." --ancho 64 --alto 64 --direccion south --paleta <paleta del juego>`
+- Rotaciones: `sparkloom pixellab rotar --referencia personaje.png --direccion south` (las otras 7).
+- Animación: `sparkloom pixellab animar --referencia personaje.png --accion-texto walk --direccion east --fotogramas 4`
+- Personajes por direcciones (API v2): `sparkloom pixellab v2 --endpoint create-character-with-8-directions --cuerpo params.json`
+- Añade `--limpiar --lado 64 --normales` para dejarlo listo para el motor.
+
+`sparkloom limpiar <pngs|carpetas> --lado 64 --colores 24 [--paleta X] [--contorno] [--normales] [--aseprite]`:
+paleta común, fuera huérfanos, misma caja para todos los fotogramas (conserva el bote, quita el baile),
+hoja + SpriteFrames de Godot, normales por fotograma para luces 2D y `.aseprite` con etiquetas.
+Úsalo también con lo exportado a mano desde la extensión de Retro Diffusion (su EULA no permite automatizarla).
+
+Normales de cualquier sprite o tile: `sparkloom normales <png|carpeta> [--repetible] [--godot res://ruta]`
+y vista previa: `sparkloom vista-material tile.png`.
