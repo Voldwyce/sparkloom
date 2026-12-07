@@ -103,7 +103,11 @@ def image_array(img):
 def run_mask(a):
     fc.reset_scene()
     scene = bpy.context.scene
-    objs = meshes(fc.import_any(a["input"]))
+    imported = fc.import_any(a["input"])
+    objs = meshes(imported)
+    for o in imported:  # las colisiones (invisibles) envuelven el modelo y se quedarían todos los rayos
+        if o.type == "MESH" and o not in objs:
+            bpy.data.objects.remove(o, do_unlink=True)
     cam = preview_camera(scene, objs, a.get("view", "34"))
     dg = bpy.context.evaluated_depsgraph_get()
     x0, y0, x1, y1 = a["box"]

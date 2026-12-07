@@ -871,9 +871,44 @@ def cmd_review(cfg, a):
     review.serve(cfg.out_dir, a.port or int(cfg.get("review", "port")), cfg.profile)
 
 
+def inpaint_crop_box(mask: np.ndarray, size: tuple[int, int], context: float = 3.0, min_side: int = 128):
+    """Cuadrado alrededor de la máscara con contexto (context x su lado mayor), dentro de la imagen."""
+    ys, xs = np.nonzero(mask)
+    w, h = size
+    side = int(min(max(min_side, max(np.ptp(xs) + 1, np.ptp(ys) + 1) * context), w, h))
+    cx, cy = (xs.min() + xs.max()) // 2, (ys.min() + ys.max()) // 2
+    x0 = int(min(max(0, cx - side // 2), w - side))
+    y0 = int(min(max(0, cy - side // 2), h - side))
+    return x0, y0, x0 + side, y0 + side
+
+
+def ai_inpaint_crop(cfg, base: Image.Image, mask: np.ndarray, work: Path, img_name: str, prompt: str,
+                    res: int = 1024) -> Image.Image:
+    """Inpaint con IA de una zona pequeña de un atlas: recorta alrededor de la zona, rellena el fondo negro del atlas
+    con los colores vecinos (el modelo copiaría el negro), lo amplía a `res`, pinta y lo devuelve a su sitio."""
+    box = inpaint_crop_box(mask, base.size)
+    crop = base.crop(box).convert("RGBA")
+    cm = mask[box[1]:box[3], box[0]:box[2]]
+    rgb = np.array(crop)[..., :3].astype(int)
+    empty = (rgb.sum(axis=2) < 12) | (np.array(crop)[..., 3] < 8)  # fuera de las islas UV
+    filled = pixel.inpaint_diffuse(crop, (empty | cm), iters=250) if (empty | cm).any() else crop
+    big = filled.convert("RGB").resize((res, res), Image.LANCZOS)
+    big_mask = Image.fromarray((cm * 255).astype(np.uint8)).resize((res, res), Image.NEAREST)
+    p_img, p_mask = work / f"{img_name}_recorte.png", work / f"{img_name}_recorte_mask.png"
+    big.save(p_img)
+    Image.merge("RGB", (big_mask,) * 3).save(p_mask)
+    c = comfy_client(cfg)
+    got = run_wf(cfg, c, "inpaint", work, (".png", ".jpg", ".webp"), f"{img_name}_ia", image=c.upload_image(p_img),
+                 images={"SPARKLOOM_MASK": c.upload_image(p_mask)}, prompt=prompt)
+    small = Image.open(got[0]).convert("RGBA").resize(crop.size, Image.LANCZOS)
+    patch = base.convert("RGBA").copy()
+    patch.paste(small, box[:2])
+    return patch
+
+
 def fix_texture(cfg, glb: Path, view: str, box: list[float], hint: str = "", method: str = "auto") -> dict:
     """Retoca la textura en la zona marcada (caja 0-1 sobre la vista de la revisión)."""
-    d = glb.parent
+    d = glb.resolve().parent  # rutas absolutas: Blender en Windows no resuelve las relativas como Python
     name = glb.stem
     work = d / "_fix" / time.strftime("%Y%m%d-%H%M%S")
     work.mkdir(parents=True, exist_ok=True)
@@ -887,13 +922,9 @@ def fix_texture(cfg, glb: Path, view: str, box: list[float], hint: str = "", met
         base = Image.open(info["albedo"]).convert("RGBA")
         mask = np.array(Image.open(info["mask"]).convert("L")) > 127
         if use_ai:
-            c = comfy_client(cfg)
-            up_img, up_mask = c.upload_image(Path(info["albedo"])), c.upload_image(Path(info["mask"]))
-            got = run_wf(cfg, c, "inpaint", work, (".png", ".jpg", ".webp"), f"{img_name}_ia", image=up_img,
-                         images={"SPARKLOOM_MASK": up_mask},
-                         prompt=f"seamless continuous texture detail of {desc or 'the surrounding surface'}, "
-                                "matching colors and pattern of the surrounding area, no seams")
-            patch = Image.open(got[0])
+            patch = ai_inpaint_crop(cfg, base, mask, work, img_name,
+                                    f"seamless continuous texture detail of {desc or 'the surrounding surface'}, "
+                                    "matching colors and pattern of the surrounding area, no seams")
             how[img_name] = "ia (ComfyUI inpaint)"
         else:
             patch = pixel.inpaint_diffuse(base, mask)
