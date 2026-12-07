@@ -274,7 +274,11 @@ class PixelLab:
         self.espera = espera
 
     def saldo(self) -> dict:
-        return self.http.pedir("GET", "/balance")
+        """v2 trae créditos en USD y la suscripción (generaciones del mes); v1 solo los USD."""
+        try:
+            return self.http2.pedir("GET", "/balance")
+        except PagoError:
+            return {"credits": self.http.pedir("GET", "/balance")}
 
     def imagen(self, descripcion: str, ancho: int, alto: int, dest: Path, nombre: str, *,
                sin_fondo: bool = True, vista: str | None = None, direccion: str | None = None,

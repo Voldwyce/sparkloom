@@ -57,7 +57,14 @@ def estado(cfg, hoy: dt.date | None = None) -> list[dict]:
                     fila["renueva"] = dt.datetime.fromtimestamp(b["monthly_resets_at"] / 1000).date()
             elif s == "pixellab":
                 b = pago.PixelLab(cfg).saldo()
-                fila.update(saldo=b.get("usd"), caduca=None)
+                usd = (b.get("credits") or {}).get("usd")
+                sub = b.get("subscription") or {}
+                if sub.get("status") == "active":
+                    # con suscripción se gastan generaciones del mes (caducan al renovar); los USD son aparte
+                    fila.update(saldo=sub.get("generations"), caduca=sub.get("generations"), unidad="generaciones",
+                                plan=sub.get("plan"), total=sub.get("total"), usd=usd)
+                else:
+                    fila.update(saldo=usd, caduca=None)
             else:
                 b = pago.ElevenLabs(cfg).suscripcion()
                 lim, usado = b.get("character_limit") or 0, b.get("character_count") or 0
@@ -82,6 +89,8 @@ def modo(fila: dict, cfg=None) -> str:
     dias = fila.get("dias")
     aviso = (cfg.get("creditos", "dias_aviso") if cfg is not None else None) or 5
     minimo = {"meshy": 60, "pixellab": 1.0, "elevenlabs": 3000}[fila["servicio"]]
+    if fila.get("unidad") == "generaciones":
+        minimo = 50
     if cfg is not None and cfg.get("creditos", f"{fila['servicio']}_minimo") is not None:
         minimo = cfg.get("creditos", f"{fila['servicio']}_minimo")
     if saldo < minimo:
@@ -165,6 +174,12 @@ def texto_estado(est: list[dict], cfg=None) -> str:
             lin.append(f"- {f['servicio']}: {f['error']}")
             continue
         t = f"- {f['servicio']}: {f.get('saldo')} {f['unidad']}"
+        if f.get("total"):
+            t += f" de {f['total']}"
+        if f.get("plan"):
+            t += f" [{f['plan']}]"
+        if f.get("usd"):
+            t += f" + {f['usd']} USD"
         if f.get("caduca"):
             t += f" ({f['caduca']} caducan"
             t += f" el {f['renueva']}, en {f['dias']} días)" if f.get("renueva") else ")"

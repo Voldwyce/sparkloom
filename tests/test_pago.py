@@ -315,3 +315,15 @@ def test_cli_registra_ordenes():
     for o in (["creditos"], ["cola"], ["meshy", "saldo"], ["pixellab", "saldo"], ["eleven", "saldo"],
               ["biblioteca", "ruta"], ["normales", "x.png"], ["limpiar", "x"], ["vista-material", "x.png"], ["gastos"]):
         assert p.parse_args(o).fn
+
+
+def test_pixellab_suscripcion_cuenta_generaciones(monkeypatch):
+    monkeypatch.setattr(pago, "configurado", lambda s: s == "pixellab")
+    monkeypatch.setattr(pago.PixelLab, "saldo", lambda self: {
+        "credits": {"type": "usd", "usd": 0.0},
+        "subscription": {"type": "generations", "status": "active", "plan": "Tier 1", "generations": 1500.0,
+                         "total": 2000.0}})
+    fila = [f for f in creditos.estado(None) if f["servicio"] == "pixellab"][0]
+    assert fila["saldo"] == 1500 and fila["unidad"] == "generaciones" and creditos.modo(fila) == "normal"
+    txt = creditos.texto_estado([fila])
+    assert "1500.0 generaciones de 2000.0 [Tier 1]" in txt and "justo" not in txt
