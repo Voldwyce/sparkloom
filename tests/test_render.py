@@ -122,3 +122,13 @@ def test_cli_render_registrado():
     for o in (["render", "x.glb", "--giratoria", "12"], ["generar", "Buildify", "--param", "Pisos=4"],
               ["addons", "lista"]):
         assert p.parse_args(o).fn
+
+
+def test_zip_blend_ignora_metadatos_de_mac(tmp_path):
+    z = _zip(tmp_path / "Tiny Eye.zip", {"Tiny Eye.blend": "BLENDER", "__MACOSX/._Tiny Eye.blend": "x",
+                                         "._Otro.blend": "x"})
+    (tmp_path / "._suelto.blend").write_text("x")
+    plan = addons.preparar(tmp_path, (5, 2), tmp_path / "tmp")
+    out = addons.copiar_blends(plan, tmp_path / "assets")
+    assert [Path(b["blend"]).name for b in out] == ["Tiny Eye.blend"]
+    assert addons.clasificar(z)["tipo"] == "zip_blend"

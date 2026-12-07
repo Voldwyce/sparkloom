@@ -99,6 +99,11 @@ def elegir_por_version(zips: list[str], version: tuple[int, int]) -> str | None:
     return mejor
 
 
+def basura(nombre: str) -> bool:
+    """Metadatos de macOS que vienen en algunos zips (__MACOSX/, ._archivo): no son archivos reales."""
+    return "__MACOSX/" in nombre or Path(nombre).name.startswith("._")
+
+
 def clasificar(ruta: Path, version: tuple[int, int] = (5, 2)) -> dict:
     n = ruta.name
     meta = info(n)
@@ -117,7 +122,7 @@ def clasificar(ruta: Path, version: tuple[int, int] = (5, 2)) -> dict:
         return {**base, "tipo": "addon" if "bl_info" in txt else "otro"}
     if low.endswith(".zip"):
         with zipfile.ZipFile(ruta) as z:
-            nombres = z.namelist()
+            nombres = [x for x in z.namelist() if not basura(x)]
             if any(x.endswith("blender_manifest.toml") and x.count("/") <= 1 for x in nombres):
                 return {**base, "tipo": "extension"}
             internos = [x for x in nombres if x.lower().endswith(".zip")]
@@ -142,7 +147,7 @@ def preparar(carpeta: Path, version: tuple[int, int] = (5, 2), tmp: Path | None 
     tmp.mkdir(parents=True, exist_ok=True)
     plan = {"blender": [], "blend": [], "aseprite": [], "ignorados": [], "documentos": []}
     for f in sorted(carpeta.iterdir()):
-        if f.is_dir():
+        if f.is_dir() or basura(f.name):
             continue
         c = clasificar(f, version)
         t = c["tipo"]
@@ -178,7 +183,7 @@ def copiar_blends(plan: dict, dest: Path = ASSETS) -> list[dict]:
         if f.suffix.lower() == ".zip":
             with zipfile.ZipFile(f) as z:
                 for x in z.namelist():
-                    if x.lower().endswith(".blend"):
+                    if x.lower().endswith(".blend") and not basura(x):
                         (dest / Path(x).name).write_bytes(z.read(x))
                         out.append({**c, "blend": str(dest / Path(x).name)})
         else:
