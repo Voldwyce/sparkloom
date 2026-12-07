@@ -63,19 +63,19 @@ def add(project: Path, id_: str, tipo: str, rol: str = "", spec: str = "", fuent
 
 
 def installed(assets_root: Path) -> dict[str, list[str]]:
-    """id -> archivos instalados por Sparkloom (<assets>/<tipo>/<id>/...)."""
+    """id -> archivos instalados por Sparkloom: la carpeta del asset es la que tiene archivos dentro, a cualquier
+    profundidad (<assets>/models/<id>/, pero también <assets>/audio/sfx/<id>/)."""
     out: dict[str, list[str]] = {}
     root = Path(assets_root)
     if not root.is_dir():
         return out
-    for kind_dir in root.iterdir():
-        if not kind_dir.is_dir() or kind_dir.name.startswith(("_", ".")):
+    for d in sorted(p for p in root.rglob("*") if p.is_dir()):
+        rel = d.relative_to(root).parts
+        if any(x.startswith(("_", ".")) for x in rel) or len(rel) < 2:
             continue
-        for d in kind_dir.iterdir():
-            if d.is_dir():
-                files = [str(f.relative_to(root)) for f in d.rglob("*") if f.is_file() and f.suffix != ".import"]
-                if files:
-                    out.setdefault(d.name, []).extend(files)
+        files = [str(f.relative_to(root)) for f in d.iterdir() if f.is_file() and f.suffix != ".import"]
+        if files:
+            out.setdefault(d.name, []).extend(files)
     return out
 
 

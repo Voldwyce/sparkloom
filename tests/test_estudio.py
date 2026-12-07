@@ -208,3 +208,17 @@ def test_plugin_ohmygame():
     assert set(sum(ids.values(), [])) == {m_ for ms in bridge.MODELS.values() for m_ in ms}
     js = (d / "media.js").read_text(encoding="utf-8")
     assert "import " not in js and "export default" in js and "setTimeout" not in js   # sandbox de OhMyGame
+
+
+def test_lista_de_assets_encuentra_el_audio_anidado(tmp_path):
+    proj = tmp_path / "juego"
+    assets = proj / "assets" / "sparkloom"
+    d = assets / "audio" / "sfx" / "clic"  # el sonido se instala un nivel más abajo que los modelos
+    d.mkdir(parents=True)
+    (d / "clic.ogg").write_bytes(b"x")
+    (proj / "main.gd").write_text('var s = sfx("clic")\n')
+    assetlist.save(proj, [])
+    assetlist.add(proj, "clic", "sfx", rol="r")
+    res = assetlist.check(proj, assets)
+    assert res["assets"][0]["estado"] == "en uso"
+    assert "sfx" not in assetlist.installed(assets)  # las carpetas intermedias no son assets
