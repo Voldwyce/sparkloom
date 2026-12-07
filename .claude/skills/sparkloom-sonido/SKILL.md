@@ -60,3 +60,9 @@ Para música y voces importantes (regla en `sparkloom` §1c). Lo común, en loca
 - Música: `sparkloom eleven musica "dark ambient, slow, 80 bpm" --segundos 90` (instrumental; `--con-voz` para letra)
 - Voz: `sparkloom eleven voz "texto" --voz <id>`
 - Sin `--si` no gasta: pregunta antes. Revisa que el plan del usuario cubra el uso comercial de la música.
+
+## Efectos ya hechos (Freesound)
+
+Antes de generar un efecto común: `sparkloom biblioteca web "door creak" --tipo sonido` → `importar <id> --fuente freesound`.
+Solo CC0 y CC BY (crédito automático). Baja la previsualización de alta calidad; si un efecto es importante y suena pobre,
+genéralo o pide el original a mano.

@@ -146,7 +146,28 @@ def cmd_generar(cfg, a):
     return 0
 
 
+def cmd_retarget(cfg, a):
+    from . import herramientas
+    if not herramientas.rokoko_installed():
+        raise SystemExit("Falta Rokoko: sparkloom herramienta rokoko")
+    out = Path(a.out) if a.out else Path(a.personaje).with_name(Path(a.personaje).stem + "_animado.glb")
+    mapa = _params(a.par)
+    r = blender.run(cfg.get("blender", "exe"), "retarget_rokoko.py",
+                    {"personaje": str(Path(a.personaje).resolve()), "animaciones": [str(Path(x).resolve()) for x in a.animaciones],
+                     "output": str(out.resolve()), "mapa": mapa, "usar_pose": a.pose})
+    say(r)
+    return 0
+
+
 def add_parsers(sp):
+    s = sp.add_parser("retarget", help="pasa animaciones entre esqueletos distintos (Mixamo, UE, Rigify, Meshy…) con Rokoko")
+    s.add_argument("personaje", help=".glb/.fbx con esqueleto")
+    s.add_argument("animaciones", nargs="+", help=".fbx/.glb/.bvh con la animación")
+    s.add_argument("--par", action="append", help="hueso_origen=hueso_destino si alguno no se empareja solo")
+    s.add_argument("--pose", default="REST", choices=["REST", "CURRENT"])
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_retarget)
+
     s = sp.add_parser("addons", help="instala addons/extensiones/.blend descargados (Gumroad…) en Blender y Aseprite")
     s.add_argument("accion", choices=["instalar", "lista"])
     s.add_argument("carpeta", nargs="?", help="carpeta con las descargas")

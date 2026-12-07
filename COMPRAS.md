@@ -86,3 +86,15 @@ Easy HDRI, Cloth Builder, Pixel Art Rendering, Clean Rotate, Texture Preview, Bl
 (ciudad abandonada, desierto, edificios anime, hiedra, musgo, terreno, lluvia) y Grungit, Game Rig Tools, Fire Scatter,
 Crowds, Water y Tiny Eye: **revisar la licencia de su página antes de vender** algo hecho con ellos.
 Descartados: Post USSR Builder (solo Blender 2.93) y SSGI (Blender 4.1 modificado; EEVEE de Blender 5 ya trae GI).
+
+## Bibliotecas gratis conectadas (4.4)
+
+| Fuente | Qué | Licencia | Clave |
+|---|---|---|---|
+| Poly Haven | Modelos, texturas, HDRIs | CC0 | No |
+| ambientCG | Más de 2.000 materiales PBR, HDRIs, modelos | CC0 | No |
+| Poly Pizza | Más de 10.000 modelos low poly | CC0 / CC-BY (crédito automático) | Gratis: `setx POLYPIZZA_API_KEY ...` (poly.pizza/settings/api), plan gratis de 3.000 peticiones al mes. Sus condiciones solo piden pagar el uso comercial de la API a quien gana más de 50.000 $ al año; por debajo, gratis también vendiendo juegos |
+| Freesound | Efectos de sonido | Solo CC0 y CC BY (las NC se rechazan) | Gratis: `setx FREESOUND_API_KEY ...` (freesound.org/apiv2/apply). Se baja la previsualización HQ; límite de 500 descargas al día |
+| Kenney, Quaternius, KayKit | Paquetes de modelos, sonidos y sprites | CC0 | No: se bajan a mano y `sparkloom biblioteca paquete <zip>` |
+
+Rokoko Studio Live (LGPL-3.0): `sparkloom herramienta rokoko` → `sparkloom retarget`.

@@ -16,6 +16,13 @@ Jugar:  escenario de pasos ─► Godot juega solo ─► capturas + errores · 
 Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md + borrador de declaración de IA de Steam
 ```
 
+## Novedades 4.4: más bibliotecas gratis y retarget
+
+- `sparkloom biblioteca web "<texto>" --tipo modelo3d|textura|hdri|sonido` busca a la vez en Poly Haven, ambientCG,
+  Poly Pizza y Freesound (solo licencias que permiten vender); `importar <id> --fuente ...` lo guarda con su crédito.
+- `sparkloom biblioteca paquete <zip>` cataloga paquetes CC0 (Kenney, Quaternius, KayKit) archivo por archivo.
+- `sparkloom herramienta rokoko` + `sparkloom retarget`: animaciones entre esqueletos distintos.
+
 ## Novedades 4.2: pago con cabeza, biblioteca y renders
 
 - **Servicios de pago por API** solo para lo importante: Meshy (3D), PixelLab (pixel art) y ElevenLabs (audio).

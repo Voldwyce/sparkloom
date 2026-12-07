@@ -145,3 +145,11 @@ Regla en `sparkloom` §1c: solo para lo único e importante; lo genérico se bus
 - Rig y animaciones de Meshy: `sparkloom meshy rig modelo.glb --altura 1.7` → `sparkloom meshy animar --tarea <id> --acciones 1,2`.
 - Todo se para sin `--si`: pregunta antes con el coste que da la orden. El resultado va a la biblioteca y luego
   pasa por `sparkloom process` como cualquier modelo local.
+
+## Animaciones entre esqueletos distintos (Rokoko)
+
+`apply_animations` (Mixamo → esqueleto tipo Mixamo) empareja por nombre. Si el personaje tiene otro esqueleto
+(Meshy, Unreal, Rigify, un paquete de Quaternius...), usa Rokoko (LGPL, se instala una vez con
+`sparkloom herramienta rokoko`):
+`sparkloom retarget personaje.glb andar.fbx correr.fbx [--par "mixamorig:LeftHand=hand_l"] --out personaje_animado.glb`
+Revisa `huesos_sin_pareja` en la salida; si falta alguno importante, añádelo con `--par`.

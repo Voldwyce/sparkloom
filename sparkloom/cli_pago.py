@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import biblioteca, creditos, limpiar, normales, pago
+from . import biblioteca, creditos, fuentes, limpiar, normales, pago
 
 
 def say(d):
@@ -199,8 +199,31 @@ def cmd_biblioteca(cfg, a):
         print(md)
     elif a.accion == "polyhaven":
         say(biblioteca.polyhaven_buscar(a.texto or "", a.tipo_ph))
+    elif a.accion == "web":
+        if a.fuente == "todas":
+            say(fuentes.buscar_web(a.texto or "", a.tipo or "modelo3d", a.max))
+        elif a.fuente == "ambientcg":
+            say(fuentes.ambientcg_buscar(a.texto or "", a.tipo or "textura", a.max))
+        elif a.fuente == "polypizza":
+            say(fuentes.polypizza_buscar(a.texto or "", a.max, max_tris=a.max_tris))
+        elif a.fuente == "freesound":
+            say(fuentes.freesound_buscar(a.texto or "", a.max, max_segundos=a.max_segundos, solo_cc0=a.solo_cc0))
+        else:
+            say(biblioteca.polyhaven_buscar(a.texto or "", a.tipo_ph))
     elif a.accion == "importar":
-        say(biblioteca.polyhaven_importar(cfg, a.texto, a.tipo_ph, a.resolucion, proyecto=cfg.profile))
+        f = a.fuente if a.fuente != "todas" else "polyhaven"
+        if f == "ambientcg":
+            say(fuentes.ambientcg_importar(cfg, a.texto, a.resolucion if "-" in a.resolucion else "1K-PNG", proyecto=cfg.profile))
+        elif f == "polypizza":
+            say(fuentes.polypizza_importar(cfg, a.texto, proyecto=cfg.profile))
+        elif f == "freesound":
+            say(fuentes.freesound_importar(cfg, a.texto, proyecto=cfg.profile))
+        else:
+            say(biblioteca.polyhaven_importar(cfg, a.texto, a.tipo_ph, a.resolucion, proyecto=cfg.profile))
+    elif a.accion == "paquete":
+        say(fuentes.importar_paquete(cfg, Path(a.texto), autor=a.autor or "desconocido", licencia=a.licencia
+                                     if a.licencia != "PROPIA" else "CC0", url=a.url or "", estilo=a.estilo or "",
+                                     tipos=tuple((a.tipos or "modelo3d,sonido").split(","))))
     elif a.accion == "ruta":
         print(biblioteca.raiz(cfg))
     return 0
@@ -333,9 +356,14 @@ def add_parsers(sp):
     _comunes(s)
     s.set_defaults(fn=cmd_eleven)
 
-    s = sp.add_parser("biblioteca", help="biblioteca compartida: buscar, añadir, usar, creditos, polyhaven, importar, ruta")
-    s.add_argument("accion", choices=["buscar", "añadir", "usar", "creditos", "polyhaven", "importar", "ruta"])
-    s.add_argument("texto", nargs="?", help="búsqueda, id (usar) o id de Poly Haven (importar)")
+    s = sp.add_parser("biblioteca", help="biblioteca compartida: buscar (local), web (Poly Haven, ambientCG, Poly Pizza, Freesound), importar, paquete (Kenney/Quaternius), usar, creditos")
+    s.add_argument("accion", choices=["buscar", "web", "añadir", "usar", "creditos", "polyhaven", "importar", "paquete", "ruta"])
+    s.add_argument("texto", nargs="?", help="búsqueda, id (usar/importar) o zip/carpeta (paquete)")
+    s.add_argument("--fuente", default="todas", choices=["todas", "polyhaven", "ambientcg", "polypizza", "freesound"])
+    s.add_argument("--max-tris", type=int)
+    s.add_argument("--max-segundos", type=float)
+    s.add_argument("--solo-cc0", action="store_true")
+    s.add_argument("--tipos", help="paquete: tipos a catalogar (modelo3d,sonido,sprite,hdri)")
     s.add_argument("archivos", nargs="*")
     s.add_argument("--tipo", choices=biblioteca.TIPOS)
     s.add_argument("--estilo")

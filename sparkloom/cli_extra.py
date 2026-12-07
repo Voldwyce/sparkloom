@@ -1011,6 +1011,9 @@ def cmd_herramienta(cfg, a):
         elif a.nombre == "spritecast":
             res = herramientas.install_spritecast()
             res["uso"] = "skill sparkloom-sprites-3d (Claude lanza sus scripts con tu ComfyUI)"
+        elif a.nombre == "rokoko":
+            res = herramientas.install_rokoko(cfg.get("blender", "exe"))
+            res["uso"] = "sparkloom retarget personaje.glb animacion.fbx [...] --out personaje_animado.glb"
         elif a.nombre == "qremeshify":
             res = herramientas.install_qremeshify(cfg.get("blender", "exe"),
                                                   Path(a.zip) if a.zip else None, en_blender=a.en_blender)
@@ -1267,8 +1270,8 @@ def add_parsers(sp):
     s.add_argument("--cwd", help="carpeta de trabajo (por defecto la actual)")
     s.set_defaults(fn=cmd_spritecast)
 
-    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom)")
-    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos"])
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget)")
+    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko"])
     s.add_argument("--sin-deps", action="store_true", help="trompe/anymove/nodos: no instalar sus dependencias (npm, torch)")
     s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
     s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")

@@ -34,7 +34,11 @@ Regla general (Sparkloom 4.2). Decide tú; pregunta solo antes de gastar.
 
 **Se buscan antes de crear (genéricos):** props, decorado, vegetación, rocas, muebles, armas genéricas, texturas, HDRI, efectos de sonido comunes.
 1. Tu biblioteca: `sparkloom biblioteca buscar "<palabras>"` (y `sparkloom find` en el proyecto).
-2. Bibliotecas CC0: `sparkloom biblioteca polyhaven "<palabras>" --tipo-ph models|textures|hdris` → `importar <id>`.
+2. Bibliotecas gratis, todas a la vez: `sparkloom biblioteca web "<palabras en inglés>" --tipo modelo3d|textura|hdri|sonido`
+   (Poly Haven y ambientCG CC0; Poly Pizza CC0/CC-BY; Freesound CC0/CC-BY). Importa la mejor:
+   `sparkloom biblioteca importar <id> --fuente polyhaven|ambientcg|polypizza|freesound`. Las CC-BY apuntan el crédito solas;
+   las NC no se importan. Paquetes CC0 descargados a mano (Kenney, Quaternius, KayKit):
+   `sparkloom biblioteca paquete <zip|carpeta> --autor Kenney --url https://kenney.nl` (una vez; quedan catalogados).
 3. Generadores procedurales instalados: `sparkloom addons lista` → `sparkloom generar <generador> --param ...`.
 4. Comunidad de Meshy (CC0) solo si lo pide el usuario o es un prop destacado: con el navegador, sin API.
 5. Generar: local si es relleno; de pago si se ve de cerca o es importante.

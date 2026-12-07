@@ -545,6 +545,12 @@ def cmd_doctor(cfg, a):
     rep["servicios_pago"] = {s: ("clave puesta" if _pago.configurado(s) else f"sin clave ({v['env']})")
                              for s, v in _pago.SERVICIOS.items()}
     rep["generadores_blender"] = len(_addons.blends_instalados()) or "ninguno: sparkloom addons instalar <carpeta>"
+    from . import fuentes as _fuentes  # noqa: PLC0415
+    import os as _os  # noqa: PLC0415
+    rep["bibliotecas_gratis"] = {"polyhaven": "sin clave", "ambientcg": "sin clave",
+                                 **{f: ("clave puesta" if _os.environ.get(v) else f"sin clave ({v}, opcional)")
+                                    for f, v in _fuentes.CLAVES.items()}}
+    rep["rokoko"] = "OK (sparkloom retarget)" if herramientas.rokoko_installed() else "opcional: sparkloom herramienta rokoko"
     lib = cfg.get("animations", "library")
     rep["animaciones"] = (f"OK, {len(list(Path(lib).glob('*.fbx')))} FBX" if lib and Path(lib).is_dir()
                           else "opcional: sin biblioteca Mixamo configurada")

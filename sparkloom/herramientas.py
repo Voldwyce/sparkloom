@@ -192,6 +192,49 @@ def install_spritecast(dest: Path | None = None, commit: str | None = SC_COMMIT,
             "plugin_opcional": [f'claude plugin marketplace add "{dest}"', "claude plugin install spritecast@spritecast"]}
 
 
+# --------------------------------------------------------------------- Rokoko (retarget)
+RK_GIT = "https://github.com/Rokoko/rokoko-studio-live-blender.git"
+RK_COMMIT = "a0741767d1be631dec889c7bf4e164e64b3cd9b6"  # 1.4.4, LGPL-3.0, probado sin ventana
+
+
+def rokoko_dir() -> Path:
+    return EXTERNOS / "rokoko"
+
+
+def rokoko_zip() -> Path:
+    return EXTERNOS / "rokoko_studio_live.zip"
+
+
+def install_rokoko(blender_exe: str, dest: Path | None = None, commit: str | None = RK_COMMIT, src: Path | None = None) -> dict:
+    """Clona el plugin de Rokoko (LGPL), lo empaqueta como addon y lo instala en tu Blender.
+    Sparkloom lo usa para pasar animaciones entre esqueletos que no se llaman igual (UE, Rigify, Meshy...)."""
+    import zipfile as _zf  # noqa: PLC0415
+    from . import blender  # noqa: PLC0415
+    dest = dest or rokoko_dir()
+    if src:
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git"))
+    elif not (dest / "__init__.py").is_file():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "-q", RK_GIT, str(dest)], check=True)
+    if commit and (dest / ".git").exists():
+        subprocess.run(["git", "-C", str(dest), "checkout", "-q", commit], check=True)
+    z = rokoko_zip()
+    with _zf.ZipFile(z, "w", _zf.ZIP_DEFLATED) as out:
+        for f in dest.rglob("*"):
+            if f.is_file() and ".git" not in f.parts and "tests" not in f.parts:
+                out.write(f, Path("rokoko_studio_live") / f.relative_to(dest))
+    r = blender.run(blender_exe, "instalar_addons.py",
+                    {"items": [{"instalar": str(z), "como": "addon", "nombre": "Rokoko Studio Live"}], "blends": []})
+    return {"rokoko": str(dest), "version": commit or "local", "licencia": "LGPL-3.0 (Rokoko)",
+            "blender": r["addons"][0]}
+
+
+def rokoko_installed() -> bool:
+    return rokoko_zip().is_file()
+
+
 # --------------------------------------------------------------------- Aseprite
 def aseprite_dir() -> Path:
     return EXTERNOS / "aseprite"
