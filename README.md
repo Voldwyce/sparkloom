@@ -27,6 +27,9 @@ Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md +
 - **Mapas de material**: `sparkloom normales` y `sparkloom vista-material` (estilo pixel).
 - **Renders y escenas**: `sparkloom render` (HDRI, suelo, niebla, DOF, giratoria en vídeo, versión pixel),
   `sparkloom generar` (geometría procedural de los .blend instalados) y `sparkloom addons instalar <carpeta>`.
+- **Motion graphics como código**: Claude escribe la animación (Canvas, SVG, GSAP, Three.js, Web Audio) y
+  `sparkloom motion grabar` la pasa a MP4 fotograma a fotograma, con reloj virtual (exacta y repetible) y sonido.
+  `sparkloom motion ideas` busca entre 703 prompts reales (awesome-opus5-5-videos, MIT).
 
 ## Qué resuelve
 

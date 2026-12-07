@@ -2150,10 +2150,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", help="archivo del lote")
     s.set_defaults(fn=cmd_ccgs)
 
-    from . import cli_extra, cli_pago, cli_render
+    from . import cli_extra, cli_motion, cli_pago, cli_render
     cli_extra.add_parsers(sp)
     cli_pago.add_parsers(sp)
     cli_render.add_parsers(sp)
+    cli_motion.add_parsers(sp)
 
     s = sp.add_parser("batch", help="genera una lista de assets sin supervisión (ver lotes/ejemplo.toml)")
     s.add_argument("file")

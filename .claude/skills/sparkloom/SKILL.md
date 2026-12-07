@@ -66,6 +66,7 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
 | Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
 | Pixel art que gira en falso 3D (coche, árbol, edificio cenital) | `sparkloom apilar modelo.glb` (desde 3D) o la skill `sprite-stacking` (desde 4 vistas) |
+| Vídeo animado, motion graphic, explicativo, intro, títulos, vídeo para redes (TikTok/Reels/Shorts) | `sparkloom-motion` (`sparkloom motion ideas/nuevo/grabar`) |
 | Render, imagen o vídeo de una escena/modelo (no para el juego), giratoria, póster, portada | `sparkloom-render` (`sparkloom render ...`) |
 | Edificios, ciudades, hiedra, cables, terreno procedurales | `sparkloom-render` → `sparkloom generar` |
 | Limpiar pixel art que viene de PixelLab, Retro Diffusion o la web | `sparkloom-pixel` → `sparkloom limpiar` |
