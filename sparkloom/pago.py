@@ -222,14 +222,32 @@ class Meshy:
             time.sleep(self.espera)
 
     def imagen_a_3d(self, imagenes: list[Path], *, textura: bool = True, pbr: bool = True,
-                    poligonos: int | None = None, pose: str | None = None, modelo: str = "latest",
-                    textura_modelo: str = "meshy-7", low_poly: bool = False) -> str:
-        cuerpo: dict = {"ai_model": modelo, "should_texture": textura, "target_formats": ["glb"]}
+                    poligonos: int | None = None, pose: str | None = None, modelo: str | None = None,
+                    textura_modelo: str = "meshy-7", low_poly: bool = False, topologia: str | None = None,
+                    ultra: str | None = None, textura_res: str | None = None, realce: bool = True) -> str:
+        """topologia: None = malla densa (Meshy 7.5); "quad"/"triangle" = smart topology, malla limpia
+        para juego sin retopología (meshy-t3-preview / meshy-t2.5). ultra: "2k"/"4k" de geometría."""
+        cuerpo: dict = {"should_texture": textura, "target_formats": ["glb"]}
+        if topologia:
+            if topologia == "quad":   # el GLB siempre va triangulado: los quads solo llegan en FBX
+                cuerpo["target_formats"] = ["glb", "fbx"]
+            cuerpo.update(topology=topologia,   # la API v2 elige smart topology solo con ai_model
+                          ai_model=modelo or ("meshy-t3-preview" if topologia == "quad" else "meshy-t2.5"))
+            if poligonos:
+                cuerpo["target_polycount"] = poligonos
+        else:
+            cuerpo["ai_model"] = modelo or "latest"
+            if poligonos:
+                cuerpo.update(should_remesh=True, target_polycount=poligonos)
+            if ultra:
+                cuerpo["geometry_resolution"] = ultra
+            if not realce:   # respeta la imagen tal cual (no vale con smart topology)
+                cuerpo["image_enhancement"] = False
         if textura:
             cuerpo["texture_model"] = textura_modelo
             cuerpo["enable_pbr"] = pbr and textura_modelo != "meshy-n1"
-        if poligonos:
-            cuerpo.update(should_remesh=True, target_polycount=poligonos)
+            if textura_res:
+                cuerpo["texture_resolution"] = textura_res
         if pose:
             cuerpo["pose_mode"] = pose
         if low_poly:

@@ -423,3 +423,18 @@ def test_personaje_v2_y_animacion(tmp_path, monkeypatch):
     g = pago.gastos()
     assert [(x["accion"], x["coste"], x["unidad"]) for x in g] == [("personaje-v3", 2.0, "generaciones"),
                                                                  ("animar-v3", 1.0, "generaciones")]
+
+
+def test_meshy_smart_topology_y_coste(monkeypatch):
+    enviado = {}
+    monkeypatch.setattr(pago.Meshy, "_crear", lambda self, ruta, cuerpo: enviado.update(ruta=ruta, **cuerpo) or "t")
+    img = Path(__file__)
+    pago.Meshy(None).imagen_a_3d([img], pose="a-pose", topologia="quad", realce=False)
+    assert "model_type" not in enviado and enviado["ai_model"] == "meshy-t3-preview"
+    assert enviado["topology"] == "quad" and "image_enhancement" not in enviado and "fbx" in enviado["target_formats"] and enviado["pose_mode"] == "a-pose"
+    enviado.clear()
+    pago.Meshy(None).imagen_a_3d([img], ultra="4k", realce=False)
+    assert enviado["ai_model"] == "latest" and enviado["geometry_resolution"] == "4k"
+    assert enviado["image_enhancement"] is False and "model_type" not in enviado
+    assert creditos.coste_meshy_3d() == 30 and creditos.coste_meshy_3d(topologia="quad") == 20
+    assert creditos.coste_meshy_3d(topologia="triangle") == 15 and creditos.coste_meshy_3d(ultra="2k", low_poly=True) == 45

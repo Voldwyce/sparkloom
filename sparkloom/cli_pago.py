@@ -73,10 +73,13 @@ def cmd_meshy(cfg, a):
     d = _out(cfg, a, "meshy")
     nombre = a.nombre or (Path(a.entrada[0]).stem if a.entrada else "meshy")
     if a.accion == "imagen":
-        coste = creditos.COSTE["meshy"]["imagen3d" if not a.sin_textura else "imagen3d_sin_textura"]
-        pago.aprobar("meshy", f"imagen→3D de {nombre}", f"~{coste} créditos", a.si)
+        coste = creditos.coste_meshy_3d(textura=not a.sin_textura, topologia=a.topologia, ultra=a.ultra,
+                                        low_poly=a.low_poly, textura_res=a.textura_res, modelo=a.modelo)
+        pago.aprobar("meshy", f"imagen→3D de {nombre}" + (f" (smart topology {a.topologia})" if a.topologia else ""),
+                     f"~{coste} créditos", a.si)
         tid = m.imagen_a_3d([Path(p) for p in a.entrada], textura=not a.sin_textura, pbr=not a.sin_pbr,
-                            poligonos=a.poligonos, pose=a.pose, low_poly=a.low_poly)
+                            poligonos=a.poligonos, pose=a.pose, low_poly=a.low_poly, topologia=a.topologia,
+                            ultra=a.ultra, textura_res=a.textura_res, realce=not a.sin_realce, modelo=a.modelo)
     elif a.accion == "retextura":
         pago.aprobar("meshy", f"retexturizar {nombre}", f"~{creditos.COSTE['meshy']['retextura']} créditos", a.si)
         tid = m.retexturizar(Path(a.entrada[0]), prompt=a.prompt,
@@ -367,7 +370,13 @@ def add_parsers(sp):
     s.add_argument("--sin-pbr", action="store_true")
     s.add_argument("--poligonos", type=int, help="remallado a este número de polígonos")
     s.add_argument("--pose", choices=["a-pose", "t-pose"], help="para personajes que vas a riggear")
-    s.add_argument("--low-poly", action="store_true", help="añade versión low poly (Meshy 7.5)")
+    s.add_argument("--low-poly", action="store_true", help="añade versión low poly (Meshy 7.5, +10)")
+    s.add_argument("--topologia", choices=["quad", "triangle"],
+                   help="smart topology: malla limpia para juego sin retopología (quad: meshy-t3-preview ~20; triangle: meshy-t2.5 ~15)")
+    s.add_argument("--modelo", help="ai_model de Meshy (latest, meshy-7.5, meshy-6-lite, meshy-t2, meshy-t2.5, meshy-t3-preview)")
+    s.add_argument("--ultra", choices=["2k", "4k"], help="geometría Ultra (+5; no con smart topology)")
+    s.add_argument("--textura-res", choices=["2k", "4k", "8k"], help="resolución de textura (8k +5)")
+    s.add_argument("--sin-realce", action="store_true", help="respeta la imagen tal cual (no con smart topology)")
     s.add_argument("--prompt", help="retextura: estilo del material")
     s.add_argument("--referencia", help="retextura: imagen de estilo")
     s.add_argument("--tarea", help="rig/animar: id de la tarea anterior")

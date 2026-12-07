@@ -26,6 +26,25 @@ COSTE = {
 UNIDAD = {"meshy": "créditos", "pixellab": "USD", "elevenlabs": "créditos"}
 
 
+def coste_meshy_3d(*, textura: bool = True, topologia: str | None = None, ultra: str | None = None,
+                   low_poly: bool = False, textura_res: str | None = None, modelo: str | None = None) -> int:
+    """Créditos de imagen→3D según la tabla de precios de Meshy (dic. 2026)."""
+    if topologia:
+        base = (10, 20) if (modelo or ("meshy-t3-preview" if topologia == "quad" else "meshy-t2.5")) == "meshy-t3-preview" else (5, 15)
+    elif modelo == "meshy-6-lite":
+        base = (5, 15)
+    else:
+        base = (20, 30)
+    c = base[1] if textura else base[0]
+    if textura and textura_res == "8k":
+        c += 5
+    if ultra and not topologia:
+        c += 5
+    if low_poly:
+        c += 10
+    return c
+
+
 def _hoy() -> dt.date:
     return dt.date.today()
 
