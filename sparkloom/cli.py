@@ -223,7 +223,15 @@ def rig(cfg, mesh: Path, name: str, workflow: str) -> list[Path]:
                                             if cfg.get("comfy", "output_dir") else "")
     mesh_abs = str(Path(inp) / up) if inp and (Path(inp) / up).is_file() else None
     got = run_wf(cfg, c, workflow, d, (".fbx", ".glb", ".gltf"), f"{name}_rig", mesh=up, mesh_abs=mesh_abs)
-    log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in got]})
+    ajustes = {}
+    for g in got:  # pies en el suelo y la altura de la malla de entrada (Make-It-Animatable centra y reescala)
+        if g.suffix.lower() == ".glb":
+            try:
+                ajustes[g.name] = blender.run(cfg.get("blender", "exe"), "fit_rig.py",
+                                              {"input": str(g), "output": str(g), "ref": str(mesh.resolve())})
+            except blender.BlenderError as e:
+                ajustes[g.name] = f"sin ajustar: {str(e)[:200]}"
+    log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in got], "ajuste": ajustes})
     return got
 
 

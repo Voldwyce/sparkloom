@@ -43,7 +43,11 @@ def hip_bone(arm):
 
 
 def world_height(arm, bone):
-    return (arm.matrix_world @ bone.head_local).z
+    """Altura de la cadera sobre los pies (el hueso más bajo), no sobre el origen: hay rigs con el origen
+    en la cadera, y entonces la escala del movimiento de la cadera saldría 0."""
+    mw = arm.matrix_world
+    floor = min(min((mw @ b.head_local).z, (mw @ b.tail_local).z) for b in arm.data.bones)
+    return (mw @ bone.head_local).z - floor
 
 
 def retarget_action(act, src_arm, dst_arm, scale_hips: float, in_place: bool, name: str):
