@@ -1,0 +1,20 @@
+{
+ "1": {
+  "class_type": "UniRigLoadMesh",
+  "inputs": {"source_folder": "input", "file_path": "3d/bird.glb"},
+  "_meta": {"title": "SPARKLOOM_MESH"}
+ },
+ "2": {
+  "class_type": "UniRigLoadModel",
+  "inputs": {"precision": "auto", "attn_backend": "auto"}
+ },
+ "3": {
+  "class_type": "UniRigAutoRig",
+  "inputs": {"trimesh": ["1", 0], "model": ["2", 0], "skeleton_template": "articulationxl", "fbx_name": "", "target_face_count": 50000}
+ },
+ "4": {
+  "class_type": "PreviewAny",
+  "inputs": {"source": ["3", 0]},
+  "_meta": {"title": "Ruta del FBX con rig"}
+ }
+}

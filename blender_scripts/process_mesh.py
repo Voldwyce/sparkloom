@@ -297,6 +297,43 @@ def new_material(obj, name, tex, normal_tex=None, nearest=False):
     return mat, img_node
 
 
+def source_images(obj) -> dict:
+    """Imágenes de color y de normales del material original (Principled BSDF), si las tiene."""
+    out = {}
+    for m in obj.data.materials:
+        if not m or not m.node_tree:
+            continue
+        bsdf = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None:
+            continue
+        bc = bsdf.inputs["Base Color"]
+        if bc.is_linked and bc.links[0].from_node.type == "TEX_IMAGE" and bc.links[0].from_node.image:
+            out.setdefault("base", bc.links[0].from_node.image)
+        nm = bsdf.inputs["Normal"]
+        if nm.is_linked and nm.links[0].from_node.type == "NORMAL_MAP":
+            col = nm.links[0].from_node.inputs["Color"]
+            if col.is_linked and col.links[0].from_node.type == "TEX_IMAGE" and col.links[0].from_node.image:
+                out.setdefault("normal", col.links[0].from_node.image)
+    return out
+
+
+def zero_metallic(obj) -> int:
+    """Quita el metal a los materiales de la malla original antes de hornear: el pase de color difuso de Cycles
+    sale negro en superficies metálicas, y TRELLIS exporta metallicFactor 1 con un mapa de metal."""
+    n = 0
+    for m in obj.data.materials:
+        if not m or not m.node_tree:
+            continue
+        for node in m.node_tree.nodes:
+            if node.type == "BSDF_PRINCIPLED":
+                inp = node.inputs["Metallic"]
+                for link in list(inp.links):
+                    m.node_tree.links.remove(link)
+                inp.default_value = 0.0
+                n += 1
+    return n
+
+
 def has_tex_source(obj) -> bool:
     return any(n.type == "TEX_IMAGE" for m in obj.data.materials if m and m.node_tree for n in m.node_tree.nodes)
 
@@ -581,6 +618,30 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
     smooth_shading(low, a.get("sharp_angle", 40))
     baked = {}
     psx_tex = int(a.get("psx_tex") or 0)
+    src = source_images(high)
+    if retopo == "decimate" and low.data.uv_layers and src.get("base"):
+        # Simplificar conserva las UVs: se reutiliza la textura original (sin hornear, sin pérdida). El horneado
+        # selected-to-active fallaba a veces con mallas de TRELLIS (textura negra) y aquí no hace falta.
+        color = src["base"].copy()
+        color.name = f"{name}_albedo"
+        if color.size[0] > tex:
+            color.scale(tex, tex)
+        normal = None
+        if src.get("normal") is not None and a.get("normal_bake", True) and not psx_tex:
+            normal = src["normal"].copy()
+            normal.name = f"{name}_normal"
+            normal.colorspace_settings.name = "Non-Color"
+            if normal.size[0] > tex:
+                normal.scale(tex, tex)
+        new_material(low, f"M_{name}", color, normal, nearest=bool(psx_tex))
+        small = max(16, psx_tex * tex // int(a.get("tex", tex))) if psx_tex else None
+        save_image(color, os.path.join(out_dir, f"{name}_albedo.png"), small)
+        baked["albedo"] = f"{name}_albedo.png"
+        if normal is not None:
+            save_image(normal, os.path.join(out_dir, f"{name}_normal.png"))
+            baked["normal"] = f"{name}_normal.png"
+        baked["metodo"] = "textura original (UVs conservadas)"
+        return low, used, baked
     if retopo != "none" or not high.data.uv_layers:
         uv_unwrap(low, margin=a.get("uv_margin", 0.01))
         fc.setup_cycles(scene, samples=4)
@@ -592,6 +653,7 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
         mat, cnode = new_material(low, f"M_{name}", color, normal, nearest=bool(psx_tex))
         ext = size * a.get("cage", 0.015)
         margin = max(4, tex // 128)
+        zero_metallic(high)
         bake(scene, high, low, cnode, color, "DIFFUSE", ext, margin)
         if mean_brightness(color) < 0.02 and has_tex_source(high):  # casi negro: el bake no encontró la malla
             recalc_normals_outside(low)

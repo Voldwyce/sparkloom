@@ -131,7 +131,19 @@ Lo usa `sparkloom anymove film` (skill `sparkloom-anymove`). Si no existe, usa `
 - Si no existe, Sparkloom usa `trellis2` con la vista frontal y las otras vistas solo sirven para revisar.
 
 ### `rig_unirig_api.json` (criaturas)
-- Pack **ComfyUI-UniRig** (Manager): malla (`SPARKLOOM_MESH`) > *UniRig: Auto Rig* > guardar FBX/GLB. Para cuadrúpedos, pájaros, monstruos. Las animaciones de Mixamo no sirven para criaturas: se animan aparte.
+Lo usan `sparkloom rig --kind creature` y `character --kind creature`: esqueleto propio para cuadrúpedos, pájaros y
+monstruos (UniRig, código y pesos MIT). Las animaciones de Mixamo no sirven para criaturas: se animan aparte.
+- Pack **ComfyUI-UniRig** (PozzettiAndrea, GPL-3; la licencia del nodo no afecta a tus modelos): `git clone` en
+  `custom_nodes`, `pip install -r requirements.txt` con el Python de ComfyUI y `python install.py` (crea con `comfy-env`
+  un entorno aislado con su propio Blender y las ruedas de CUDA).
+- Workflow: *UniRigLoadMesh* (título `SPARKLOOM_MESH`) > *UniRigLoadModel* > *UniRigAutoRig* con el esqueleto
+  `articulationxl` > *Preview Any*. Sale un FBX; Sparkloom lo deja además en GLB con los pies en el suelo y la altura
+  de la malla de entrada (UniRig la centra y la escala ×2).
+- *UniRigLoadMesh* elige la malla de un desplegable que se fija al arrancar ComfyUI: Sparkloom sube siempre
+  `input/3d/sparkloom_rig.glb`. La primera vez te pedirá reiniciar ComfyUI (y, si sigue sin verla, borrar
+  `.metadata_cache.pkl` del entorno de comfy-env).
+- En Windows, `comfy-env` 0.4.1 descartaba los nodos porque el proceso de escaneo revienta al cerrarse (DLL de torch)
+  con el resultado ya escrito: se parchea `comfy_env/isolation/metadata.py` para aceptar el resultado si se puede leer.
 
 ### LoRA de estilo de tu juego (opcional)
 Cuando entrenes uno con `sparkloom train-style`, añade un *Load LoRA* titulado `SPARKLOOM_LORA` en `concept`, `edit` y los `pixel_*` (entre el modelo y el sampler) y vuelve a exportarlos. Sparkloom pone el archivo y la fuerza del perfil, o fuerza 0 si el perfil no tiene LoRA.

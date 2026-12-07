@@ -53,3 +53,24 @@ def test_sin_deps_no_crea_entornos(tmp_path):
     dest.mkdir()
     res = herramientas.install_comfy_nodes(dest, deps=False, run=lambda *a, **k: 1 / 0)
     assert res["entornos"]["sparkloom-qwen3tts"].startswith("sin crear")
+
+
+def test_process_cae_a_decimate_si_qremeshify_no_termina(tmp_path, monkeypatch):
+    import subprocess
+    from sparkloom import blender, cli, config
+    toml = tmp_path / "sparkloom.toml"
+    toml.write_text(f'out_dir = "{tmp_path.as_posix()}"\n[blender]\nqremeshify_timeout = 5\n')
+    cfg = config.load(str(toml))
+    llamadas = []
+
+    def fake_run(exe, script, args, timeout=3600):
+        llamadas.append((args["retopo"], timeout))
+        if args["retopo"] != "decimate":
+            raise subprocess.TimeoutExpired("blender", timeout)
+        return {"output": args["output"]}
+
+    monkeypatch.setattr(blender, "run", fake_run)
+    monkeypatch.setattr(cli, "log", lambda *a, **k: None)
+    res = cli.process(cfg, tmp_path / "x.glb", "x", "character", {}, preview=False)
+    assert llamadas == [("auto", 5), ("decimate", 3600)]
+    assert "QRemeshify no terminó" in res["avisos"][0]

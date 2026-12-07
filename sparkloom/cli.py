@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import shutil
+import subprocess
 import sys
 import time
 import tomllib
@@ -202,7 +203,16 @@ def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool =
     args = {"input": str(Path(mesh).resolve()), "output": str(out), "name": name,
             "preview": preview, "preview_dir": str(d / "preview"),
             "qremeshify_path": cfg.get("blender", "qremeshify") or str(herramientas.qremeshify_dir()), **p}
-    res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args)
+    qr_limit = int(cfg.get("blender", "qremeshify_timeout") or 600)
+    if p.get("retopo") in ("auto", "qremeshify"):
+        try:  # QRemeshify a veces no termina con algunas mallas (patas finas, colas): con límite de tiempo
+            res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args, timeout=qr_limit)
+        except subprocess.TimeoutExpired:
+            res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", {**args, "retopo": "decimate"})
+            res.setdefault("avisos", []).append(
+                f"QRemeshify no terminó en {qr_limit} s: retopología por simplificación (triángulos)")
+    else:
+        res = blender.run(cfg.get("blender", "exe"), "process_mesh.py", args)
     if res.get("previews"):
         res["contact_sheet"] = str(pixel.contact_sheet([Path(x) for x in res["previews"]],
                                                        d / "preview" / "_contact.png", cols=5, cell=320,
@@ -218,21 +228,42 @@ def rig(cfg, mesh: Path, name: str, workflow: str) -> list[Path]:
     d = workdir(cfg, name) / "rig"
     d.mkdir(exist_ok=True)
     c = comfy_client(cfg)
-    up = c.upload_image(mesh, subfolder=cfg.get("comfy", "mesh_subfolder") or "3d")
+    sub = cfg.get("comfy", "mesh_subfolder") or "3d"
+    fixed = None  # nodos que eligen la malla de un desplegable fijado al arrancar ComfyUI (UniRig): nombre fijo
+    wf_json = comfy.load_workflow(cfg.workflow(workflow))
+    for nid in comfy.find(wf_json, "SPARKLOOM_MESH"):
+        node = wf_json[nid]
+        key = next((k for k in comfy.MESH_KEYS if isinstance(node["inputs"].get(k), str)), None)
+        opts = c.combo_options(node["class_type"], key) if key else None
+        if opts is not None:
+            fixed = f"sparkloom_rig{mesh.suffix.lower()}"
+            if f"{sub}/{fixed}" not in opts:
+                c.upload_image(mesh, subfolder=sub, name=fixed)
+                raise SystemExit(f"El nodo {node['class_type']} solo acepta mallas que ya estaban al arrancar ComfyUI. "
+                                 f"He dejado {sub}/{fixed}: reinicia ComfyUI una vez y repite (después ya no hace falta).")
+    up = c.upload_image(mesh, subfolder=sub, name=fixed)
     inp = cfg.get("comfy", "input_dir") or (str(Path(cfg.get("comfy", "output_dir")).parent / "input")
                                             if cfg.get("comfy", "output_dir") else "")
     mesh_abs = str(Path(inp) / up) if inp and (Path(inp) / up).is_file() else None
     got = run_wf(cfg, c, workflow, d, (".fbx", ".glb", ".gltf"), f"{name}_rig", mesh=up, mesh_abs=mesh_abs)
     ajustes = {}
-    for g in got:  # pies en el suelo y la altura de la malla de entrada (Make-It-Animatable centra y reescala)
-        if g.suffix.lower() == ".glb":
-            try:
-                ajustes[g.name] = blender.run(cfg.get("blender", "exe"), "fit_rig.py",
-                                              {"input": str(g), "output": str(g), "ref": str(mesh.resolve())})
-            except blender.BlenderError as e:
-                ajustes[g.name] = f"sin ajustar: {str(e)[:200]}"
-    log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in got], "ajuste": ajustes})
-    return got
+    out = []
+    for g in got:  # pies en el suelo y la altura de la malla de entrada (MIA y UniRig centran y reescalan)
+        if g.suffix.lower() not in (".glb", ".fbx"):
+            out.append(g)
+            continue
+        dst = g.with_suffix(".glb")  # un FBX (UniRig) sale también en GLB, listo para el motor
+        try:
+            ajustes[g.name] = blender.run(cfg.get("blender", "exe"), "fit_rig.py",
+                                          {"input": str(g), "output": str(dst), "ref": str(mesh.resolve())})
+            out.append(dst)
+        except blender.BlenderError as e:
+            ajustes[g.name] = f"sin ajustar: {str(e)[:200]}"
+            out.append(g)
+        if dst != g and g not in out:
+            out.append(g)
+    log(d.parent, "rig", {"engine": workflow, "rigged": [str(g) for g in out], "ajuste": ajustes})
+    return out
 
 
 def animate(cfg, rigged: Path, name: str, anims: str | None, in_place=False, fps=30) -> dict:

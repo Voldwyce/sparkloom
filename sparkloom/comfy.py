@@ -232,11 +232,26 @@ class Comfy:
         except (ComfyError, ValueError):
             return False
 
-    def upload_image(self, path: Path, subfolder: str = "") -> str:
-        """Sube a la carpeta input de ComfyUI (sirve también para .glb/.fbx)."""
+    def combo_options(self, class_type: str, field: str) -> list | None:
+        """Opciones de un campo desplegable de un nodo (None si el campo no es un desplegable)."""
+        try:
+            info = json.loads(self._req(f"/object_info/{urllib.parse.quote(class_type)}")).get(class_type, {})
+        except (ComfyError, ValueError):
+            return None
+        for group in ("required", "optional"):
+            spec = info.get("input", {}).get(group, {}).get(field)
+            if isinstance(spec, list) and spec:
+                if isinstance(spec[0], list):
+                    return spec[0]
+                if spec[0] == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
+                    return spec[1].get("options")
+        return None
+
+    def upload_image(self, path: Path, subfolder: str = "", name: str | None = None) -> str:
+        """Sube a la carpeta input de ComfyUI (sirve también para .glb/.fbx). name: nombre fijo (sobrescribe)."""
         boundary = uuid.uuid4().hex
         mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-        name = f"sparkloom_{uuid.uuid4().hex[:8]}_{path.name}"
+        name = name or f"sparkloom_{uuid.uuid4().hex[:8]}_{path.name}"
         body = b"".join([
             f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\n"
             f"Content-Type: {mime}\r\n\r\n".encode(), path.read_bytes(), b"\r\n",
