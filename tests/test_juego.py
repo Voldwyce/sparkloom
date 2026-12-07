@@ -77,6 +77,8 @@ def test_gdscript_present():
     gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text()
     for k in ("--sparkloom-playtest=", "save_png", "Input.parse_input_event", "report.json", "get_tree().quit"):
         assert k in gd
+    # lo que devuelve un "call" llega al informe y "equals" lo comprueba
+    assert 'entrada["value"]' in gd and 'step.has("equals")' in gd
 
 
 def test_playtest_run(game, capsys):

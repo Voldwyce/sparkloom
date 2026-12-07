@@ -11,7 +11,8 @@ extends Node
 ##   {"move": [400, 300]}                       mueve el ratón
 ##   {"screenshot": "inicio"}                   captura PNG
 ##   {"expect": "/root/Main/Player"}            comprueba que existe el nodo (si no, fallo)
-##   {"call": "/root/Main", "method": "start", "args": []}   llama a un método
+##   {"call": "/root/Main", "method": "start", "args": []}   llama a un método (lo que devuelve va al informe, "value")
+##   {"call": "/root/Main/Player", "method": "held", "equals": "llave"}   y falla si no devuelve eso
 ##   {"tune": {"player.jump": 600}}                         cambia valores del ajuste en vivo (autoload Tune)
 ##   {"get": "/root/Main/Player", "props": ["position", "health"]}   lee propiedades
 ##   {"actions": true}                          lista las acciones del Input Map
@@ -122,7 +123,10 @@ func _run(steps: Array) -> void:
 		if step.has("quit"):
 			break
 		var r: Dictionary = await _exec(step)
-		_report["steps"].append({"t": _now(), "step": step, "ok": r.get("ok", false), "msg": r.get("msg", "")})
+		var entrada := {"t": _now(), "step": step, "ok": r.get("ok", false), "msg": r.get("msg", "")}
+		if r.has("value"):
+			entrada["value"] = r["value"]
+		_report["steps"].append(entrada)
 		if not r.get("ok", false):
 			_report["failures"].append({"t": _now(), "step": step, "msg": r.get("msg", "")})
 			print("SPARKLOOM_PLAYTEST fail ", r.get("msg", ""))
@@ -192,6 +196,9 @@ func _exec(step: Dictionary) -> Dictionary:
 		if n == null or not n.has_method(step.get("method", "")):
 			return {"ok": false, "msg": "no se puede llamar a %s.%s" % [step["call"], step.get("method", "")]}
 		var ret = n.callv(step["method"], step.get("args", []))
+		if step.has("equals") and var_to_str(ret) != var_to_str(step["equals"]):
+			return {"ok": false, "value": var_to_str(ret),
+				"msg": "%s.%s devolvió %s y se esperaba %s" % [step["call"], step["method"], var_to_str(ret), var_to_str(step["equals"])]}
 		return {"ok": true, "value": var_to_str(ret)}
 	if step.has("get"):
 		var node := get_tree().root.get_node_or_null(NodePath(step["get"]))
