@@ -99,9 +99,9 @@ Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
 
 Para personajes principales en pixel art (regla de `sparkloom` §1c):
 - Saldo: `sparkloom pixellab saldo`. Gasto: la orden se para sin `--si`; pregunta antes.
-- Imagen: `sparkloom pixellab imagen --prompt "..." --ancho 64 --alto 64 --direccion south --paleta <paleta del juego>`
-- Rotaciones: `sparkloom pixellab rotar --referencia personaje.png --direccion south` (las otras 7).
-- Animación: `sparkloom pixellab animar --referencia personaje.png --accion-texto walk --direccion east --fotogramas 4`
+- Personaje (lo normal): `sparkloom pixellab personaje --prompt "..." --lado 64` crea las 8 direcciones con el modelo v3 (~2 generaciones) y lo guarda en PixelLab para animarlo. `--modo pro` (10-25 generaciones) solo para protagonistas: más limpio y fiel al texto. Probado: los dos son muy superiores a `imagen`/`rotar` (API v1, que inventa diseños).
+- Animación: `sparkloom pixellab animar --referencia <personaje>_south.png --accion-texto "walking forward" --fotogramas 8 --limpiar --lado 64` (lee el personaje del `.pixellab.json`; `--direcciones todas`, `--plantilla walking|running|punch...`, `--modo-animacion pixminimax` hasta 40 fotogramas). Los fotogramas salen en un lienzo mayor: pásalos siempre por `--limpiar --lado`.
+- Imagen suelta (objetos, no personajes): `sparkloom pixellab imagen --prompt "..." --ancho 64 --alto 64 --paleta <paleta del juego>`.
 - Personajes por direcciones (API v2): `sparkloom pixellab v2 --endpoint create-character-with-8-directions --cuerpo params.json`
 - Añade `--limpiar --lado 64 --normales` para dejarlo listo para el motor.
 
