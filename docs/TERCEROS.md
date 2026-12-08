@@ -1,0 +1,26 @@
+# Herramientas de terceros integradas (diciembre de 2026)
+
+Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo que sale de ella.
+
+| Qué | Dónde | Licencia | Lo que generas | Cómo entra |
+|---|---|---|---|---|
+| earshot (Leon Lin) | `externos/earshot` (no en git) | MIT; modelos de escucha Apache-2.0 (CLAP) y BSD-3 (AST) | sonidos libres, también para vender, sin crédito | `sparkloom herramienta earshot [--escuchar]`, `sparkloom oido` |
+| Lemo-Opuscar (LemoLab) | `externos/lemo-opuscar` (no en git) | código MIT; guías y STYLE.md CC BY-NC 4.0 + permiso para hacer películas propias y de clientes | películas tuyas, también comerciales, sin crédito | `sparkloom herramienta opuscar`, `sparkloom motion estilos` |
+| blender-skills (EL4CTEO), 6 de 28 | `.claude/skills/blender-*` (copiadas, con su LICENSE) | MIT | sin restricciones | skills + `sparkloom qa` |
+| Terrain3D (Tokisan Games) | `addons/terrain_3d` del juego | MIT | sin restricciones; su LICENSE en los créditos del juego | `sparkloom herramienta terrain3d` |
+| Jolt Physics | dentro de Godot 4.4+ | MIT | sin restricciones | esqueletos 3D nuevos de `sparkloom new` |
+
+Versiones fijadas:
+- earshot: commit `7a7f7c5c70d4a763a1eca4b3666af7c77e313f97` (1.0.0). Se instala desde GitHub: en PyPI, el nombre `earshot` es de otro proyecto.
+- Lemo-Opuscar: commit `439b98af08b04400f8fd8a8dd19cd773c0c96532`. Se clona sin las demos ni la galería (33 MB en vez de 257 MB).
+- blender-skills: commit `6a3a46fe136f07a00f27ac961d6cb3762057e7a0`. Se han copiado `blender-asset-qa`, `blender-game-optimization`, `blender-lighting-lookdev`, `blender-stylized-npr`, `blender-time-of-day` y `blender-weather-fx`. Las demás repiten lo que ya hace Sparkloom (retopología, rig, bake, exportación).
+- Terrain3D: `v1.0.2-stable`. Su autor la da por buena para Godot 4.4–4.6.
+
+## Avisos
+
+- **Lemo-Opuscar.** No se copia nada de sus guías a este repositorio ni se reparte. Si algún día Sparkloom se vende como producto o servicio (por ejemplo, desde SAVO), las guías necesitan su licencia comercial (lemomo.studio@gmail.com). Tampoco se pueden usar sus narraciones de ejemplo (Edge TTS, Doubao) ni a Clawd, el personaje de Anthropic que sale en algunas demos.
+- **earshot.** Escuchar descarga unos 1,1 GB de modelos la primera vez y usa la CPU: tarda unos segundos por archivo.
+- **Descartadas.**
+  - Effekseer (MIT): sus efectos se diseñan en su editor y Claude no puede hacerlo bien. Las partículas de Godot ya están cubiertas.
+  - Voxel Tools: necesita compilar Godot con el módulo.
+  - Recast: Godot ya lo usa por dentro para la navegación. Para juegos web en Three.js existe recast-navigation-js (MIT), si alguna vez hace falta.

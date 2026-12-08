@@ -219,6 +219,20 @@ def cmd_revisar(cfg, a):
                       "o retexturizar con `sparkloom meshy retextura` (cuesta créditos: confirma antes)"})
 
 
+def cmd_qa(cfg, a):
+    """Control de calidad con números (qa_check de blender-skills): z-fighting, piezas sueltas, normales, UV, pesos..."""
+    src = Path(a.modelo)
+    if src.is_dir():
+        hit = sorted(src.glob("*.glb")) + sorted(src.glob("*.gltf")) + sorted(src.glob("*.fbx"))
+        if not hit:
+            raise SystemExit(f"No hay ningún modelo en {src}")
+        src = hit[0]
+    r = blender.run(cfg.get("blender", "exe"), "qa_asset.py",
+                    {"input": str(src.resolve()), "perfil": a.perfil, "max_tris": a.max_tris})
+    say({"modelo": str(src), "ok": r["ok"], "errores": r["qa"].get("errors", []), "avisos": r["qa"].get("warnings", []),
+         "siguiente": "si hay errores, arréglalos (skill blender-asset-qa) y repite; luego `sparkloom revisar` para mirarlo"})
+
+
 def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:
     p = dict(presets.MESH_PRESETS[preset])
     p.update({k: v for k, v in over.items() if v is not None})
@@ -563,6 +577,10 @@ def cmd_doctor(cfg, a):
     rep["spritecast"] = ("OK (dibuja con workflows/spritecast_api.json)" if herramientas.spritecast_installed()
                          else "opcional: sparkloom herramienta spritecast")
     from . import patchgg  # noqa: PLC0415
+    from . import oido, opuscar  # noqa: PLC0415
+    rep["earshot"] = oido.sistema_ok()
+    rep["lemo_opuscar"] = ("OK (sparkloom motion estilos)" if opuscar.instalado()
+                           else "opcional: sparkloom herramienta opuscar (estilos de película para motion)")
     rep["trompe"] = ("OK (sparkloom nivel)" if patchgg.trompe_installed() else "opcional: sparkloom herramienta trompe")
     rep["anymove"] = ("OK (sparkloom anymove)" if patchgg.anymove_installed()
                       else "opcional: sparkloom herramienta anymove")
@@ -2268,6 +2286,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", help="carpeta de salida (por defecto, preview/ junto al modelo)")
     s.add_argument("--size", type=int, default=1024)
     s.set_defaults(fn=cmd_revisar)
+
+    s = sp.add_parser("qa", help="control de calidad con números de un modelo (z-fighting, piezas sueltas, normales, UV, pesos, materiales)")
+    s.add_argument("modelo", help="GLB/GLTF/FBX o carpeta del asset")
+    s.add_argument("--perfil", default="game", choices=["game", "render", "print", "roblox"])
+    s.add_argument("--max-tris", type=int, default=300000)
+    s.set_defaults(fn=cmd_qa)
 
     s = sp.add_parser("vault", help="vault de Obsidian: actualizar lo automático (comandos, skills, fallos, notas) y copiar el ESTADO de un juego")
     s.add_argument("accion", choices=["actualizar", "estado"])

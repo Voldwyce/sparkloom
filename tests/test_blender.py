@@ -271,3 +271,19 @@ def test_vistas_cerca(tmp_path):
     assert [Path(p).name for p in res["vistas_cerca"]] == [f"mono_cerca_{v}.png" for v in
                                                           ("front", "34", "side", "back", "arriba")]
     assert Image.open(res["vistas_cerca"][0]).size == (128, 128)
+
+
+def test_qa_asset(tmp_path):
+    """Control de calidad con qa_check (blender-skills, MIT): un modelo limpio pasa y uno con una pieza suelta no."""
+    src = tmp_path / "bien.glb"
+    make_glb(src)
+    res = run_script("qa_asset.py", {"input": str(src), "perfil": "game"}, tmp_path)
+    assert "error" not in res, res
+    assert "errors" in res["qa"] and "objects" in res["qa"]
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0))  # dos cubos exactamente encima: z-fighting
+    mal = tmp_path / "mal.glb"
+    bpy.ops.export_scene.gltf(filepath=str(mal))
+    res = run_script("qa_asset.py", {"input": str(mal), "perfil": "game"}, tmp_path)
+    assert res["ok"] is False and res["qa"]["errors"], res

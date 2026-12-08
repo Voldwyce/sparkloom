@@ -1005,6 +1005,18 @@ def cmd_herramienta(cfg, a):
             res = fn(deps=not a.sin_deps)
             res["uso"] = ("sparkloom nivel esbozo.glb --estilo '...' (skill sparkloom-nivel)" if a.nombre == "trompe"
                           else "sparkloom anymove <herramienta> ... (skill sparkloom-anymove)")
+        elif a.nombre == "earshot":
+            from . import oido  # noqa: PLC0415
+            res = oido.instalar(escuchar=a.escuchar)
+        elif a.nombre == "opuscar":
+            from . import opuscar  # noqa: PLC0415
+            res = opuscar.instalar()
+        elif a.nombre == "terrain3d":
+            from . import terreno  # noqa: PLC0415
+            if not a.proyecto and not cfg.get("godot", "project"):
+                raise SystemExit("Dime el proyecto de Godot: --proyecto <carpeta> (o usa un perfil enlazado)")
+            res = terreno.instalar(Path(a.proyecto or cfg.get("godot", "project")),
+                                   zip_path=Path(a.zip) if a.zip else None)
         elif a.nombre == "nodos":
             res = herramientas.install_comfy_nodes(herramientas.comfy_custom_nodes(cfg), deps=not a.sin_deps)
             res["uso"] = "textura_api.json (sparkloom material en mosaico) y audio_voice_api.json (voces Qwen3-TTS)"
@@ -1021,6 +1033,29 @@ def cmd_herramienta(cfg, a):
         else:
             res = herramientas.compile_aseprite(tag=a.version, instalar_deps=a.deps)
             res["uso"] = "Sparkloom lo encuentra solo en externos/aseprite; sparkloom doctor lo muestra"
+    except herramientas.HerramientaError as e:
+        raise SystemExit(str(e)) from e
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def cmd_oido(cfg, a):
+    """earshot: hacer efectos gratis en CPU y escuchar audio (Claude no oye)."""
+    from . import oido  # noqa: PLC0415
+    from .cli import engine_id, install_audio, slugify  # noqa: PLC0415
+    try:
+        if a.accion == "hacer":
+            nombre = a.nombre or slugify(a.texto)
+            res = oido.hacer(a.texto, cfg.out_dir / "sonido" / nombre, nombre, n=a.n, formato=a.formato,
+                             seed=a.seed, mono=a.mono)
+            if a.godot and res["audios"]:
+                res["instalado"] = install_audio(cfg, res, "audio/sfx", randomizer=True)
+                res["motor_juego"] = engine_id(cfg)
+        elif a.accion == "conjunto":
+            res = oido.conjunto(a.texto, cfg.out_dir / "sonido" / f"conjunto_{a.texto}", formato=a.formato)
+        elif a.accion == "escuchar":
+            res = oido.escuchar(Path(a.texto), a.descripcion)
+        else:
+            res = oido.repasar(Path(a.texto), Path(a.video) if a.video else None)
     except herramientas.HerramientaError as e:
         raise SystemExit(str(e)) from e
     print(json.dumps(res, ensure_ascii=False, indent=2))
@@ -1276,10 +1311,26 @@ def add_parsers(sp):
     s.add_argument("--cwd", help="carpeta de trabajo (por defecto la actual)")
     s.set_defaults(fn=cmd_spritecast)
 
-    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget)")
-    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko"])
+    s = sp.add_parser("oido", help="earshot: efectos gratis en CPU (hacer, conjunto) y escuchar audio (escuchar, repasar)")
+    s.add_argument("accion", choices=["hacer", "conjunto", "escuchar", "repasar"])
+    s.add_argument("texto", help="hacer: petición en inglés · conjunto: ui|game|arcade|film · escuchar/repasar: archivo")
+    s.add_argument("descripcion", nargs="?", help="escuchar: lo que debería sonar, para puntuar si encaja")
+    s.add_argument("--nombre")
+    s.add_argument("--n", type=int, default=3, help="tomas distintas (variaciones)")
+    s.add_argument("--formato", default="ogg", choices=["ogg", "wav", "flac", "mp3", "m4a", "webm"])
+    s.add_argument("--seed", type=int)
+    s.add_argument("--mono", action="store_true", help="para sonidos posicionados en 3D")
+    s.add_argument("--godot", action="store_true", help="instálalo en el motor del perfil (Godot: AudioStreamRandomizer)")
+    s.add_argument("--video", help="repasar: vídeo para comprobar la sincronía")
+    s.set_defaults(fn=cmd_oido)
+
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot)")
+    s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko",
+                                      "earshot", "opuscar", "terrain3d"])
+    s.add_argument("--escuchar", action="store_true", help="earshot: añade los modelos de escucha (CPU, ~2 GB)")
+    s.add_argument("--proyecto", help="terrain3d: carpeta del proyecto de Godot (por defecto la del perfil)")
     s.add_argument("--sin-deps", action="store_true", help="trompe/anymove/nodos: no instalar sus dependencias (npm, torch)")
-    s.add_argument("--zip", help="qremeshify: zip ya descargado en vez de bajarlo")
+    s.add_argument("--zip", help="qremeshify/terrain3d: zip ya descargado en vez de bajarlo")
     s.add_argument("--en-blender", action="store_true", help="qremeshify: instálalo también como extensión de Blender")
     s.add_argument("--version", help="aseprite: etiqueta a compilar (por defecto la última estable)")
     s.add_argument("--deps", action="store_true", help="aseprite (Windows): instala Git, CMake, Ninja y VS Build Tools con winget")

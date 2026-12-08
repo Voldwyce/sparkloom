@@ -51,6 +51,11 @@ Abre `preview/_contact.png` con Read (frente, 3/4, lado, espalda y alambre) y co
 | `parts` (vehículos) | ruedas unidas a la carrocería | el modelo no las separó: probar otra variante o `process --parts` con otra semilla |
 | `grip_point` (armas) | en la hoja/cabeza | `process ... --origin center` y avisa al usuario |
 
+Además, los números: `sparkloom qa <modelo o carpeta> [--perfil game|render]` (qa_check de la skill
+`blender-asset-qa`, MIT). Detecta lo que una imagen no enseña: caras que se pisan (z-fighting), piezas flotando,
+normales invertidas, geometría abierta o degenerada, escala sin aplicar, UV, pesos del rig y materiales. Con
+`errores`, arréglalos (esa skill explica cómo) antes de dar el modelo por bueno; los `avisos`, valóralos.
+
 Máximo 3 iteraciones; después enseña al usuario el `_contact.png` y un resumen corto, y ofrece con AskUserQuestion: "Me vale" / "Otra variante" / "Cambiar algo".
 
 ## 3. Ajustar un concepto sin empezar de cero
@@ -111,6 +116,15 @@ sparkloom_qr_finish("<n>", r"<repo>/out/<n>/<n>.glb", tex=2048)
 Otros motores (según `[project] engine` del perfil): `--godot`/`--instalar` o `sparkloom install <glb>` convierte con Blender: FBX con ejes de Unity o con colisiones `UCX_` para Unreal; GLB sin las mallas de colisión (van en `<n>_collision.glb`) para web, Bevy, raylib o Defold. Queda en `sparkloom_manifest.json`. Lo de abajo es Godot.
 
 Godot: `--godot` (o `sparkloom install <glb>`) copia a `assets/sparkloom/models/<n>/` y crea `<n>.tscn`. Si el perfil tiene `[godot] psx = true`, cada malla lleva el **material PSX** (temblor de vértices, texturas afines, dithering). Para el look completo, recuerda al usuario el post-proceso `_psx/psx_post.gdshader` (ColorRect a pantalla completa). Para modelos animados, el script de importación `_psx/sparkloom_psx_import.gd`. Las colisiones las crea Godot al importar (nodos `-convcolonly` / `-colonly`). Godot genera los LOD solo.
+
+Godot 3D: los esqueletos nuevos usan **Jolt** como motor de físicas (MIT, incluido en Godot 4.4+, más estable que
+el de serie). En un proyecto que ya existe: Proyecto → Configuración → Physics → 3D → Physics Engine = Jolt Physics.
+Mundos abiertos o exteriores grandes: **Terrain3D** (MIT), `sparkloom herramienta terrain3d [--proyecto <juego>]`;
+pinta el terreno con los materiales de `sparkloom material` / Poly Haven / ambientCG. Menos de ~200 m o terreno
+muy simple: basta una malla.
+
+Más guías de Blender (MIT, de blender-skills): `blender-game-optimization` (LOD, presupuestos de triángulos y draw
+calls) y `blender-asset-qa` (la revisión de arriba).
 
 ## 10. Gráficos de alto nivel ("AAA") en 3D
 

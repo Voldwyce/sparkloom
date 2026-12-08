@@ -5,7 +5,24 @@ description: Crea en local el sonido de un juego (efectos con variaciones, ambie
 
 # Sparkloom Sonido
 
-Todo local con `sparkloom` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`) y la forma de onda (`_ondas.png`, ábrela con Read), y la última palabra es del usuario en `sparkloom review` (tiene reproductor).
+Todo local con `sparkloom` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`), la forma de onda (`_ondas.png`, ábrela con Read) y, si está instalada, la escucha de earshot (abajo). La última palabra es del usuario en `sparkloom review` (tiene reproductor).
+
+## Orden para un efecto
+
+1. Biblioteca propia (`find`) → 2. Freesound (abajo) → 3. **earshot** (`sparkloom oido hacer`, gratis, CPU, al
+momento) → 4. generado en ComfyUI (`sfx`) → 5. ElevenLabs (pago, solo si es importante y lo anterior no basta).
+
+## earshot (efectos en código y oídos)
+
+Instalación: `sparkloom herramienta earshot` (solo hacer) o `--escuchar` (añade los modelos de escucha, ~2 GB, CPU).
+- Efecto: `sparkloom oido hacer "wooden door creak" --n 3 --godot` (`--mono` si va posicionado en 3D). Si devuelve
+  `aviso` (su catálogo no cubre algo de la petición), pasa al paso 4.
+- Juego de golpe: `sparkloom oido conjunto ui|game|arcade|film` (menús, monedas, saltos, golpes, victoria...).
+- Escuchar: `sparkloom oido escuchar efecto.ogg "heavy door slam"` → qué suena y cuánto encaja con lo pedido.
+  Úsalo en lo que generes (también con `sfx` o ElevenLabs) antes de enseñárselo al usuario, y descarta las tomas
+  que no encajen.
+- Banda sonora o vídeo: `sparkloom oido repasar mezcla.wav [--video video.mp4]` → eventos, volumen, ritmo, sincronía.
+- Licencia: MIT; lo que genera se puede vender sin crédito (sale de grabaciones de dominio público).
 
 ## Qué usar
 

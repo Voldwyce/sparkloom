@@ -44,6 +44,15 @@ def cmd_motion(cfg, a):
         res["hoja"] = str(motion.hoja(Path(res["frames"]), out.with_name(out.stem + "_hoja.png")))
         say(res)
         return 0
+    if a.accion == "estilos":
+        from . import opuscar  # noqa: PLC0415
+        if not opuscar.instalado():
+            raise SystemExit("Instala antes la biblioteca de estilos: sparkloom herramienta opuscar")
+        txt = (a.objetivo or "").lower()
+        res = [e for e in opuscar.estilos() if not txt or txt in json.dumps(e, ensure_ascii=False).lower()]
+        say({"biblioteca": str(opuscar.carpeta()), "estilos": res[: a.max if txt else None],
+             "siguiente": "lee su STYLE.md y AGENTS.md de la biblioteca (skill sparkloom-motion, «Película con estilo»)"})
+        return 0
     if a.accion == "hoja":
         d = Path(a.objetivo)
         say({"hoja": motion.hoja(d, Path(a.out) if a.out else d.parent / f"{d.name}_hoja.png", a.n)})
@@ -52,9 +61,9 @@ def cmd_motion(cfg, a):
 
 
 def add_parsers(sp):
-    s = sp.add_parser("motion", help="motion graphics y explicativos como código: ideas, nuevo, grabar (a MP4), hoja")
-    s.add_argument("accion", choices=["ideas", "nuevo", "grabar", "hoja"])
-    s.add_argument("objetivo", nargs="?", help="ideas: texto a buscar · nuevo: carpeta · grabar: index.html o carpeta · hoja: carpeta de fotogramas")
+    s = sp.add_parser("motion", help="motion graphics y explicativos como código: ideas, nuevo, grabar (a MP4), hoja, estilos (películas de Lemo-Opuscar)")
+    s.add_argument("accion", choices=["ideas", "nuevo", "grabar", "hoja", "estilos"])
+    s.add_argument("objetivo", nargs="?", help="ideas/estilos: texto a buscar · nuevo: carpeta · grabar: index.html o carpeta · hoja: carpeta de fotogramas")
     s.add_argument("--categoria", choices=["motion", "explainer", "3d", "interactive"])
     s.add_argument("--tecnica", help="canvas, svg, threejs, shader, gsap, css, audio, particles, physics, pixel…")
     s.add_argument("--completos", action="store_true", help="solo prompts publicados enteros")

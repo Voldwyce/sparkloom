@@ -164,7 +164,9 @@ def scaffold_godot(dest: Path, title: str, dim: str = "3d") -> list[str]:
         "project.godot": ("; Proyecto creado por `sparkloom new`\nconfig_version=5\n\n[application]\n\n"
                           f'config/name="{title}"\nrun/main_scene="res://main.tscn"\n'
                           'config/features=PackedStringArray("4.5")\n\n[rendering]\n\n'
-                          + ("textures/canvas_textures/default_texture_filter=0\n" if dim == "2d" else "")),
+                          + ("textures/canvas_textures/default_texture_filter=0\n" if dim == "2d" else
+                             # Jolt (MIT, incluido en Godot 4.4+): físicas 3D más estables y rápidas que las de serie
+                             '\n[physics]\n\n3d/physics_engine="Jolt Physics"\n')),
         "main.tscn": f'[gd_scene format=3]\n\n[node name="Main" type="{node}"]\n',
         ".gitignore": ".godot/\n*.import.tmp\nexport/\n",
     }

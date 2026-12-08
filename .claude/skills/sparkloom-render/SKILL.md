@@ -43,6 +43,15 @@ de usarlo en algo que se venda (`addons lista`).
 GeoCables, Cloth Builder...) tras importar. Muchos addons esperan una ventana con vista 3D: si un operador falla
 en modo sin ventana, guarda la escena con `--blend` y propón hacerlo con Blender abierto (computer use) o a mano.
 
+## 3b. Guías de Blender (blender-skills, MIT)
+
+Para lo que `sparkloom render` no cubre, sigue estas skills (traen scripts que corren con Blender sin ventana):
+- `blender-lighting-lookdev`: iluminación de estudio y producto, giratorias, valores de exposición.
+- `blender-stylized-npr`: toon, cel shading y contornos (renders estilizados, portadas de juego con look anime).
+- `blender-time-of-day`: amanecer, mediodía, noche, niebla y volumétricos con valores reales.
+- `blender-weather-fx`: lluvia, nieve, charcos, superficies mojadas y rayos.
+Origen y versión: `docs/TERCEROS.md`.
+
 ## 4. Lo que no se usa
 
 SSGI (Blender 4.1 modificado; EEVEE de Blender 5 ya trae GI), Post USSR Builder (solo Blender 2.93).

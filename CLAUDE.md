@@ -13,13 +13,14 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Antes de construir algo nuevo, busca si ya existe una skill, modelo o herramienta buena con licencia comercial (como spritefx para efectos o awesome-gamedev-agent-skills para guías de código) e intégralo en vez de reinventarlo.
 - Tras instalar assets: `sparkloom verify`.
 - Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `sparkloom_log.jsonl`.
-- Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y deja la última palabra al usuario en `review`.
+- Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y `sparkloom oido escuchar` (earshot), y deja la última palabra al usuario en `review`. Modelos 3D: además, `sparkloom qa` (números: z-fighting, piezas sueltas, normales, UV).
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.
 - Estilo en el motor: `sparkloom estilo lista|aplicar|quitar` (recetas en `recetas/`). Solo cambia shader y contorno en Godot; no condiciona lo que se genera.
 - Revisión del usuario: `sparkloom review` (móvil, con reproductor) y `review --pending`. Estilo propio: `train-style` (LoRA).
 - Antes de generar, busca en el catálogo (`find`) por si ya existe (`reuse`). Antes de algo que ya falló, `notes find`; si aprendes algo útil, `notes add`.
 - Primera puesta en marcha o algo raro: `selftest` (y `demo` para verlo en Godot).
 - MCP del proyecto (`.mcp.json`): `blender` (Quad Remesher en vivo, si lo tiene) y `aseprite` (retoques).
-- Herramientas gratis en `externos/` (no se suben a git): `sparkloom herramienta qremeshify`, `sparkloom herramienta nodos` (nodos de ComfyUI propios: mosaico), `sparkloom herramienta spritecast`, `trompe`, `anymove` y `aseprite` (compila Aseprite; su EULA prohíbe repartir el ejecutable: no lo empaquetes, ni lo subas, ni lo metas en el zip de Sparkloom).
+- Herramientas gratis en `externos/` (no se suben a git): `sparkloom herramienta qremeshify`, `sparkloom herramienta nodos` (nodos de ComfyUI propios: mosaico), `sparkloom herramienta spritecast`, `trompe`, `anymove`, `earshot` (efectos gratis en CPU y oídos: `sparkloom oido`), `opuscar` (estilos de película para motion), `terrain3d` (terreno de Godot) y `aseprite` (compila Aseprite; su EULA prohíbe repartir el ejecutable: no lo empaquetes, ni lo subas, ni lo metas en el zip de Sparkloom).
 - Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`); `godot_files/` es GDScript para Godot 4. Tests: `python -m pytest -q`.
+- Terceros integrados, versiones y licencias: `docs/TERCEROS.md`.
 - Responde en el idioma del usuario y con respuestas cortas.

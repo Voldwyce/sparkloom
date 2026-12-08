@@ -14,6 +14,29 @@ Banco de ideas: 703 prompts reales de vídeos hechos así (`referencias/videos.j
 - Sonido: sin sonido · sintetizado en la página (Web Audio) · música/voz de ElevenLabs o local (`sparkloom-sonido`).
 - Estilo y marca: colores, tipografía, si sale el juego o un asset de Sparkloom (render, sprites, capturas).
 
+## 1b. Película con estilo (Lemo-Opuscar)
+
+Si piden una película con un estilo visual reconocible (óleo, acuarela, ukiyo-e, anime de los 80, maqueta, plano
+técnico, noticiario, satélite, despiece de producto...) o un explicativo cuidado de 30–90 s, usa la biblioteca de
+estilos de Lemo-Opuscar en vez de partir de cero. Instalación una vez: `sparkloom herramienta opuscar` (va a
+`externos/lemo-opuscar`, no se sube a git; pide Node 20+, **ffmpeg 7+** y Python 3.11+).
+
+1. `sparkloom motion estilos ["<tema o estilo>"]` → slug, categoría, usos y si dibuja con un generador de imágenes (✦).
+   Propón 2–3 que encajen con el tema y su STYLE.md.
+2. Sigue `externos/lemo-opuscar/AGENTS.md` con `LIB` = esa carpeta, como dice su skill (`plugin/skills/lemo-opuscar/SKILL.md`):
+   tratamiento, producción con sus herramientas (`node core/render/...`) y entrega (DIRECTOR.md §11). La carpeta
+   del proyecto, en `out/<perfil>/motion/<nombre>/`.
+3. Cambios de Sparkloom sobre su guía:
+   - **Estilos ✦ (imágenes)**: no hay Codex; haz las imágenes con `sparkloom concept "<su prompt>"` (ComfyUI local)
+     y guárdalas con los nombres que piden sus scripts. Si el estilo no queda, propón otro.
+   - **Voz**: Kokoro/Qwen3-TTS locales (`sparkloom voice`) o ElevenLabs (pago: pregunta). No uses Edge TTS ni Doubao.
+   - **Efectos y música**: `sparkloom oido hacer` (gratis), `sparkloom music` o ElevenLabs. Revisa la mezcla
+     con `sparkloom oido repasar pelicula.mp4` si está la escucha instalada.
+4. Licencia: las películas son del usuario, también para vender, sin crédito. Las guías y STYLE.md (CC BY-NC 4.0 con
+   permiso para hacer películas propias y de clientes) **no se copian a Sparkloom ni se reparten**; si Sparkloom se
+   vende como producto o servicio, hace falta su licencia comercial. Lo que se use de terceros (fuentes, música,
+   imágenes) lleva su propia licencia: apúntala.
+
 ## 2. Buscar ideas antes de escribir
 
 `sparkloom motion ideas "<tema en inglés>" [--categoria motion|explainer|3d|interactive] [--tecnica canvas|svg|threejs|gsap|shader|audio] [--completos]`
