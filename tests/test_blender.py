@@ -72,7 +72,7 @@ def test_process_mesh_qremeshify(tmp_path):
                                           "min_island": 0.01}, tmp_path)
     assert "error" not in res, res
     assert res["retopo"] == "qremeshify", res
-    assert res["result"]["quads_pct"] > 90
+    assert res["result"]["quads_pct"] >= 99  # rejilla limpia: sin diezmado final que triangule
     assert 0.5 * 2000 <= res["result"]["tris"] <= 1.5 * 2000, res["qremeshify"]
 
 

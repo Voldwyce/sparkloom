@@ -129,6 +129,24 @@ def decimate(obj, target_tris):
     apply_modifier_eval(obj, mod)
 
 
+def unsubdivide(obj, target_tris, max_iter=3) -> int:
+    """Reduce una malla de quads sin triangularla (deshace subdivisiones): cada pasada
+    quita ~3/4 de las caras en las zonas de rejilla regular. Devuelve las pasadas útiles."""
+    done = 0
+    for _ in range(max_iter):
+        n = tri_count(obj)
+        if n <= 1.3 * target_tris:
+            break
+        mod = obj.modifiers.new("sparkloom_unsub", "DECIMATE")
+        mod.decimate_type = "UNSUBDIV"
+        mod.iterations = 1
+        apply_modifier_eval(obj, mod)
+        if tri_count(obj) > 0.9 * n:  # la rejilla no es regular: no avanza
+            break
+        done += 1
+    return done
+
+
 def voxel(obj, height, res):
     obj.data.remesh_voxel_size = max(height, 1e-3) / res
     obj.data.use_remesh_preserve_volume = True
@@ -171,8 +189,8 @@ def has_qremeshify(path=None) -> bool:
 
 def _qremesh_once(obj, scale, sharp_angle):
     sc = bpy.context.scene
-    sc.quadwild_props.enableSharp = True
-    sc.quadwild_props.sharpAngle = sharp_angle
+    sc.quadwild_props.enableSharp = bool(sharp_angle)  # 0 = sin aristas vivas (rejilla más regular)
+    sc.quadwild_props.sharpAngle = sharp_angle or 35
     sc.quadwild_props.enableSmoothing = True
     sc.quadpatches_props.scaleFact = scale
     obj.hide_set(False)
@@ -186,11 +204,13 @@ def _qremesh_once(obj, scale, sharp_angle):
     return new[-1]
 
 
-def qremeshify(obj, target_tris, sharp_angle=35) -> dict | None:
+def qremeshify(obj, target_tris, sharp_angle=0) -> dict | None:
     """Retopología en quads con QRemeshify. Ajusta la escala de los quads hasta acercarse
     al presupuesto (caras ~ escala^-1.5, medido) y sustituye la malla de obj."""
     target = max(40, int(target_tris // 2))
-    decimate(obj, max(target_tris * 8, 20000))  # más rápido y estable sobre mallas muy densas
+    # QuadWild sigue la densidad de la entrada más que la escala (medido: 20k tris -> ~8.4k quads en 30 s;
+    # 125k se atasca horas). Prediezmar cerca del presupuesto da una rejilla limpia sin tener que recortar después.
+    decimate(obj, max(int(target_tris * 1.25), 2000))
     scale, exp, tries, best = 1.0, 1.5, [], None
     for _ in range(3):
         new = _qremesh_once(obj, scale, sharp_angle)
@@ -210,7 +230,7 @@ def qremeshify(obj, target_tris, sharp_angle=35) -> dict | None:
             (s1, n1), (s2, n2) = [(t["escala"], t["caras"]) for t in tries[-2:]]
             if s1 != s2 and n1 > 0 and n2 > 0 and n1 != n2:
                 exp = max(0.5, min(3.0, -math.log(n2 / n1) / math.log(s2 / s1)))
-        nxt = max(0.05, min(10.0, scale * (n / target) ** (1 / exp)))
+        nxt = max(0.05, min(40.0, scale * (n / target) ** (1 / exp)))
         if abs(nxt - scale) < 1e-3:  # ya en el límite: repetir daría lo mismo
             break
         scale = nxt
@@ -596,10 +616,15 @@ def process_part(scene, high, name, target, tex, a, size, out_dir, retopo):
         retopo = "qremeshify" if has_qremeshify(a.get("qremeshify_path")) else "quadriflow"
         used = retopo
     if retopo == "qremeshify":
-        info = qremeshify(low, target, a.get("qr_sharp", 35)) if has_qremeshify(a.get("qremeshify_path")) else None
+        info = qremeshify(low, target, a.get("qr_sharp", 0)) if has_qremeshify(a.get("qremeshify_path")) else None
         if info:
             used = "qremeshify"
-            if tri_count(low) > 1.5 * target:  # QuadWild no baja más (detalle fino): manda el presupuesto
+            if tri_count(low) > 1.5 * target:  # QuadWild no baja más: primero sin romper los quads
+                info["unsubdivide"] = unsubdivide(low, target)
+                if info["unsubdivide"]:
+                    used = "qremeshify+unsubdivide"
+                    info["tris_tras_unsubdivide"] = tri_count(low)
+            if tri_count(low) > 1.5 * target:  # y si aún sobra, manda el presupuesto
                 decimate(low, target)
                 recalc_normals_outside(low)
                 used = "qremeshify+decimate (QRemeshify no bajó del presupuesto)"
