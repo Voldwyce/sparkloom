@@ -47,7 +47,9 @@ def world_height(arm, bone):
     en la cadera, y entonces la escala del movimiento de la cadera saldría 0."""
     mw = arm.matrix_world
     floor = min(min((mw @ b.head_local).z, (mw @ b.tail_local).z) for b in arm.data.bones)
-    return (mw @ bone.head_local).z - floor
+    h = (mw @ bone.head_local).z
+    # sin huesos por debajo de la cadera (rig sin piernas): se mide desde el origen, como antes
+    return h - floor if h - floor > 1e-6 else h
 
 
 def retarget_action(act, src_arm, dst_arm, scale_hips: float, in_place: bool, name: str):

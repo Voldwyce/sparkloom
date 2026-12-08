@@ -98,6 +98,11 @@ def comfy_ocupada(url: str) -> bool | None:
         return None
 
 
+# Errores del equipo, no del juego: Godot cae a OpenGL o al audio mudo y la partida sigue igual
+# (pasa en servidores sin GPU ni tarjeta de sonido, como el CI). Se cuentan como avisos.
+ENTORNO_RE = re.compile(r"\(drivers/(vulkan|alsa|pulseaudio|wasapi|xaudio2|coreaudio|d3d12)/")
+
+
 def parse_log(text: str) -> dict:
     errors, warnings = [], []
     lines = text.splitlines()
@@ -107,7 +112,7 @@ def parse_log(text: str) -> dict:
             continue
         where = lines[i + 1].strip() if i + 1 < len(lines) and lines[i + 1].strip().startswith("at:") else ""
         item = (m.group(2) + (" " + where if where else "")).strip()
-        (errors if m.group(1) == "ERROR" else warnings).append(item)
+        (errors if m.group(1) == "ERROR" and not ENTORNO_RE.search(item) else warnings).append(item)
     uniq = lambda xs: list(dict.fromkeys(xs))  # noqa: E731
     return {"errores": uniq(errors)[:50], "avisos": uniq(warnings)[:50],
             "terminado": "SPARKLOOM_PLAYTEST done" in text}

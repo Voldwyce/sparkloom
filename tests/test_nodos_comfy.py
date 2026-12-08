@@ -11,7 +11,7 @@ def test_instala_los_nodos_propios(tmp_path):
     dest = tmp_path / "custom_nodes"
     dest.mkdir()
     (dest / "otro").mkdir()
-    res = herramientas.install_comfy_nodes(dest)
+    res = herramientas.install_comfy_nodes(dest, deps=False)
     assert "sparkloom-tiling" in res["nodos"]
     assert (dest / "sparkloom-tiling" / "__init__.py").is_file() and (dest / "otro").is_dir()
 
