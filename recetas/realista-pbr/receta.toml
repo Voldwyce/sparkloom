@@ -1,0 +1,9 @@
+# Receta de estilo: realista con materiales PBR. No añade shaders: es la luz normal de Godot.
+# Aplicarla quita la receta que hubiera (los modelos vuelven a sus materiales originales).
+
+nombre = "Realista PBR"
+motor = "godot"
+cuando = "Juegos 3D realistas o semirrealistas: interiores creíbles, exteriores, simulación."
+modelos = "Recomendación: texturas PBR de biblioteca (Poly Haven, ambientCG con `sparkloom biblioteca web ... --lamina`) y modelos realistas revisados de cerca. Nada de texturas generadas con IA para superficies grandes (salen con ruido o rejilla)."
+luz = "Recomendación: luz horneada (LightmapGI) en escenarios estáticos, SSAO, tonemap AgX o Filmic, reflejos con ReflectionProbe."
+sin_shader = true

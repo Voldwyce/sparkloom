@@ -15,6 +15,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `sparkloom_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y deja la última palabra al usuario en `review`.
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.
+- Estilo en el motor: `sparkloom estilo lista|aplicar|quitar` (recetas en `recetas/`). Solo cambia shader y contorno en Godot; no condiciona lo que se genera.
 - Revisión del usuario: `sparkloom review` (móvil, con reproductor) y `review --pending`. Estilo propio: `train-style` (LoRA).
 - Antes de generar, busca en el catálogo (`find`) por si ya existe (`reuse`). Antes de algo que ya falló, `notes find`; si aprendes algo útil, `notes add`.
 - Primera puesta en marcha o algo raro: `selftest` (y `demo` para verlo en Godot).

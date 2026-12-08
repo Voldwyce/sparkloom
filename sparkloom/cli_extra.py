@@ -1085,7 +1085,13 @@ def cmd_fallos(cfg, a):
     elif a.accion == "anotar":
         if not (a.texto and a.patron and a.causa and a.arreglo):
             raise SystemExit("sparkloom fallos anotar <id> --patron REGEX --causa '...' --arreglo '...' [--motor godot|web] [--proyecto X]")
-        C().say(fallos.add(a.texto, a.patron, a.causa, a.arreglo, a.motor or "todos", a.proyecto))
+        res = fallos.add(a.texto, a.patron, a.causa, a.arreglo, a.motor or "todos", a.proyecto)
+        from . import vault
+        v = vault.ruta(cfg)
+        if v:   # el registro de fallos del vault, al día
+            vault.fallos_nota(v)
+            res = {**res, "vault": "Registro de fallos actualizado"} if isinstance(res, dict) else res
+        C().say(res)
     elif a.accion == "reglas":
         r = fallos.rules(motor=a.motor)
         C().say({"reglas": [{k: e[k] for k in ("id", "motor", "causa", "arreglo", "proyectos")} for e in r],

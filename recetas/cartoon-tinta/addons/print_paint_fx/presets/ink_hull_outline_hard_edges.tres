@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://addons/print_paint_fx/shaders/ink_hull_outline.gdshader" id="1_tlr56"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_tlr56")
+shader_parameter/outline_color = null
+shader_parameter/outline_width = null
+shader_parameter/corner_fix = 1.0
+shader_parameter/width_variation = null
+shader_parameter/variation_scale = null
+shader_parameter/boil_fps = null
+shader_parameter/distance_fade = null
+shader_parameter/scale_with_resolution = null

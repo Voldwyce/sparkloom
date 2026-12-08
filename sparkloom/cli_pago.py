@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -249,6 +250,12 @@ def cmd_biblioteca(cfg, a):
                               url=a.url or "", tags=(a.tags or "").split(","), estilo=a.estilo or "",
                               proyecto=cfg.profile))
     elif a.accion == "usar":
+        if a.godot:   # instalarlo en el juego como uno generado (material, escala y colisión, créditos)
+            from . import biblioteca_motor
+            from .cli import install, process
+            say(biblioteca_motor.instalar(cfg, a.texto, process=process, install=install, nombre=a.nombre,
+                                          altura=a.altura, colision=a.colision))
+            return 0
         dest = Path(a.dest) if a.dest else cfg.out_dir / "biblioteca"
         say({"copiado": biblioteca.usar(cfg, a.texto, a.proyecto or cfg.profile, dest)})
     elif a.accion == "creditos":
@@ -260,21 +267,30 @@ def cmd_biblioteca(cfg, a):
         say(biblioteca.polyhaven_buscar(a.texto or "", a.tipo_ph))
     elif a.accion == "web":
         if a.fuente == "todas":
-            say(fuentes.buscar_web(a.texto or "", a.tipo or "modelo3d", a.max))
+            res = fuentes.buscar_web(a.texto or "", a.tipo or "modelo3d", a.max)
         elif a.fuente == "ambientcg":
-            say(fuentes.ambientcg_buscar(a.texto or "", a.tipo or "textura", a.max))
+            res = {"ambientcg": fuentes.ambientcg_buscar(a.texto or "", a.tipo or "textura", a.max)}
         elif a.fuente == "polypizza":
-            say(fuentes.polypizza_buscar(a.texto or "", a.max, max_tris=a.max_tris))
+            res = {"polypizza": fuentes.polypizza_buscar(a.texto or "", a.max, max_tris=a.max_tris)}
         elif a.fuente == "freesound":
-            say(fuentes.freesound_buscar(a.texto or "", a.max, max_segundos=a.max_segundos, solo_cc0=a.solo_cc0))
+            res = {"freesound": fuentes.freesound_buscar(a.texto or "", a.max, max_segundos=a.max_segundos,
+                                                         solo_cc0=a.solo_cc0)}
+        elif a.fuente == "sketchfab":
+            res = {"sketchfab": fuentes.sketchfab_buscar(a.texto or "", a.max, max_tris=a.max_tris)}
         else:
-            say(biblioteca.polyhaven_buscar(a.texto or "", a.tipo_ph))
+            res = {"polyhaven": biblioteca.polyhaven_buscar(a.texto or "", a.tipo_ph)}
+        if a.lamina:
+            slug = re.sub(r"[^a-z0-9]+", "-", (a.texto or "todo").lower()).strip("-") or "todo"
+            res["_lamina"] = fuentes.lamina_resultados(res, cfg.out_dir / "_biblioteca" / slug)
+        say(res)
     elif a.accion == "importar":
         f = a.fuente if a.fuente != "todas" else "polyhaven"
         if f == "ambientcg":
             say(fuentes.ambientcg_importar(cfg, a.texto, a.resolucion if "-" in a.resolucion else "1K-PNG", proyecto=cfg.profile))
         elif f == "polypizza":
             say(fuentes.polypizza_importar(cfg, a.texto, proyecto=cfg.profile))
+        elif f == "sketchfab":
+            say(fuentes.sketchfab_importar(cfg, a.texto, proyecto=cfg.profile))
         elif f == "freesound":
             say(fuentes.freesound_importar(cfg, a.texto, proyecto=cfg.profile))
         else:
@@ -431,7 +447,11 @@ def add_parsers(sp):
     s = sp.add_parser("biblioteca", help="biblioteca compartida: buscar (local), web (Poly Haven, ambientCG, Poly Pizza, Freesound), importar, paquete (Kenney/Quaternius), usar, creditos")
     s.add_argument("accion", choices=["buscar", "web", "añadir", "usar", "creditos", "polyhaven", "importar", "paquete", "ruta"])
     s.add_argument("texto", nargs="?", help="búsqueda, id (usar/importar) o zip/carpeta (paquete)")
-    s.add_argument("--fuente", default="todas", choices=["todas", "polyhaven", "ambientcg", "polypizza", "freesound"])
+    s.add_argument("--fuente", default="todas", choices=["todas", "polyhaven", "ambientcg", "polypizza", "freesound", "sketchfab"])
+    s.add_argument("--godot", action="store_true", help="usar: instalar en el juego del perfil (material, escala, colisión)")
+    s.add_argument("--altura", type=float, help="usar --godot: altura real del modelo en metros")
+    s.add_argument("--colision", choices=["convex", "trimesh", "none"], help="usar --godot: forma de colisión")
+    s.add_argument("--lamina", action="store_true", help="web: descarga las miniaturas y monta una lámina numerada para elegir viendo")
     s.add_argument("--max-tris", type=int)
     s.add_argument("--max-segundos", type=float)
     s.add_argument("--solo-cc0", action="store_true")

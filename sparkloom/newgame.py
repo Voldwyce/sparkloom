@@ -11,10 +11,91 @@ import json
 import re
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 CCGS_URL = "https://github.com/Donchitos/Claude-Code-Game-Studios.git"
 SPARKLOOM_HOME = Path(__file__).resolve().parent.parent
+# copia fija de CCGS dentro de Sparkloom (versión anotada en ORIGEN.toml): `sparkloom new` la usa sin internet
+PLANTILLA_CCGS = SPARKLOOM_HOME / "plantillas" / "ccgs"
+# Guardada con otro nombre: si no, Claude Code cargaría sus skills y su CLAUDE.md al trabajar en Sparkloom,
+# y sus .gitignore se aplicarían al repo. Al crear un juego se les devuelve el nombre de verdad.
+OCULTOS_QUE_SE_QUEDAN = {".gitkeep", ".gdignore", ".git"}
+
+
+def nombre_guardado(nombre: str) -> str:
+    if nombre == "CLAUDE.md":
+        return "_CLAUDE.md"
+    if nombre.startswith(".") and nombre not in OCULTOS_QUE_SE_QUEDAN:
+        return "_" + nombre[1:]
+    return nombre
+
+
+def nombre_real(nombre: str) -> str:
+    if nombre == "_CLAUDE.md":
+        return "CLAUDE.md"
+    return "." + nombre[1:] if nombre.startswith("_") else nombre
+
+
+def _renombrar(raiz: Path, regla) -> None:
+    for p in sorted(raiz.rglob("*"), key=lambda q: len(q.parts), reverse=True):   # de dentro afuera
+        nuevo = regla(p.name)
+        if nuevo != p.name:
+            p.rename(p.with_name(nuevo))
+
+
+def guardar_plantilla(src: Path, dest: Path) -> None:
+    """Copia una plantilla (sin su .git) con los nombres que no molestan dentro de Sparkloom."""
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git"))
+    _renombrar(dest, nombre_guardado)
+
+
+CAPA_SPARKLOOM = SPARKLOOM_HOME / "plantillas" / "ccgs-sparkloom"
+MARCA_CAPA = "<!-- sparkloom -->"
+
+
+def aplicar_capa(dest: Path, capa: Path | None = None) -> list[str]:
+    """Pone encima de un juego CCGS nuestra capa: copia `archivos/` (con los nombres reales) y añade
+    los textos de `anexos.toml` sin reescribir nada de CCGS. Devuelve lo que ha tocado."""
+    capa = capa or CAPA_SPARKLOOM
+    if not capa.is_dir():
+        return []
+    hecho = []
+    archivos = capa / "archivos"
+    if archivos.is_dir():
+        for f in sorted(archivos.rglob("*")):
+            if f.is_file():
+                rel = Path(*[nombre_real(x) for x in f.relative_to(archivos).parts])
+                (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, dest / rel)
+                hecho.append(rel.as_posix())
+    anexos = capa / "anexos.toml"
+    for a in (tomllib.loads(anexos.read_text(encoding="utf-8")).get("anexo", []) if anexos.is_file() else []):
+        f = dest / a["archivo"]
+        if not f.is_file():
+            raise SystemExit(f"La capa de Sparkloom no encaja con esta versión de CCGS: falta {a['archivo']} "
+                             f"(revisa {anexos})")
+        texto = f.read_text(encoding="utf-8")
+        if MARCA_CAPA in texto and MARCA_CAPA in a["texto"]:
+            continue   # ya aplicada
+        ancla = a.get("ancla")
+        if ancla:
+            if texto.count(ancla) != 1:
+                raise SystemExit(f"La capa de Sparkloom no encaja con esta versión de CCGS: en {a['archivo']} "
+                                 f"el ancla {ancla.strip()!r} aparece {texto.count(ancla)} veces (revisa {anexos})")
+            texto = texto.replace(ancla, ancla + a["texto"])
+        else:
+            texto = texto.rstrip("\n") + "\n" + a["texto"]
+        f.write_text(texto, encoding="utf-8")
+        hecho.append(a["archivo"] + " (añadido)")
+    return hecho
+
+
+def plantilla(template: str | None) -> str:
+    """'ccgs' (o nada) = la copia de Sparkloom; si falta, el repositorio de GitHub."""
+    if template in (None, "", "ccgs"):
+        return str(PLANTILLA_CCGS) if PLANTILLA_CCGS.is_dir() else CCGS_URL
+    return template
 
 # versiones comprobadas en npm (dic 2026); `npm install` acepta las menores compatibles
 WEB_DEPS = {"three": {"three": "^0.187.0"}, "three-aaa": {"three": "^0.187.0"}, "phaser": {"phaser": "^4.2.1"}, "pixi": {"pixi.js": "^8.23.0"},
@@ -30,7 +111,10 @@ def clone_template(template: str, dest: Path) -> None:
     if dest.exists() and any(dest.iterdir()):
         raise SystemExit(f"{dest} ya existe y no está vacía")
     src = Path(template).expanduser()
-    if src.is_dir() and not (src / ".git").exists():
+    if src.is_dir() and src.resolve() == PLANTILLA_CCGS.resolve():
+        shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns("ORIGEN.toml"))
+        _renombrar(dest, nombre_real)
+    elif src.is_dir() and not (src / ".git").exists():
         shutil.copytree(src, dest, dirs_exist_ok=True)
     else:
         r = subprocess.run(["git", "clone", "--depth", "1", "-q", template, str(dest)], capture_output=True, text=True)

@@ -123,3 +123,40 @@ def pack_uvs(margin=0.01):
         except (TypeError, RuntimeError):
             continue
     return None
+
+
+def vistas_cerca(scene, objs, out_dir, name, size=1024, samples=32) -> list:
+    """Vistas grandes y de cerca para revisar la textura a la distancia del jugador (manchas, costuras, zonas negras).
+    La cámara se acerca a la mitad de la distancia de las vistas normales y mira cuatro lados y desde arriba.
+    Deja <nombre>_cerca_<vista>.png. Usa la cámara y las luces que haya; si no hay, las pone."""
+    import math
+    import os
+    import bpy
+    import mathutils
+    os.makedirs(out_dir, exist_ok=True)
+    setup_cycles(scene, samples=samples)
+    if not any(o.type == "LIGHT" for o in scene.objects):
+        add_light_rig(scene)
+    scene.render.resolution_x = scene.render.resolution_y = size
+    scene.render.film_transparent = False
+    mn, mx = world_bbox(objs)
+    center = (mn + mx) / 2
+    radius = max((mx - mn).length / 2, 1e-3)
+    cam = scene.camera
+    if cam is None:
+        cam = bpy.data.objects.new("sparkloom_cam", bpy.data.cameras.new("sparkloom_cam"))
+        scene.collection.objects.link(cam)
+        scene.camera = cam
+    cam.data.lens = 50
+    dist = radius / math.tan(cam.data.angle / 2) * 0.5   # la mitad: la superficie llena la imagen
+    paths = []
+    for label, ang, alto in (("front", 0, 0.3), ("34", 45, 0.45), ("side", 90, 0.3), ("back", 180, 0.3),
+                             ("arriba", 30, 1.6)):
+        a = math.radians(ang)
+        cam.location = center + mathutils.Vector((math.sin(a) * dist, -math.cos(a) * dist, dist * alto))
+        look_at(cam, center)
+        p = os.path.join(out_dir, f"{name}_cerca_{label}.png")
+        scene.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        paths.append(p)
+    return paths

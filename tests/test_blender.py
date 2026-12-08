@@ -259,3 +259,15 @@ def test_fix_texture_mask_and_apply(tmp_path):
     img = next(i for i in bpy.data.images if i.size[0] == 128)
     px = np.array(img.pixels[:]).reshape(-1, 4)
     assert ((px[:, 0] > 0.9) & (px[:, 1] < 0.1) & (px[:, 2] > 0.9)).mean() > 0.01
+
+
+def test_vistas_cerca(tmp_path):
+    """Vistas de cerca de un modelo ya hecho, sin las mallas de colisión (que lo taparían)."""
+    src = tmp_path / "raw.glb"
+    make_glb(src)
+    res = run_script("vistas_cerca.py", {"input": str(src), "out_dir": str(tmp_path / "v"), "name": "mono",
+                                         "size": 128}, tmp_path)
+    assert "error" not in res, res
+    assert [Path(p).name for p in res["vistas_cerca"]] == [f"mono_cerca_{v}.png" for v in
+                                                          ("front", "34", "side", "back", "arriba")]
+    assert Image.open(res["vistas_cerca"][0]).size == (128, 128)

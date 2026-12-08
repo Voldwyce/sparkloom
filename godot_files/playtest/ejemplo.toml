@@ -33,3 +33,25 @@ expect = "/root/Main/Player"   # falla si el nodo no existe
 
 [[steps]]
 log = "fin del recorrido básico"
+
+# ---- Medir la sensación (plan A, A5) ----
+# [presupuesto] al principio del archivo: el playtest falla si el juego se sale de él.
+#   fps_min = 50          # FPS mínimo en cualquier segundo
+#   fps_medio_min = 60
+#   tirones_max = 3       # fotogramas de más de 33 ms (el informe dice en qué paso)
+#   peor_ms_max = 100
+#   calentamiento = 8     # segundos de carga que no cuentan
+#
+# [[steps]]
+# iluminado = [1.2, 0.75, -4.5]   # brillo (0-1) del píxel donde cae ese punto
+# min = 0.3                       # o max; o aumento_min = 0.2 (debe subir eso desde la medida anterior: encender una luz)
+#
+# [[steps]]
+# solapes = true                  # cuerpos que se mueven contra el resto, y nodos del grupo "comprobar_solapes" entre sí
+# margen = 0.02
+#
+# [[steps]]
+# sonido = "cajon"                # debe empezar a sonar un audio con ese nombre desde el paso anterior
+# dentro_de = 0.5
+#
+# Con ComfyUI generando, los FPS salen peores: `sparkloom playtest --liberar-gpu` lo libera si está parado.

@@ -71,6 +71,33 @@ def load_scenario(path: Path | None, scene: str | None = None, seconds: float = 
     return {**{k: v for k, v in data.items() if k not in ("steps", "paso")}, "steps": steps}
 
 
+def presupuesto(rend: dict, pres: dict) -> list[str]:
+    """Compara el rendimiento medido con [presupuesto] del guion (fps_min, fps_medio_min, tirones_max, peor_ms_max)."""
+    if not pres or not rend or not rend.get("fotogramas"):
+        return []
+    fallos = []
+    if "fps_min" in pres and rend.get("fps_min") is not None and rend["fps_min"] < pres["fps_min"]:
+        fallos.append(f"FPS mínimo {rend['fps_min']} (presupuesto {pres['fps_min']})")
+    if "fps_medio_min" in pres and rend.get("fps_medio", 0) < pres["fps_medio_min"]:
+        fallos.append(f"FPS medio {rend['fps_medio']} (presupuesto {pres['fps_medio_min']})")
+    if "tirones_max" in pres and rend.get("tirones", 0) > pres["tirones_max"]:
+        donde = "; ".join(f"{x['t']} s ({x['ms']} ms) en {x['paso']}" for x in rend.get("lista_tirones", [])[:5])
+        fallos.append(f"{rend['tirones']} tirones de más de 33 ms (presupuesto {pres['tirones_max']}): {donde}")
+    if "peor_ms_max" in pres and rend.get("peor_ms", 0) > pres["peor_ms_max"]:
+        fallos.append(f"peor fotograma {rend['peor_ms']} ms (presupuesto {pres['peor_ms_max']})")
+    return fallos
+
+
+def comfy_ocupada(url: str) -> bool | None:
+    """True si ComfyUI está generando (la GPU va cargada y los FPS saldrían falseados); None si no responde."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/queue", timeout=3) as r:
+            return bool(json.loads(r.read()).get("queue_running"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def parse_log(text: str) -> dict:
     errors, warnings = [], []
     lines = text.splitlines()
@@ -115,9 +142,16 @@ def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None =
     rep_f = out / "report.json"
     rep = json.loads(rep_f.read_text(encoding="utf-8")) if rep_f.is_file() else {}
     parsed = parse_log(log)
-    ok = code == 0 and not parsed["errores"] and not rep.get("failures") and not timed_out
-    return {"ok": ok, "codigo": code, "tiempo_agotado": timed_out, "fallos": rep.get("failures", []),
+    rend = rep.get("rendimiento", {})
+    # grabando vídeo los fotogramas van a ritmo fijo: no tiene sentido medir el rendimiento
+    fuera = [] if movie else presupuesto(rend, scenario.get("presupuesto", {}))
+    fallos_todos = rep.get("failures", []) + [{"msg": f, "presupuesto": True} for f in fuera]
+    ok = code == 0 and not parsed["errores"] and not fallos_todos and not timed_out
+    return {"ok": ok, "codigo": code, "tiempo_agotado": timed_out, "fallos": fallos_todos,
             "errores_motor": parsed["errores"], "avisos_motor": parsed["avisos"],
+            "rendimiento": {k: v for k, v in rend.items() if k != "lista_tirones"} | (
+                {"tirones_primeros": rend.get("lista_tirones", [])[:10]} if rend.get("lista_tirones") else {}),
+            "sonidos": rep.get("sonidos", [])[:40],
             "capturas": rep.get("screenshots", []), "fps": rep.get("fps", []),
             "log": str(out / "godot.log"), "comando": cmd}
 

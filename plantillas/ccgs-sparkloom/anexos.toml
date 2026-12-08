@@ -1,0 +1,14 @@
+# Cambios mínimos en archivos de CCGS al crear un juego. Solo se AÑADE texto: nunca se reescribe nada.
+# Sin `ancla`, el texto va al final del archivo. Con `ancla`, justo después de ese texto de CCGS.
+# Si una versión nueva de CCGS quita el archivo o el ancla, `sparkloom new` avisa con un error
+# en vez de romper el archivo en silencio (A1.3 lo revisará).
+
+[[anexo]]
+archivo = "CLAUDE.md"
+texto = """
+<!-- sparkloom -->
+## Sparkloom
+
+@.claude/sparkloom/normas.md
+<!-- /sparkloom -->
+"""

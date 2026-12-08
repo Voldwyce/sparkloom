@@ -1,0 +1,82 @@
+extends Node
+## Estilo del juego puesto por Sparkloom: `sparkloom estilo aplicar {receta} --variante {variante}`.
+## Convierte solo los materiales de los modelos (StandardMaterial3D/ORMMaterial3D) al shader de la receta y les pone
+## el contorno. No cambia los archivos de los modelos: quitar este autoload (`sparkloom estilo quitar`) los deja como
+## estaban. Para que un nodo no cambie: grupo "sin_estilo"; para quitarle solo el contorno: grupo "sin_contorno".
+## Los ShaderMaterial propios del juego (agua, cristal, pantallas…) y los materiales transparentes no se tocan.
+## Archivo generado: los parámetros se cambian aquí o volviendo a aplicar la receta.
+
+const RECETA := "{receta}"
+const VARIANTE := "{variante}"
+const SHADER := "{shader}"
+const COLOR_PARAM := "{color_param}"
+const TEXTURA_PARAM := "{textura_param}"
+const PARAMS := {params}
+const CONTORNO_SHADER := "{contorno_shader}"
+const CONTORNO_PARAMS := {contorno_params}
+
+var _shader: Shader
+var _contorno: ShaderMaterial
+var _cache := {}   # material original -> material del estilo (para no crear uno por malla)
+
+
+func _ready() -> void:
+	_shader = load(SHADER)
+	if CONTORNO_SHADER != "":
+		_contorno = ShaderMaterial.new()
+		_contorno.shader = load(CONTORNO_SHADER)
+		for k in CONTORNO_PARAMS:
+			_contorno.set_shader_parameter(k, CONTORNO_PARAMS[k])
+	get_tree().node_added.connect(_nodo_nuevo)
+	aplicar.call_deferred(get_tree().root)
+
+
+func _nodo_nuevo(n: Node) -> void:
+	if n is MeshInstance3D:
+		_malla.call_deferred(n)
+
+
+## Aplica el estilo a todo lo que cuelga de `raiz` (lo llama solo al arrancar y con cada malla nueva).
+func aplicar(raiz: Node) -> void:
+	if raiz is MeshInstance3D:
+		_malla(raiz)
+	for n in raiz.find_children("*", "MeshInstance3D", true, false):
+		_malla(n)
+
+
+func _malla(mi: MeshInstance3D) -> void:
+	if not is_instance_valid(mi) or mi.mesh == null or mi.is_in_group("sin_estilo") or mi.has_meta("_sparkloom_estilo"):
+		return
+	mi.set_meta("_sparkloom_estilo", true)
+	var plano := mi.mesh is PlaneMesh or mi.mesh is QuadMesh   # el contorno por malla invertida no sirve en planos
+	var con_contorno := _contorno != null and not plano and not mi.is_in_group("sin_contorno")
+	if mi.material_override != null:
+		if mi.material_override is BaseMaterial3D:
+			mi.material_override = _estilo(mi.material_override, con_contorno)
+		return
+	for s in mi.mesh.get_surface_count():
+		var m := mi.get_surface_override_material(s)
+		if m == null:
+			m = mi.mesh.surface_get_material(s)
+		if m == null or m is BaseMaterial3D:
+			mi.set_surface_override_material(s, _estilo(m, con_contorno))
+
+
+func _estilo(orig: BaseMaterial3D, con_contorno: bool) -> Material:
+	if orig and (orig.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+			or orig.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED):
+		return orig
+	var clave := [orig, con_contorno]
+	if _cache.has(clave):
+		return _cache[clave]
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	for k in PARAMS:
+		m.set_shader_parameter(k, PARAMS[k])
+	m.set_shader_parameter(COLOR_PARAM, orig.albedo_color if orig else Color.WHITE)
+	if orig and orig.albedo_texture:
+		m.set_shader_parameter(TEXTURA_PARAM, orig.albedo_texture)
+	if con_contorno:
+		m.next_pass = _contorno
+	_cache[clave] = m
+	return m

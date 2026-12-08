@@ -12,6 +12,10 @@ Generar cuesta minutos de GPU; una pregunta bien hecha cuesta segundos. Pero el 
 Si piden crear un juego, una función que toca varias partes o pulirlo, carga primero `sparkloom-juego` (modos de tarea,
 porción jugable, lista de assets, ajuste en vivo y definición de terminado) y usa esta skill para cada asset.
 
+Si el juego es **nuevo** o aún no tiene `docs/especificacion.md` ni `docs/plan-hito1.md`, carga antes
+`sparkloom-arranque` (investigar juegos parecidos, decidir y planear). No se programa nada hasta que el usuario
+apruebe el plan.
+
 ## 1. Qué juego (perfil)
 
 - Dentro de un proyecto enlazado (`sparkloom link`) el perfil se elige solo: no preguntes.
@@ -34,10 +38,14 @@ Regla general (Sparkloom 4.2). Decide tú; pregunta solo antes de gastar.
 
 **Se buscan antes de crear (genéricos):** props, decorado, vegetación, rocas, muebles, armas genéricas, texturas, HDRI, efectos de sonido comunes.
 1. Tu biblioteca: `sparkloom biblioteca buscar "<palabras>"` (y `sparkloom find` en el proyecto).
-2. Bibliotecas gratis, todas a la vez: `sparkloom biblioteca web "<palabras en inglés>" --tipo modelo3d|textura|hdri|sonido`
-   (Poly Haven y ambientCG CC0; Poly Pizza CC0/CC-BY; Freesound CC0/CC-BY). Importa la mejor:
-   `sparkloom biblioteca importar <id> --fuente polyhaven|ambientcg|polypizza|freesound`. Las CC-BY apuntan el crédito solas;
-   las NC no se importan. Paquetes CC0 descargados a mano (Kenney, Quaternius, KayKit):
+2. Bibliotecas gratis, todas a la vez y viendo las miniaturas:
+   `sparkloom biblioteca web "<palabras en inglés>" --tipo modelo3d|textura|hdri|sonido --lamina`
+   (Poly Haven y ambientCG CC0; Sketchfab solo CC0/CC-BY descargables; Poly Pizza CC0/CC-BY; Freesound CC0/CC-BY).
+   Mira la lámina con Read y elige. Importa la mejor:
+   `sparkloom biblioteca importar <id> --fuente polyhaven|ambientcg|sketchfab|polypizza|freesound`, y ponla en el juego con
+   `sparkloom biblioteca usar <id> --godot [--nombre x] [--altura 0.75] [--colision convex|trimesh|none]`
+   (texturas con su material del motor; modelos sin retopología, solo escala, origen y colisión). Las CC-BY apuntan
+   el crédito solas; las NC, ND y SA no se importan. Paquetes CC0 descargados a mano (Kenney, Quaternius, KayKit):
    `sparkloom biblioteca paquete <zip|carpeta> --autor Kenney --url https://kenney.nl` (una vez; quedan catalogados).
 3. Generadores procedurales instalados: `sparkloom addons lista` → `sparkloom generar <generador> --param ...`.
 4. Comunidad de Meshy (CC0) solo si lo pide el usuario o es un prop destacado: con el navegador, sin API.

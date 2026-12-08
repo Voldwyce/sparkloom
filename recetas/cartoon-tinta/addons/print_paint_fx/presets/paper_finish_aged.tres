@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://addons/print_paint_fx/shaders/paper_finish.gdshader" id="1_uslct"]
+
+[resource]
+shader = ExtResource("1_uslct")
+shader_parameter/paper_color = Color(0.93, 0.85, 0.68, 1)
+shader_parameter/paper_tint = null
+shader_parameter/texture_strength = null
+shader_parameter/texture_scale = null
+shader_parameter/mottling = 0.6
+shader_parameter/ink_fade = null
+shader_parameter/ink_color = null
+shader_parameter/age = 0.55
+shader_parameter/grain = null
+shader_parameter/grain_fps = null
+shader_parameter/vignette = 0.55
+shader_parameter/edge_burn = 0.6
+shader_parameter/amount = null
+shader_parameter/scale_with_resolution = null

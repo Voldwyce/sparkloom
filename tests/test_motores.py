@@ -265,6 +265,86 @@ def test_new_from_template(repo_tmp, capsys):
         cli.main(["new", "Mi Juego", "--template", str(tpl), "--dir", str(repo_tmp / "juegos")])
 
 
+def test_new_uses_bundled_ccgs_without_network(repo_tmp, capsys, monkeypatch):
+    """`sparkloom new` sin --template copia la plantilla CCGS de Sparkloom (sin git ni internet) y devuelve
+    los nombres reales que se guardaron cambiados (_claude, _CLAUDE.md, _gitignore)."""
+    from sparkloom import newgame
+    tpl = repo_tmp / "copia_ccgs"
+    orig = repo_tmp / "ccgs_original"
+    (orig / ".claude/skills/start").mkdir(parents=True)
+    (orig / ".claude/skills/start/SKILL.md").write_text("# start\n")
+    (orig / ".claude/engines/web").mkdir(parents=True)
+    (orig / ".claude/engines/web/.gitignore").write_text("node_modules/\n")
+    (orig / "src").mkdir()
+    (orig / "src/.gitkeep").write_text("")
+    (orig / "src/CLAUDE.md").write_text("# src\n")
+    (orig / "CLAUDE.md").write_text("# CCGS\n")
+    (orig / "project.yaml").write_text("schema_version: 1\n")
+    (orig / ".gitignore").write_text("build/\n")
+    (orig / ".git").mkdir()
+    (orig / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    newgame.guardar_plantilla(orig, tpl)
+    (tpl / "ORIGEN.toml").write_text('version = "v0"\n')
+    # guardada, nada se llama como algo que Claude Code o git lean dentro de Sparkloom
+    assert (tpl / "_claude/skills/start/SKILL.md").is_file() and (tpl / "_CLAUDE.md").is_file()
+    assert (tpl / "src/_CLAUDE.md").is_file() and (tpl / "_claude/engines/web/_gitignore").is_file()
+    assert (tpl / "src/.gitkeep").is_file() and not (tpl / "_git").exists() and not (tpl / ".git").exists()
+    monkeypatch.setattr(newgame, "PLANTILLA_CCGS", tpl)
+    real_run = subprocess.run
+
+    def sin_clonar(cmd, *a, **k):   # git init sí; git clone no
+        assert "clone" not in cmd, cmd
+        return real_run(cmd, *a, **k)
+    monkeypatch.setattr(newgame.subprocess, "run", sin_clonar)
+    cli.main(["new", "Con Copia", "--engine", "godot", "--dir", str(repo_tmp / "juegos")])
+    res = json.loads(capsys.readouterr().out)
+    dest = repo_tmp / "juegos" / "con-copia"
+    assert (dest / ".claude/skills/start/SKILL.md").is_file() and (dest / "CLAUDE.md").is_file()
+    assert (dest / "src/CLAUDE.md").is_file() and (dest / ".claude/engines/web/.gitignore").is_file()
+    assert (dest / ".gitignore").read_text().startswith("build/") and (dest / "src/.gitkeep").is_file()
+    assert not (dest / "ORIGEN.toml").exists() and not list(dest.rglob("_claude"))
+    assert res["perfil"]["ccgs"]
+    # la capa de Sparkloom encima: normas copiadas e importadas una sola vez al final de CLAUDE.md
+    claude = (dest / "CLAUDE.md").read_text()
+    assert claude.startswith("# CCGS") and claude.count("@.claude/sparkloom/normas.md") == 1
+    assert (dest / ".claude/sparkloom/normas.md").is_file()
+    assert any("capa de Sparkloom" in s for s in res["pasos"])
+    assert (tpl / "_CLAUDE.md").read_text() == "# CCGS\n"   # la copia original no se toca
+
+
+def test_capa_sparkloom_solo_anade_y_avisa_si_no_encaja(tmp_path):
+    from sparkloom import newgame
+    capa = tmp_path / "capa"
+    (capa / "archivos/_claude/sparkloom").mkdir(parents=True)
+    (capa / "archivos/_claude/sparkloom/normas.md").write_text("# normas\n")
+    (capa / "anexos.toml").write_text(
+        '[[anexo]]\narchivo = "CLAUDE.md"\nancla = "## Reglas\\n"\ntexto = "<!-- sparkloom -->\\nnuestro\\n"\n')
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    (juego / "CLAUDE.md").write_text("# CCGS\n## Reglas\nsuyas\n")
+    hecho = newgame.aplicar_capa(juego, capa)
+    assert ".claude/sparkloom/normas.md" in hecho
+    assert (juego / "CLAUDE.md").read_text() == "# CCGS\n## Reglas\n<!-- sparkloom -->\nnuestro\nsuyas\n"
+    newgame.aplicar_capa(juego, capa)   # dos veces no duplica
+    assert (juego / "CLAUDE.md").read_text().count("nuestro") == 1
+    (juego / "CLAUDE.md").write_text("# CCGS v2\nsin ancla\n")   # una versión nueva de CCGS cambió el texto
+    with pytest.raises(SystemExit, match="no encaja"):
+        newgame.aplicar_capa(juego, capa)
+    assert (juego / "CLAUDE.md").read_text() == "# CCGS v2\nsin ancla\n"   # no se rompe nada
+
+
+def test_capa_real_encaja_con_la_copia_de_ccgs(tmp_path):
+    """La capa de verdad (plantillas/ccgs-sparkloom) encaja con la copia de verdad (plantillas/ccgs)."""
+    from sparkloom import newgame
+    if not newgame.PLANTILLA_CCGS.is_dir():
+        pytest.skip("sin plantillas/ccgs")
+    juego = tmp_path / "juego"
+    newgame.clone_template(str(newgame.PLANTILLA_CCGS), juego)
+    newgame.aplicar_capa(juego)
+    assert "@.claude/sparkloom/normas.md" in (juego / "CLAUDE.md").read_text()
+    assert (juego / ".claude/sparkloom/normas.md").is_file()
+
+
 @pytest.mark.parametrize("engine,expect", [
     ("godot", ["project.godot", "main.tscn"]),
     ("three", ["package.json", "index.html", "src/main.js", "src/sparkloom/sparkloom.js",

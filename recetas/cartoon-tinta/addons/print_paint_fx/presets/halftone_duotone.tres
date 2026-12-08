@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://addons/print_paint_fx/shaders/halftone.gdshader" id="1_q8m15"]
+
+[resource]
+shader = ExtResource("1_q8m15")
+shader_parameter/mode = 2
+shader_parameter/dot_spacing = 8.0
+shader_parameter/angle = null
+shader_parameter/dot_gain = null
+shader_parameter/dot_softness = null
+shader_parameter/paper_color = null
+shader_parameter/cyan_ink = null
+shader_parameter/magenta_ink = null
+shader_parameter/yellow_ink = null
+shader_parameter/key_ink = Color(0.2, 0.16, 0.42, 1)
+shader_parameter/duotone_ink = Color(1, 0.66, 0.55, 1)
+shader_parameter/black_generation = null
+shader_parameter/contrast = 1.0
+shader_parameter/tone_gamma = 2.0
+shader_parameter/misregistration = null
+shader_parameter/amount = null
+shader_parameter/scale_with_resolution = null

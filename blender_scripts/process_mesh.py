@@ -783,12 +783,15 @@ def run(a):
     for c in colliders:
         bpy.data.objects.remove(c, do_unlink=True)
     prev = previews(scene, lows, a.get("preview_dir") or out_dir, name) if a.get("preview", True) else []
+    cerca = []
+    if a.get("preview", True) and a.get("cerca", True):   # revisión de cerca obligatoria (plan A, A4.2)
+        cerca = fc.vistas_cerca(scene, lows, a.get("preview_dir") or out_dir, name)
     return {"output": os.path.abspath(a["output"]), "retopo": used, "scale_applied": scale,
             "input": in_stats, "cleanup": cleaned, "result": out_stats, "textures": baked,
             "source_had_textures": has_source_tex, "parts": [lo.name for lo in lows],
             "collision": a.get("collision", "none"), "origin": a.get("origin", "base"),
             "fit_dims": fit_dims, "snapped_verts": snapped,
-            "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev,
+            "grip_point": pivot if a.get("origin") == "grip" else None, "previews": prev, "previews_cerca": cerca,
             "qremeshify": a.get("_qremeshify"), "avisos": a.get("_avisos", [])}
 
 

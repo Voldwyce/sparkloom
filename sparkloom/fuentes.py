@@ -20,12 +20,15 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from PIL import Image
+
 from . import biblioteca
 
 AMBIENTCG = "https://ambientcg.com/api/v2"
 POLYPIZZA = "https://api.poly.pizza/v1"
 FREESOUND = "https://freesound.org/apiv2"
-CLAVES = {"polypizza": "POLYPIZZA_API_KEY", "freesound": "FREESOUND_API_KEY"}
+SKETCHFAB = "https://api.sketchfab.com/v3"
+CLAVES = {"polypizza": "POLYPIZZA_API_KEY", "freesound": "FREESOUND_API_KEY", "sketchfab": "SKETCHFAB_API_TOKEN"}
 
 
 class FuenteError(RuntimeError):
@@ -72,12 +75,13 @@ _ACG_TIPO = {"textura": "Material", "hdri": "HDRI", "modelo3d": "3DModel", "deca
 
 def ambientcg_buscar(texto: str, tipo: str = "textura", limite: int = 12, base: str = AMBIENTCG) -> list[dict]:
     q = urllib.parse.urlencode({"q": texto, "type": _ACG_TIPO.get(tipo, tipo), "limit": limite,
-                                "sort": "Popular", "include": "downloadData,tagData"})
+                                "sort": "Popular", "include": "tagData,imageData"})
     d = _get(f"{base}/full_json?{q}")
     out = []
     for a in d.get("foundAssets", []):
         out.append({"id": a["assetId"], "nombre": a.get("displayName", a["assetId"]),
-                    "tags": a.get("tags", []), "licencia": "CC0", "fuente": "ambientcg"})
+                    "tags": a.get("tags", []), "licencia": "CC0", "fuente": "ambientcg",
+                    "miniatura": (a.get("previewImage") or {}).get("256-PNG")})
     return out
 
 
@@ -134,6 +138,7 @@ def polypizza_buscar(texto: str, limite: int = 12, animado: bool | None = None, 
         out.append({"id": m["ID"], "nombre": m.get("Title"), "autor": (m.get("Creator") or {}).get("Username"),
                     "licencia": _licencia_pp(m.get("Licence")), "tris": m.get("TriangleCount"),
                     "animado": m.get("Animated"), "tags": m.get("Tags", []), "fuente": "polypizza",
+                    "miniatura": m.get("Thumbnail"),
                     "comercial": biblioteca.comercial_ok(_licencia_pp(m.get("Licence")))})
     return out
 
@@ -151,6 +156,67 @@ def polypizza_importar(cfg, ident: str, base: str = POLYPIZZA, proyecto: str = "
                              origen="polypizza", autor=cre.get("Username", ""),
                              url=f"https://poly.pizza/m/{ident}", tags=m.get("Tags", []), proyecto=proyecto,
                              nota=f"{m.get('TriangleCount')} triángulos" + (", animado" if m.get("Animated") else ""))
+    shutil.rmtree(tmp, ignore_errors=True)
+    return fila
+
+
+# ------------------------------------------------------------------ Sketchfab
+# Solo CC0 y CC-BY: las "NonCommercial" no dejan vender, las "NoDerivs" no dejan adaptar el modelo (y siempre se
+# adapta al estilo del juego), las "ShareAlike" obligarían a repartir el modelo cambiado con la misma licencia, y
+# "Standard"/"Editorial" son de la tienda de Sketchfab.
+_SF_LIC = {"cc0": "CC0", "by": "CC-BY-4.0"}
+_SF_LABEL = {"CC0 Public Domain": "CC0", "CC Attribution": "CC-BY-4.0"}
+
+
+def _sf_miniatura(m: dict) -> str | None:
+    imgs = sorted((m.get("thumbnails") or {}).get("images", []), key=lambda i: abs(i.get("width", 0) - 256))
+    return imgs[0]["url"] if imgs else None
+
+
+def sketchfab_buscar(texto: str, limite: int = 12, max_tris: int | None = None, base: str = SKETCHFAB) -> list[dict]:
+    """Modelos descargables de Sketchfab con licencia que deja vender y adaptar (CC0, CC-BY). Buscar no pide token."""
+    out = []
+    for slug, lic in _SF_LIC.items():
+        q = {"type": "models", "q": texto, "downloadable": "true", "license": slug, "count": limite}
+        if max_tris:
+            q["max_face_count"] = max_tris
+        for m in _get(f"{base}/search?{urllib.parse.urlencode(q)}").get("results", []):
+            if _SF_LABEL.get((m.get("license") or {}).get("label")) != lic:   # por si el filtro de la API cambia
+                continue
+            out.append({"id": m["uid"], "nombre": m.get("name"), "autor": (m.get("user") or {}).get("username"),
+                        "licencia": lic, "tris": m.get("faceCount"), "animado": bool(m.get("animationCount")),
+                        "likes": m.get("likeCount", 0), "url": m.get("viewerUrl"), "fuente": "sketchfab",
+                        "miniatura": _sf_miniatura(m), "comercial": True})
+    out.sort(key=lambda x: -x["likes"])
+    return out[:limite]
+
+
+def sketchfab_importar(cfg, ident: str, base: str = SKETCHFAB, proyecto: str = "") -> dict:
+    m = _get(f"{base}/models/{urllib.parse.quote(ident)}")
+    lic = _SF_LABEL.get((m.get("license") or {}).get("label"))
+    if not lic:
+        raise FuenteError(f"{m.get('name', ident)} tiene licencia {(m.get('license') or {}).get('label')!r}: "
+                          "solo se importan CC0 y CC-BY (vender y adaptar)")
+    d = _get(f"{base}/models/{urllib.parse.quote(ident)}/download", {"Authorization": f"Token {_clave('sketchfab')}"})
+    tmp = _tmp(cfg, ident)
+    nombre = re.sub(r"[^A-Za-z0-9_-]+", "_", m.get("name", ident)).strip("_") or ident
+    if (d.get("glb") or {}).get("url"):
+        archivos = [_bajar(d["glb"]["url"], tmp / f"{nombre}.glb")]
+    elif (d.get("gltf") or {}).get("url"):
+        z = _bajar(d["gltf"]["url"], tmp / f"{nombre}.zip")
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(tmp / nombre)
+        z.unlink()
+        archivos = [tmp / nombre]
+    else:
+        raise FuenteError(f"Sketchfab no da glb ni gltf para {ident}")
+    if _sf_miniatura(m):
+        archivos.append(_bajar(_sf_miniatura(m), tmp / "miniatura.jpg"))
+    autor = (m.get("user") or {}).get("username", "")
+    fila = biblioteca.añadir(cfg, archivos, nombre=m.get("name", ident), tipo="modelo3d", licencia=lic,
+                             origen="sketchfab", autor=autor, url=m.get("viewerUrl") or f"https://sketchfab.com/3d-models/{ident}",
+                             tags=[t.get("name") for t in m.get("tags", []) if isinstance(t, dict)], proyecto=proyecto,
+                             nota=f"{m.get('faceCount')} caras")
     shutil.rmtree(tmp, ignore_errors=True)
     return fila
 
@@ -246,10 +312,42 @@ def importar_paquete(cfg, ruta: Path, *, autor: str, licencia: str = "CC0", url:
 
 
 # ------------------------------------------------------------------ todo junto
+def lamina_resultados(res: dict, carpeta: Path) -> dict:
+    """Descarga las miniaturas de una búsqueda web y monta una lámina numerada (n: fuente id) para elegir viendo.
+    Devuelve la lámina y qué es cada número; lo que no trae miniatura (sonidos) se queda fuera."""
+    from . import pixel
+    if carpeta.exists():
+        shutil.rmtree(carpeta)
+    carpeta.mkdir(parents=True)
+    fotos, numeros = [], {}
+    for fuente, lista in res.items():
+        if not isinstance(lista, list):
+            continue
+        for x in lista:
+            if not x.get("miniatura"):
+                continue
+            n = len(fotos)
+            dest = carpeta / f"{n:02d}_{fuente}_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(x['id']))}.png"
+            try:
+                crudo = carpeta / "_crudo"
+                _bajar(x["miniatura"], crudo)
+                Image.open(crudo).convert("RGBA").save(dest)
+                crudo.unlink()
+            except Exception:  # noqa: BLE001 — una miniatura que falla no para la lámina
+                continue
+            fotos.append(dest)
+            numeros[n] = {"fuente": fuente, "id": x["id"], "nombre": x.get("nombre"), "licencia": x.get("licencia")}
+    if not fotos:
+        return {"lamina": None, "numeros": {}, "nota": "ningún resultado trae miniatura"}
+    lam = pixel.contact_sheet(fotos, carpeta / "lamina.png", cols=4, cell=256, checker=False)
+    return {"lamina": str(lam), "numeros": numeros,
+            "siguiente": "mira la lámina con Read; importa la elegida con biblioteca importar <id> --fuente <fuente>"}
+
+
 def buscar_web(texto: str, tipo: str = "modelo3d", limite: int = 6) -> dict:
     """Busca en todas las fuentes que sirven para ese tipo, con las claves que haya puestas."""
     res: dict = {}
-    fuentes = {"modelo3d": ["polyhaven", "polypizza", "ambientcg"], "textura": ["ambientcg", "polyhaven"],
+    fuentes = {"modelo3d": ["polyhaven", "polypizza", "sketchfab", "ambientcg"], "textura": ["ambientcg", "polyhaven"],
                "hdri": ["polyhaven", "ambientcg"], "sonido": ["freesound"]}.get(tipo, [])
     for f in fuentes:
         try:
@@ -260,6 +358,8 @@ def buscar_web(texto: str, tipo: str = "modelo3d", limite: int = 6) -> dict:
                 res[f] = ambientcg_buscar(texto, tipo, limite)
             elif f == "polypizza":
                 res[f] = polypizza_buscar(texto, limite)
+            elif f == "sketchfab":
+                res[f] = sketchfab_buscar(texto, limite)
             elif f == "freesound":
                 res[f] = freesound_buscar(texto, limite)
         except FuenteError as e:

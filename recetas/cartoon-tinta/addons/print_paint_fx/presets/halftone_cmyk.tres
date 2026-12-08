@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://addons/print_paint_fx/shaders/halftone.gdshader" id="1_yebiv"]
+
+[resource]
+shader = ExtResource("1_yebiv")
+shader_parameter/mode = null
+shader_parameter/dot_spacing = null
+shader_parameter/angle = null
+shader_parameter/dot_gain = null
+shader_parameter/dot_softness = null
+shader_parameter/paper_color = null
+shader_parameter/cyan_ink = null
+shader_parameter/magenta_ink = null
+shader_parameter/yellow_ink = null
+shader_parameter/key_ink = null
+shader_parameter/duotone_ink = null
+shader_parameter/black_generation = null
+shader_parameter/contrast = null
+shader_parameter/tone_gamma = null
+shader_parameter/misregistration = null
+shader_parameter/amount = null
+shader_parameter/scale_with_resolution = null

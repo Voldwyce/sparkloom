@@ -1,0 +1,67 @@
+# Receta de estilo: cartoon o anime acogedor en 3D, con contorno de tinta. Solo Godot 4.
+# Elegida por el usuario el 2026-12-08 tras comparar en pruebas/texturas y pruebas/estilizado.
+# La receta SOLO cambia cómo se ve el juego en el motor (shader, contorno). No toca lo que se genera ni se descarga:
+# se puede cambiar o quitar en cualquier momento sin rehacer assets.
+
+nombre = "Cartoon con tinta"
+motor = "godot"
+cuando = "Juegos 3D cartoon o anime acogedores (habitaciones, pueblos, cozy, slice of life). Escenarios y objetos; para caras y pelo anime conviene MToon con modelos VRM."
+modelos = "Recomendación, no se aplica sola: quedan mejor los modelos de colores planos, poco detalle y malla limpia (KayKit, Kenney, Quaternius, Meshy en estilo cartoon). Con modelos realistas o texturas fotográficas el resultado se ve raro."
+luz = "Recomendación: una luz principal direccional con sombras recortadas (shadow_blur bajo), ambiente suave, pocas luces, y tonemap lineal si los colores se ven lavados. Contorno con MSAA 4x."
+variante_por_defecto = "stylized"
+
+# Lo que viaja dentro de la receta (licencias que permiten redistribuir). Se copia tal cual al juego.
+incluidos = ["addons/print_paint_fx"]
+
+[contorno]   # Print & Paint FX Free (inkharbor, MIT): contorno de tinta con trazo grueso y fino
+shader = "res://addons/print_paint_fx/shaders/ink_hull_outline.gdshader"
+[contorno.params]
+outline_color = "Color(0.2, 0.12, 0.16, 1.0)"
+outline_width = 3.0
+width_variation = 0.4
+corner_fix = 0.6
+
+[variantes.stylized]   # más claro, pastel y suave
+descripcion = "Stylized Toon Lite (TinyLanternDev) + tinta: pastel, dos bandas, suave"
+externo = "stylized_toon_lite"
+shader = "res://addons/stylized_toon_lite/toon_lite.gdshader"
+color_param = "albedo"
+textura_param = "albedo_texture"
+[variantes.stylized.params]
+band_count = 2
+shadow_color = "Vector3(0.66, 0.6, 0.8)"
+
+[variantes.toonforge]   # más contraste y más "dibujo"
+descripcion = "Toon Forge 3D Lite (inkharbor) con la luz de borde bajada + tinta: más contraste, sombras lavanda"
+externo = "toon_forge_lite"
+shader = "res://addons/toon_forge_lite/shaders/toon_ramp.gdshader"
+color_param = "base_color"
+textura_param = "albedo_tex"
+[variantes.toonforge.params]
+bands = 2.0
+softness = 0.03
+wrap = 0.1
+shade_color = "Color(0.66, 0.6, 0.8, 1.0)"
+specular_amount = 0.0
+rim_amount = 0.12
+rim_power = 5.0
+rim_color = "Color(1.0, 0.94, 0.88, 1.0)"
+
+# Lo que NO se puede redistribuir: cada juego lo instala desde el zip que descarga el usuario (gratis).
+[[externos]]
+id = "stylized_toon_lite"
+nombre = "Stylized Toon & Outline Suite Lite (TinyLanternDev)"
+url = "https://tinylanterndev.itch.io/stylized-toon"
+descarga = "En la página, 'Download demo' → StylizedToon_Lite_v1.0.zip (gratis)"
+licencia = "Uso libre en juegos comerciales; prohibido redistribuirlo o revenderlo suelto"
+carpeta = "addons/stylized_toon_lite"
+en_zip = "StylizedToonLite/addons/stylized_toon_lite"
+
+[[externos]]
+id = "toon_forge_lite"
+nombre = "Toon Forge 3D Lite (inkharbor)"
+url = "https://inkharbor.itch.io/toon-forge-3d-lite"
+descarga = "Download Now → 'No thanks, just take me to the downloads' → toon-forge-3d-lite_v1.0.1.zip (gratis)"
+licencia = "Uso libre en juegos comerciales; prohibido redistribuirlo o revenderlo suelto"
+carpeta = "addons/toon_forge_lite"
+en_zip = "addons/toon_forge_lite"

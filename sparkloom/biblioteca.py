@@ -173,7 +173,8 @@ def polyhaven_buscar(texto: str, tipo: str = "models", base: str = POLYHAVEN, li
         if p or not palabras:
             res.append((p, info.get("download_count", 0), {"id": ident, "nombre": info.get("name", ident),
                                                            "tags": info.get("tags", []),
-                                                           "autores": list((info.get("authors") or {}).keys())}))
+                                                           "autores": list((info.get("authors") or {}).keys()),
+                                                           "miniatura": info.get("thumbnail_url")}))
     res.sort(key=lambda t: (-t[0], -t[1]))
     return [r for *_, r in res[:limite]]
 

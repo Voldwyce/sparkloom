@@ -15,10 +15,10 @@ from sparkloom import audio, cli, godot
 pytestmark = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
 
 
-def tone_wav(seconds=2.0, freq=330, lead=0.4) -> bytes:
+def tone_wav(seconds=2.0, freq=330, lead=0.4, amp=0.5) -> bytes:
     sr = 22050
     t = np.arange(int(sr * seconds)) / sr
-    x = 0.5 * np.sin(2 * np.pi * freq * t) * np.minimum(1, t * 8)
+    x = amp * np.sin(2 * np.pi * freq * t) * np.minimum(1, t * 8)
     x = np.concatenate([np.zeros(int(sr * lead)), x, np.zeros(int(sr * lead))])
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
@@ -31,6 +31,7 @@ def tone_wav(seconds=2.0, freq=330, lead=0.4) -> bytes:
 
 class FakeAudioComfy(BaseHTTPRequestHandler):
     seen = []
+    silencios = 0   # cuántas tomas devuelve en silencio antes de sonar
 
     def log_message(self, *a):
         pass
@@ -56,7 +57,11 @@ class FakeAudioComfy(BaseHTTPRequestHandler):
             self._send(json.dumps({pid: {"status": {"status_str": "success", "completed": True},
                                          "outputs": out}}).encode())
         elif self.path.startswith("/view"):
-            self._send(tone_wav(freq=200 + 30 * len(self.seen)), "audio/wav")
+            amp = 0.5
+            if FakeAudioComfy.silencios:
+                FakeAudioComfy.silencios -= 1
+                amp = 0.0
+            self._send(tone_wav(freq=200 + 30 * len(self.seen), amp=amp), "audio/wav")
         else:
             self._send(b"{}")
 
@@ -64,6 +69,7 @@ class FakeAudioComfy(BaseHTTPRequestHandler):
 @pytest.fixture()
 def env(tmp_path):
     FakeAudioComfy.seen = []
+    FakeAudioComfy.silencios = 0
     srv = HTTPServer(("127.0.0.1", 0), FakeAudioComfy)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     wf = tmp_path / "wf"
@@ -125,6 +131,21 @@ def test_sfx_variations_to_godot(env, capsys):
     assert "AudioStreamRandomizer" in txt and "streams_count = 3" in txt
     assert 'path="res://assets/audio/sfx/metal_door_slam/metal_door_slam_02.ogg"' in txt
     assert Path(res["ondas"]).is_file()
+
+
+def test_sfx_silent_take_is_regenerated(env, capsys):
+    """Con efectos muy cortos el modelo a veces da silencio: se repite la toma en vez de guardar un .ogg vacío."""
+    tmp, cfg, proj = env
+    FakeAudioComfy.silencios = 1
+    cli.main(["--config", str(cfg), "sfx", "wood knock", "--n", "1", "--seconds", "0.5"])
+    res = json.loads(capsys.readouterr().out)
+    assert len(FakeAudioComfy.seen) == 2
+    assert res["audios"][0]["segundos"] > 0.5
+    assert len(audio.read(Path(res["audios"][0]["archivo"]))) > 0
+    with pytest.raises(audio.AudioError, match="silencio"):
+        silencio = tmp / "silencio.wav"
+        silencio.write_bytes(tone_wav(amp=0.0))
+        audio.process(silencio, tmp / "x.ogg", "sfx")
 
 
 def test_music_loop_lyrics(env, capsys):

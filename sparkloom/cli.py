@@ -195,6 +195,30 @@ def gen_mesh(cfg, image: Path, name: str, n: int = 1, views: dict | None = None)
     return files
 
 
+def lamina_cerca(vistas: list[Path], out: Path) -> Path:
+    """Lámina de las vistas de cerca (grandes: 3 por fila a 640 px) para revisar manchas, costuras y zonas negras."""
+    return pixel.contact_sheet(vistas, out, cols=3, cell=640, checker=False)
+
+
+def cmd_revisar(cfg, a):
+    """Vistas de cerca de un modelo ya hecho, para revisarlo a la distancia del jugador."""
+    src = Path(a.modelo)
+    if src.is_dir():
+        hit = sorted(src.glob("*.glb")) + sorted(src.glob("*.gltf"))
+        if not hit:
+            raise SystemExit(f"No hay ningún .glb/.gltf en {src}")
+        src = hit[0]
+    nombre = a.nombre or src.stem
+    out = Path(a.out) if a.out else src.parent / "preview"
+    r = blender.run(cfg.get("blender", "exe"), "vistas_cerca.py",
+                    {"input": str(src.resolve()), "out_dir": str(out.resolve()), "name": nombre, "size": a.size})
+    vistas = [Path(x) for x in r["vistas_cerca"]]
+    say({"modelo": str(src), "vistas": [str(v) for v in vistas], "lamina": str(lamina_cerca(vistas, out / "_cerca.png")),
+         "siguiente": "mírala con Read: manchas, costuras, zonas negras o estiradas. Si hay alguna: "
+                      "`sparkloom fix-texture <modelo> --view <vista> --box x0 y0 x1 y1` (vistas front/34/side/back) "
+                      "o retexturizar con `sparkloom meshy retextura` (cuesta créditos: confirma antes)"})
+
+
 def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:
     p = dict(presets.MESH_PRESETS[preset])
     p.update({k: v for k, v in over.items() if v is not None})
@@ -217,6 +241,9 @@ def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool =
         res["contact_sheet"] = str(pixel.contact_sheet([Path(x) for x in res["previews"]],
                                                        d / "preview" / "_contact.png", cols=5, cell=320,
                                                        checker=False))
+        cerca = [Path(x) for x in res.get("previews_cerca") or []]
+        if cerca:   # revisión de cerca: mírala con Read antes de dar el modelo por bueno
+            res["cerca"] = str(lamina_cerca(cerca, d / "preview" / "_cerca.png"))
     res["preset"] = preset
     log(d, "process", res)
     return res
@@ -1205,7 +1232,11 @@ def gen_audio(cfg, kind: str, workflow: str, prompt: str, name: str, n: int, sec
     c = comfy_client(cfg)
     files, results = [], []
     for i in range(n):
-        got = run_wf(cfg, c, workflow, raw, AUDIO_EXTS, "gen", prompt=prompt, fields=fields)
+        # con efectos muy cortos el modelo a veces devuelve silencio: se repite la toma
+        for intento in range(3):
+            got = run_wf(cfg, c, workflow, raw, AUDIO_EXTS, "gen", prompt=prompt, fields=fields)
+            if not audio.is_silent(audio.read(got[0])):
+                break
         files.append(got[0])
     for i, f in enumerate(files):
         stem = out_names[i] if out_names else (name if n == 1 else f"{name}{SEP}{i + 1:02d}")
@@ -1568,11 +1599,24 @@ def cmd_playtest(cfg, a):
     elif eid == "godot":
         if not (proj / "project.godot").is_file():
             raise SystemExit(f"No hay project.godot en {proj}")
+        url = cfg.get("comfy", "url") or "http://127.0.0.1:8188"
+        ocupada = playtest.comfy_ocupada(url)
+        aviso_gpu = None
+        if ocupada:
+            aviso_gpu = "ComfyUI está generando ahora: comparte la GPU y los FPS medidos salen peores de lo real"
+        elif ocupada is False and a.liberar_gpu:
+            import urllib.request
+            urllib.request.urlopen(urllib.request.Request(url.rstrip("/") + "/free", method="POST",
+                                   data=b'{"unload_models": true, "free_memory": true}',
+                                   headers={"Content-Type": "application/json"}), timeout=10).read()
+            aviso_gpu = "ComfyUI liberado (modelos descargados de la GPU) antes de medir"
         res = playtest.run(cfg.get("godot", "exe") or "godot", proj, scen, out, movie=movie, timeout=a.timeout,
                            fps=a.fps, resolution=a.resolution)
     else:
         raise SystemExit(f"El playtest automático funciona con Godot y con juegos web; {engines.get(eid).label} "
                          "aún no (sus assets sí). Para grabar, usa OBS y pásale los vídeos a `sparkloom trailer`.")
+    if eid == "godot" and aviso_gpu:
+        res["aviso_gpu"] = aviso_gpu
     fallos.annotate(res, proj.name, eid)
     shots = [Path(p) for p in res["capturas"] if Path(p).is_file()]
     if shots:
@@ -1611,7 +1655,12 @@ def cmd_notes(cfg, a):
         if not a.text:
             raise SystemExit('Uso: notes add "título" --text "qué pasó y cómo se arregla" [--tags a,b]')
         p = notes.add(a.query, a.text, [t.strip() for t in (a.tags or "").split(",") if t.strip()], a.compartir)
-        say({"guardada": str(p)})
+        res = {"guardada": str(p)}
+        from . import vault
+        v = vault.ruta(cfg)
+        if v:   # también al vault de Obsidian, en la bandeja para clasificarla
+            res["vault_bandeja"] = vault.bandeja(v)
+        say(res)
     elif a.action == "find":
         say({"notas": notes.search(a.query or "")})
     else:
@@ -1680,7 +1729,7 @@ def cmd_new(cfg, a):
     title = a.name
     slug = newgame.slug(title)
     dest = (Path(a.dir) if a.dir else Path.cwd()) / slug
-    template = None if a.template in ("ninguna", "none", "no") else (a.template or newgame.CCGS_URL)
+    template = None if a.template in ("ninguna", "none", "no") else newgame.plantilla(a.template)
     if template is None and not a.engine:
         raise SystemExit("Sin plantilla hace falta el motor: --engine godot | three | phaser | pixi | babylon | web | "
                          "unity | unreal | bevy | love2d | raylib | monogame | defold | pygame")
@@ -1688,6 +1737,10 @@ def cmd_new(cfg, a):
     if template:
         newgame.clone_template(template, dest)
         steps.append(f"plantilla copiada ({template})")
+        if ccgs.is_ccgs(dest):
+            capa = newgame.aplicar_capa(dest)
+            if capa:
+                steps.append("capa de Sparkloom encima de CCGS: " + ", ".join(capa))
     else:
         dest.mkdir(parents=True, exist_ok=True)
         if any(dest.iterdir()):
@@ -1721,6 +1774,12 @@ def cmd_new(cfg, a):
         nxt.append("sparkloom playtest --seconds 3   (arranca npm run dev y comprueba que va)")
     elif eng.id == "godot":
         nxt.append("abre la carpeta en Godot una vez para que importe el proyecto")
+    from . import vault
+    v = vault.ruta(cfg)
+    perfil = link.get("perfil", "") if isinstance(link, dict) else ""
+    ficha = vault.juego_nuevo(v, title, eng.label, str(dest), perfil) if v else None
+    if ficha:
+        steps.append(f"ficha del juego en el vault: {ficha}")
     say({"juego": title, "carpeta": str(dest), "motor": eng.label, "framework": fw, "pasos": steps,
          "perfil": link, "siguiente": nxt})
 
@@ -1732,7 +1791,61 @@ def ccgs_root(cfg, a) -> Path:
     return Path(r)
 
 
+def cmd_vault(cfg, a):
+    """Vault de Obsidian: regenerar lo automático y copiar el estado de un juego (o de Sparkloom)."""
+    from . import vault
+    v = Path(a.ruta) if a.ruta else vault.ruta(cfg)
+    if not v or not v.is_dir():
+        raise SystemExit('No hay vault: pon [vault] ruta = "C:/.../Sparkloom Vault" en sparkloom.toml (o --ruta)')
+    if a.accion == "actualizar":
+        say({"vault": str(v), **vault.actualizar(v)})
+        return
+    if a.juego:
+        proj = Path(cfg.get("godot", "project") or ".")
+        est = Path(a.estado) if a.estado else proj / "docs" / "ESTADO.md"
+    else:
+        est = Path(a.estado) if a.estado else vault.REPO / "docs" / "ESTADO.md"
+    if not est.is_file():
+        raise SystemExit(f"No encuentro {est} (usa --estado <ruta del ESTADO.md>)")
+    say({"nota": str(vault.estado(v, est, a.juego))})
+
+
+def cmd_estilo(cfg, a):
+    """Recetas de estilo: cómo se ve el juego en el motor. No tocan lo que se genera."""
+    from . import estilos
+    if a.accion == "lista":
+        say(estilos.lista())
+        return
+    proj = Path(a.project or cfg.get("godot", "project") or ".")
+    if a.accion == "quitar":
+        say(estilos.quitar(proj))
+        return
+    if not a.receta:
+        raise SystemExit("Uso: sparkloom estilo aplicar <receta> [--variante X] [--desde zip]  (mira `estilo lista`)")
+    say(estilos.aplicar(proj, a.receta, a.variante, Path(a.desde) if a.desde else None))
+
+
+def cmd_lamina(cfg, a):
+    """Lámina de referencias: las imágenes de una carpeta (capturas de juegos parecidos, conceptos) en una sola
+    hoja con el nombre de cada una, para revisarlas de un vistazo con el usuario."""
+    carpeta = Path(a.carpeta)
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+    out = Path(a.out) if a.out else carpeta / "lamina.png"
+    fotos = (sorted(f for f in carpeta.iterdir() if f.suffix.lower() in exts and f.resolve() != out.resolve())
+             if carpeta.is_dir() else [])
+    if not fotos:
+        raise SystemExit(f"No hay imágenes en {carpeta}")
+    pixel.contact_sheet(fotos, out, cols=a.cols, cell=a.cell, checker=False)
+    say({"lamina": str(out), "imagenes": len(fotos),
+         "siguiente": "míralas con Read y enséñaselas al usuario antes de decidir el estilo"})
+
+
 def cmd_ccgs(cfg, a):
+    if a.action == "actualizar":   # la copia de CCGS de Sparkloom (plantillas/ccgs), no un juego
+        from . import ccgs_update
+        say(ccgs_update.actualizar(a.version, a.aplicar, url=a.url,
+                                   informes=Path(__file__).resolve().parent.parent / "out" / "_ccgs"))
+        return
     root = ccgs_root(cfg, a)
     if a.action == "specs":
         specs = ccgs.parse_specs(root)
@@ -2099,6 +2212,8 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--record", action="store_true", help="grabar vídeo además")
         s.add_argument("--url", help="web: dirección del juego si ya está arrancado")
         s.add_argument("--engine", help="forzar godot o web (por defecto, el del perfil o el detectado)")
+        s.add_argument("--liberar-gpu", action="store_true",
+                       help="si ComfyUI está parado, descarga sus modelos de la GPU antes de medir el rendimiento")
         s.set_defaults(fn=fn)
 
     s = sp.add_parser("trailer", help="tráiler/vídeo corto: cortes al ritmo, momentos con acción y rótulos")
@@ -2139,7 +2254,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("name", help='nombre del juego, p. ej. "Mi juego"')
     s.add_argument("--engine", help="godot | three | phaser | pixi | babylon | web | unity | unreal | bevy | love2d | "
                                     "raylib | monogame | defold | pygame (con plantilla, por defecto web)")
-    s.add_argument("--template", help="URL o carpeta de la plantilla (por defecto CCGS); 'ninguna' = esqueleto propio")
+    s.add_argument("--template", help="URL o carpeta de la plantilla (por defecto la copia de CCGS de plantillas/ccgs); 'ninguna' = esqueleto propio")
     s.add_argument("--dir", help="carpeta donde crearlo (por defecto, la actual)")
     s.add_argument("--dim", choices=["2d", "3d"], default="3d", help="Godot sin plantilla: escena 2D o 3D")
     s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
@@ -2147,13 +2262,46 @@ def build_parser() -> argparse.ArgumentParser:
                    help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0)")
     s.set_defaults(fn=cmd_new)
 
-    s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios: ver, pasar a lote y marcar estado")
-    s.add_argument("action", choices=["specs", "batch", "status"])
+    s = sp.add_parser("revisar", help="vistas de cerca (1024 px) de un modelo ya hecho para revisar su textura a la distancia del jugador")
+    s.add_argument("modelo", help="GLB/GLTF o carpeta del asset")
+    s.add_argument("--nombre")
+    s.add_argument("--out", help="carpeta de salida (por defecto, preview/ junto al modelo)")
+    s.add_argument("--size", type=int, default=1024)
+    s.set_defaults(fn=cmd_revisar)
+
+    s = sp.add_parser("vault", help="vault de Obsidian: actualizar lo automático (comandos, skills, fallos, notas) y copiar el ESTADO de un juego")
+    s.add_argument("accion", choices=["actualizar", "estado"])
+    s.add_argument("--juego", help="estado: nombre del juego en el vault (por defecto, el ESTADO de Sparkloom)")
+    s.add_argument("--estado", help="estado: ruta del ESTADO.md (por defecto, docs/ESTADO.md del juego del perfil)")
+    s.add_argument("--ruta", help="carpeta del vault (por defecto, [vault] ruta de sparkloom.toml)")
+    s.set_defaults(fn=cmd_vault)
+
+    s = sp.add_parser("estilo", help="recetas de estilo del juego en el motor (cartoon con tinta, realista PBR, PSX): lista, aplicar, quitar")
+    s.add_argument("accion", choices=["lista", "aplicar", "quitar"])
+    s.add_argument("receta", nargs="?", help="aplicar: id de la receta (cartoon-tinta, realista-pbr, psx)")
+    s.add_argument("--variante", help="aplicar: variante de la receta (por defecto, la de la receta)")
+    s.add_argument("--desde", help="aplicar: zip descargado con el addon que no se puede redistribuir")
+    s.add_argument("--project", help="carpeta del proyecto de Godot (por defecto, la del perfil)")
+    s.set_defaults(fn=cmd_estilo)
+
+    s = sp.add_parser("lamina", help="lámina de referencias: las imágenes de una carpeta en una hoja con sus nombres")
+    s.add_argument("carpeta", nargs="?", default="references", help="carpeta con las imágenes (por defecto references/)")
+    s.add_argument("--out", help="archivo de salida (por defecto <carpeta>/lamina.png)")
+    s.add_argument("--cols", type=int, default=3)
+    s.add_argument("--cell", type=int, default=420, help="tamaño de cada casilla en píxeles")
+    s.set_defaults(fn=cmd_lamina)
+
+    s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios (ver, pasar a lote, marcar estado) "
+                                   "y `actualizar` la copia de CCGS de Sparkloom")
+    s.add_argument("action", choices=["specs", "batch", "status", "actualizar"])
     s.add_argument("asset", nargs="?", help="ASSET-NNN (status)")
     s.add_argument("value", nargs="?", help="Needed | In Progress | Done | Approved (status)")
     s.add_argument("--project")
     s.add_argument("--all", action="store_true", help="incluir fichas que no están en Needed")
     s.add_argument("--out", help="archivo del lote")
+    s.add_argument("--version", help="actualizar: versión de CCGS que mirar (por defecto, la última publicada)")
+    s.add_argument("--aplicar", action="store_true", help="actualizar: sustituir plantillas/ccgs por esa versión")
+    s.add_argument("--url", help="actualizar: repositorio de CCGS (por defecto, el de ORIGEN.toml)")
     s.set_defaults(fn=cmd_ccgs)
 
     from . import cli_extra, cli_motion, cli_pago, cli_render

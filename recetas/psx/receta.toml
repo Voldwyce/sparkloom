@@ -1,0 +1,9 @@
+# Receta de estilo: PSX / retro 3D. El aspecto PSX ya lo da Sparkloom al generar y procesar modelos (presets psx_*,
+# texturas pequeñas con nearest, [godot] psx = true en el perfil). Esta receta solo lo documenta.
+
+nombre = "PSX / retro 3D"
+motor = "godot"
+cuando = "Juegos con estética de PlayStation 1: terror retro, low-poly de los 90."
+modelos = "Los presets psx de Sparkloom (psx, psx_item, psx_character…) al generar o procesar, y [godot] psx = true en el perfil."
+luz = "Recomendación: niebla, pocas luces, sombras simples."
+solo_documentacion = true

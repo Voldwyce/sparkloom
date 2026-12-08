@@ -73,6 +73,10 @@ def trim_silence(x: np.ndarray, sr: int = SR, thr_db: float = -50, pad_ms: float
     return x[max(0, loud[0] - pad): min(len(x), loud[-1] + pad)]
 
 
+def is_silent(x: np.ndarray, thr_db: float = -50) -> bool:
+    return not len(x) or float(np.abs(x).max()) <= 10 ** (thr_db / 20)
+
+
 def fade(x: np.ndarray, sr: int = SR, in_ms: float = 4, out_ms: float = 30) -> np.ndarray:
     x = x.copy()
     a, b = min(len(x), int(sr * in_ms / 1000)), min(len(x), int(sr * out_ms / 1000))
@@ -194,6 +198,8 @@ def process(src: Path, dest: Path, kind: str, loop: bool = False, max_s: float |
             crossfade_s: float = 1.5) -> dict:
     """Limpia y deja listo para el juego: recorte, fundidos, volumen y (opcional) bucle."""
     x = read(src)
+    if is_silent(x):
+        raise AudioError(f"{src.name} está en silencio: el modelo no generó sonido; vuelve a generarlo")
     if kind in ("sfx", "ui", "voice"):
         x = trim_silence(x, pad_ms=10 if kind != "voice" else 60)
     if max_s and len(x) > max_s * SR:
