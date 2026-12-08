@@ -55,6 +55,21 @@ def test_aplicar_cartoon_tinta(godot, tmp_path):
     assert (godot / "project.godot").read_text(encoding="utf-8").count("SparkloomEstilo=") == 1
 
 
+def test_personajes_anime(godot, tmp_path):
+    estilos.aplicar(godot, "cartoon-tinta", "stylized", _zip_stylized(tmp_path))
+    assert (godot / "addons/sparkloom_anime/anime.gdshader").is_file()
+    assert (godot / "addons/sparkloom_anime/anime_contorno.gdshader").is_file()
+    gd = (godot / "addons/sparkloom_estilo/estilo.gd").read_text(encoding="utf-8")
+    assert 'const PERSONAJE_SHADER := "res://addons/sparkloom_anime/anime.gdshader"' in gd
+    assert '"anime_sombra": Color(0.8, 0.68, 0.76, 1.0),' in gd and '"anime_borde": 0.22,' in gd
+    assert "const RAMPA := [[0.0, 0.0], [0.52, 1.0]]" in gd
+    assert "{personaje" not in gd and "{rampa}" not in gd
+    # el shader escribe POSITION: tiene que hacerlo para todas las piezas, no solo para cejas y pestañas
+    sh = (godot / "addons/sparkloom_anime/anime.gdshader").read_text(encoding="utf-8")
+    vertex = sh.split("void vertex()")[1].split("void fragment()")[0]
+    assert vertex.rstrip().rstrip("}").rstrip().endswith("POSITION = PROJECTION_MATRIX * vec4(v, 1.0);")
+
+
 def test_sin_el_zip_no_deja_nada_a_medias(godot):
     with pytest.raises(SystemExit, match="toon-forge-3d-lite"):
         estilos.aplicar(godot, "cartoon-tinta", "toonforge")

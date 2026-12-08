@@ -14,13 +14,34 @@ const TEXTURA_PARAM := "{textura_param}"
 const PARAMS := {params}
 const CONTORNO_SHADER := "{contorno_shader}"
 const CONTORNO_PARAMS := {contorno_params}
+## Personajes (sección [personajes] de la receta): shader propio para lo que cuelga de un nodo del grupo
+## "sparkloom_personaje" (SparkloomPersonaje ya lo está) o "personaje_anime" (ponlo tú, p. ej. en otro modelo).
+## Los ShaderMaterial (MToon de un VRM, por ejemplo) no se tocan.
+const PERSONAJE_SHADER := "{personaje_shader}"
+const PERSONAJE_CONTORNO := "{personaje_contorno}"
+const PERSONAJE_GLOBALES := {personaje_globales}
+const RAMPA := {rampa}
+## Qué es cada pieza, por el nombre de la malla o del material (MPFB, VRoid y nombres en español).
+const PARTES := [
+	[4, ["brow", "lash", "ceja", "pesta"]],   # cejas y pestañas: se ven por delante del flequillo
+	[5, ["eye", "iris", "ojo", "low-poly", "high-poly"]],   # globos oculares: sin sombras, sin adelantar
+	[3, ["hair", "pelo", "fringe", "bang", "flequillo"]],
+	[2, ["cabeza", "face", "head", "cara"]],
+	[1, ["cuerpo", "body", "skin", "piel"]],
+]
 
 var _shader: Shader
 var _contorno: ShaderMaterial
 var _cache := {}   # material original -> material del estilo (para no crear uno por malla)
+var _shader_pj: Shader
+var _contorno_pj: Shader
 
 
 func _ready() -> void:
+	if PERSONAJE_SHADER != "":
+		_globales_anime()
+		_shader_pj = load(PERSONAJE_SHADER)
+		_contorno_pj = load(PERSONAJE_CONTORNO) if PERSONAJE_CONTORNO != "" else null
 	_shader = load(SHADER)
 	if CONTORNO_SHADER != "":
 		_contorno = ShaderMaterial.new()
@@ -49,6 +70,9 @@ func _malla(mi: MeshInstance3D) -> void:
 		return
 	mi.set_meta("_sparkloom_estilo", true)
 	var plano := mi.mesh is PlaneMesh or mi.mesh is QuadMesh   # el contorno por malla invertida no sirve en planos
+	if _shader_pj and _es_personaje(mi):
+		_malla_personaje(mi, not plano and not mi.is_in_group("sin_contorno"))
+		return
 	var con_contorno := _contorno != null and not plano and not mi.is_in_group("sin_contorno")
 	if mi.material_override != null:
 		if mi.material_override is BaseMaterial3D:
@@ -78,5 +102,100 @@ func _estilo(orig: BaseMaterial3D, con_contorno: bool) -> Material:
 		m.set_shader_parameter(TEXTURA_PARAM, orig.albedo_texture)
 	if con_contorno:
 		m.next_pass = _contorno
+	_cache[clave] = m
+	return m
+
+
+## Cambia un valor global de los personajes en el juego: anime("anime_sombra", Color(...)), anime("anime_borde", 0.4),
+## anime("anime_rampa", textura) (una tira horizontal: izquierda = sombra, derecha = luz).
+func anime(nombre: String, valor) -> void:
+	RenderingServer.global_shader_parameter_set(nombre, valor)
+
+
+## Rampa de bandas: [[posición 0..1, gris 0..1], ...] con cortes duros (bandas limpias de anime).
+func rampa(puntos: Array, suave := 0.02) -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array()
+	g.colors = PackedColorArray()
+	var antes := 0.0
+	for i in puntos.size():
+		var p: Array = puntos[i]
+		if i > 0:   # el escalón entre la banda anterior y esta
+			g.add_point(clampf(p[0] - suave, 0.0, 1.0), Color(antes, antes, antes))
+		g.add_point(clampf(p[0] + (suave if i > 0 else 0.0), 0.0, 1.0), Color(p[1], p[1], p[1]))
+		antes = p[1]
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	return t
+
+
+func _globales_anime() -> void:
+	var tipos := {TYPE_FLOAT: RenderingServer.GLOBAL_VAR_TYPE_FLOAT, TYPE_COLOR: RenderingServer.GLOBAL_VAR_TYPE_COLOR}
+	var valores: Dictionary = PERSONAJE_GLOBALES.duplicate()
+	valores["anime_rampa"] = rampa(RAMPA)
+	for k in valores:
+		var v = valores[k]
+		if ProjectSettings.has_setting("shader_globals/" + k):   # declarado en el proyecto: solo cambia el valor
+			RenderingServer.global_shader_parameter_set(k, v)
+		elif v is Texture2D:
+			RenderingServer.global_shader_parameter_add(k, RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, v)
+		else:
+			RenderingServer.global_shader_parameter_add(k, tipos[typeof(v)], v)
+
+
+func _es_personaje(n: Node) -> bool:
+	while n:
+		if n.is_in_group("sparkloom_personaje") or n.is_in_group("personaje_anime"):
+			return true
+		n = n.get_parent()
+	return false
+
+
+func _parte(mi: MeshInstance3D, m: Material) -> int:
+	if String(mi.get_meta("sparkloom_ranura", "")) == "pelo":
+		return 3
+	var nombre := (String(mi.name) + " " + (m.resource_name if m else "")).to_lower()
+	for p in PARTES:
+		for clave in p[1]:
+			if clave in nombre:
+				return p[0]
+	return 0
+
+
+func _malla_personaje(mi: MeshInstance3D, contorno: bool) -> void:
+	for s in mi.mesh.get_surface_count():
+		var m := mi.get_surface_override_material(s)
+		if m == null:
+			m = mi.mesh.surface_get_material(s)
+		if m == null or m is BaseMaterial3D:
+			mi.set_surface_override_material(s, _estilo_personaje(m, _parte(mi, m), contorno))
+
+
+func _estilo_personaje(orig: BaseMaterial3D, parte: int, contorno: bool) -> Material:
+	if orig and orig.transparency not in [BaseMaterial3D.TRANSPARENCY_DISABLED, BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR]:
+		return orig   # transparencias de verdad (cristal, lágrimas): se quedan como están
+	var clave := [orig, parte, contorno, "pj"]
+	if _cache.has(clave):
+		return _cache[clave]
+	var recorte := 0.0
+	if orig and orig.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+		recorte = orig.alpha_scissor_threshold
+	var m := ShaderMaterial.new()
+	m.shader = _shader_pj
+	m.set_shader_parameter("parte", parte)
+	m.set_shader_parameter("albedo", orig.albedo_color if orig else Color.WHITE)
+	m.set_shader_parameter("recorte", recorte)
+	if orig and orig.albedo_texture:
+		m.set_shader_parameter("albedo_texture", orig.albedo_texture)
+	if contorno and _contorno_pj and parte < 4:
+		var c := ShaderMaterial.new()
+		c.shader = _contorno_pj
+		c.set_shader_parameter("grosor", 0.55 if parte == 2 else (0.8 if parte == 3 else 1.0))
+		c.set_shader_parameter("recorte", recorte)
+		c.set_shader_parameter("albedo", orig.albedo_color if orig else Color.WHITE)
+		if orig and orig.albedo_texture:
+			c.set_shader_parameter("albedo_texture", orig.albedo_texture)
+		m.next_pass = c
 	_cache[clave] = m
 	return m

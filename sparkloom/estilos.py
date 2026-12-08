@@ -44,6 +44,8 @@ def _gd(v) -> str:
         return repr(v)
     if isinstance(v, str):
         return v
+    if isinstance(v, list):
+        return "[" + ", ".join(_gd(x) for x in v) + "]"
     raise ValueError(f"No sé pasar {v!r} a GDScript")
 
 
@@ -110,10 +112,14 @@ def aplicar(proyecto: Path, ident: str, variante: str | None = None, desde: Path
         shutil.copytree(src, proyecto / rel, dirs_exist_ok=True)
         hecho.append(f"{rel}: copiado")
     c = r.get("contorno", {})
+    pj = r.get("personajes", {})   # shader anime propio para los personajes (los escenarios usan la variante)
     gd = PLANTILLA.read_text(encoding="utf-8")
     for k, val in {"receta": ident, "variante": variante, "shader": v["shader"], "color_param": v["color_param"],
                    "textura_param": v["textura_param"], "params": _dict_gd(v.get("params", {})),
-                   "contorno_shader": c.get("shader", ""), "contorno_params": _dict_gd(c.get("params", {}))}.items():
+                   "contorno_shader": c.get("shader", ""), "contorno_params": _dict_gd(c.get("params", {})),
+                   "personaje_shader": pj.get("shader", ""), "personaje_contorno": pj.get("contorno", ""),
+                   "personaje_globales": _dict_gd(pj.get("globales", {})),
+                   "rampa": _gd(pj.get("rampa", [[0.0, 0.0], [0.5, 1.0]]))}.items():
         gd = gd.replace("{" + k + "}", str(val))
     (proyecto / ADDON).mkdir(parents=True, exist_ok=True)
     (proyecto / ADDON / "estilo.gd").write_text(gd, encoding="utf-8")

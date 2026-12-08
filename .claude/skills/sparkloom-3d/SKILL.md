@@ -158,10 +158,19 @@ GLB. En el juego se cambian piezas sin tocar animaciones; cada prenda oculta las
 2. Prendas nuevas: genérala **sobre el cuerpo base** (misma pose y tamaño: usa una vista del cuerpo como imagen de
    entrada) y `sparkloom personaje vestir <prenda.glb> --nombre heroe [--ranura torso] --godot`: la saca fuera del
    cuerpo, le copia los pesos y dice qué zonas tapa. Revisa con `sparkloom qa` y mirando las vistas.
+   Revisa el personaje en el motor, no solo en las vistas de Blender (Godot ignora los pesos de shape keys del glTF;
+   el kit ya los hornea).
 3. En Godot: nodo `SparkloomPersonaje` (`kit_path` = el `_kit.json`): `poner(id)`, `quitar(ranura)`, `siguiente()`,
    `tinte(ranura, color)` (también "piel"), `estado()`/`aplicar_estado()` para guardar. `<nombre>_creador.tscn` es un
-   creador de personajes de ejemplo (flechas por ranura y colores).
-4. Animaciones: el rig de MPFB usa nombres tipo Unreal (pelvis, spine_01, upperarm_l...); las de Mixamo u otras
+   creador de personajes de ejemplo (flechas por ranura y colores; guarda una tarjeta PNG).
+4. Tarjetas (exploratorio): un PNG con el retrato y el personaje dentro (chunk iTXt "sparkloom", JSON por bloques
+   versionados). `sparkloom personaje tarjeta --nombre heroe --puestas camiseta melena --tintes pelo=#7a3b2e` la crea
+   con retrato de Blender; `sparkloom personaje tarjeta x.png --nombre heroe` la lee y valida contra el kit. En Godot:
+   `await personaje.guardar_tarjeta(ruta)` / `cargar_tarjeta(ruta)`; `SparkloomTarjeta` es genérico (un VRM guarda
+   su bloque "vrm" con la ruta, el sha256 y la expresión por preset de VRM 1.0).
+5. Luz de personaje: nodo `SparkloomLuzPersonaje` (sigue a la cámara, ilumina solo a los personajes con una capa
+   propia; `exclusiva = true` los aparta de las demás luces).
+6. Animaciones: el rig de MPFB usa nombres tipo Unreal (pelvis, spine_01, upperarm_l...); las de Mixamo u otras
    pásalas con `sparkloom retarget` (Rokoko).
 No uses Humanizer (addon de Godot): su repositorio es AGPL-3.0 y obligaría a publicar el código del juego.
 

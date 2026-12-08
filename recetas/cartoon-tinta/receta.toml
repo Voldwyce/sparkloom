@@ -5,13 +5,28 @@
 
 nombre = "Cartoon con tinta"
 motor = "godot"
-cuando = "Juegos 3D cartoon o anime acogedores (habitaciones, pueblos, cozy, slice of life). Escenarios y objetos; para caras y pelo anime conviene MToon con modelos VRM."
+cuando = "Juegos 3D cartoon o anime acogedores (habitaciones, pueblos, cozy, slice of life). Escenarios y objetos con la variante; los personajes (SparkloomPersonaje o grupo personaje_anime) con el shader anime propio de [personajes]. Los VRM conservan su MToon."
 modelos = "Recomendación, no se aplica sola: quedan mejor los modelos de colores planos, poco detalle y malla limpia (KayKit, Kenney, Quaternius, Meshy en estilo cartoon). Con modelos realistas o texturas fotográficas el resultado se ve raro."
 luz = "Recomendación: una luz principal direccional con sombras recortadas (shadow_blur bajo), ambiente suave, pocas luces, y tonemap lineal si los colores se ven lavados. Contorno con MSAA 4x."
 variante_por_defecto = "stylized"
 
 # Lo que viaja dentro de la receta (licencias que permiten redistribuir). Se copia tal cual al juego.
-incluidos = ["addons/print_paint_fx"]
+incluidos = ["addons/print_paint_fx", "addons/sparkloom_anime"]
+
+[personajes]   # shader anime propio de Sparkloom para personajes (grupo sparkloom_personaje o personaje_anime),
+               # con la variante que sea: rampa y sombra globales, cara plana, brillo de pelo, ojos sobre el flequillo.
+               # Los VRM con MToon (ShaderMaterial) no se tocan. En juego: SparkloomEstilo.anime("anime_borde", 0.4)
+shader = "res://addons/sparkloom_anime/anime.gdshader"
+contorno = "res://addons/sparkloom_anime/anime_contorno.gdshader"
+# rampa: [posición 0..1, luz 0..1] por banda; 0 = de espaldas a la luz, 1 = de cara. Dos bandas: sombra y luz.
+rampa = [[0.0, 0.0], [0.52, 1.0]]
+[personajes.globales]
+anime_sombra = "Color(0.8, 0.68, 0.76, 1.0)"     # sombra rosada/lavanda, nunca gris
+anime_borde = 0.22
+anime_cara_plana = 0.75
+anime_brillo_pelo = 0.0                           # banda de brillo del pelo: súbelo (0.3) con pelo de malla continua; con tarjetas (MPFB) mejor 0
+anime_linea_ancho = 1.4
+anime_linea_color = "Color(0.28, 0.16, 0.18, 1.0)"
 
 [contorno]   # Print & Paint FX Free (inkharbor, MIT): contorno de tinta con trazo grueso y fino
 shader = "res://addons/print_paint_fx/shaders/ink_hull_outline.gdshader"
