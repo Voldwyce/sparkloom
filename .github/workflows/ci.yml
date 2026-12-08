@@ -38,3 +38,21 @@ jobs:
       - name: Reglas del servidor multijugador (Colyseus)
         working-directory: engine_files/multiplayer/server
         run: npm install --no-audit --no-fund && npm test
+
+  windows:
+    # Las mismas pruebas en Windows (el usuario trabaja en Windows): sin Blender ni Godot reales.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Dependencias
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress
+          pip install -r requirements.txt
+          python -m playwright install chromium
+      - name: Pruebas
+        run: python -m pytest -q -p no:cacheprovider
