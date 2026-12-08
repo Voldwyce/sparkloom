@@ -1,5 +1,6 @@
 """earshot (oído), Lemo-Opuscar (estilos de película), Terrain3D y Jolt: sin red ni instalaciones de verdad."""
 import io
+import os
 import json
 import subprocess
 import zipfile
@@ -141,3 +142,53 @@ def test_personaje_args_base():
     assert d["modo"] == "base" and d["genero"] == 0.0 and d["peso"] == 0.4 and "edad" not in d
     assert ["hair", "long01.mhclo"] in d["assets"] and ["clothes", "female_casualsuit01.mhclo"] in d["assets"]
     assert ["eyes", "low-poly.mhclo"] in d["assets"] and d["piel"].endswith(".mhmat")
+
+
+def test_estudiar_love_y_rpgmaker(tmp_path):
+    from sparkloom import estudiar
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    import zipfile as zf
+    lov = tmp_path / "g.love"
+    with zf.ZipFile(lov, "w") as z:
+        z.writestr("main.lua", "function dano(a, d) return math.max(1, a * 2 - d) end\n")
+    (juego / "Juego.exe").write_bytes(b"MZ" + b"\0" * 5000 + lov.read_bytes())  # así van los .exe de LÖVE
+    esc = {"name": "Juego", "path": str(juego), "engine": {"key": "love2d", "label": "LÖVE"}, "anti_cheat": []}
+    r = estudiar.extraer("juego", escaneo=esc, base=tmp_path / "estudio")
+    assert r["archivos"] == 1 and "math.max" in (Path(r["codigo"]) / "main.lua").read_text(encoding="utf-8")
+    assert "no se copia" in (tmp_path / "estudio" / "juego" / "NOTAS.md").read_text(encoding="utf-8")
+    rpg = tmp_path / "rpg"
+    (rpg / "www" / "js" / "plugins").mkdir(parents=True)
+    (rpg / "www" / "data").mkdir()
+    (rpg / "www" / "data" / "Skills.json").write_text("[]", encoding="utf-8")
+    esc = {"name": "RPG", "path": str(rpg), "engine": {"key": "rpgmaker-mvmz", "label": "RPG Maker MZ"}}
+    r = estudiar.extraer("rpg", escaneo=esc, base=tmp_path / "estudio")
+    assert (Path(r["codigo"]) / "data" / "Skills.json").is_file()
+    esc = {"name": "Nativo", "path": str(rpg), "engine": {"key": "native"}, "routes": [{"route": "Ghidra"}]}
+    assert "Ghidra" in estudiar.extraer("x", escaneo=esc, base=tmp_path / "estudio")["manual"]
+
+
+def test_estudiar_avisa_anticheat(monkeypatch):
+    from sparkloom import estudiar
+    monkeypatch.setattr(estudiar, "_um", lambda args, run=None: json.dumps(
+        {"path": "/x", "engine": {"key": "unreal"}, "anti_cheat": ["EasyAntiCheat"], "playbook": "skills/a.md"}))
+    r = estudiar.escanear("juego")
+    assert r["solo_lectura"] and any("anti-cheat" in w for w in r["warnings"]) and r["guia"].endswith("a.md")
+
+
+def test_gdre_elige_zip_del_sistema(monkeypatch, tmp_path):
+    from sparkloom import estudiar
+    monkeypatch.setattr(estudiar, "EXTERNOS", tmp_path)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("gdre_tools.x86_64" if os.name != "nt" else "gdre_tools.exe", "x")
+    info = {"tag_name": "v2.0", "assets": [{"name": "GDRE_tools-v2.0-windows.zip", "browser_download_url": "w"},
+                                           {"name": "GDRE_tools-v2.0-linux.zip", "browser_download_url": "l"},
+                                           {"name": "GDRE_tools-v2.0-macos.zip", "browser_download_url": "m"}]}
+    pedidas = []
+
+    def get(url):
+        pedidas.append(url)
+        return json.dumps(info).encode() if "api.github" in url else buf.getvalue()
+    r = estudiar.instalar_gdre(get=get)
+    assert r["version"] == "v2.0" and pedidas[1] in ("w", "l", "m") and Path(r["gdre_tools"]).is_file()

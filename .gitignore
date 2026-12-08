@@ -20,3 +20,6 @@ registro/
 # pruebas locales: llevan shaders que no se pueden redistribuir (Stylized Toon Lite, Toon Forge Lite)
 pruebas/
 pruebas-3d/
+
+# estudio de juegos ajenos: nunca se sube ni se reparte
+estudio/

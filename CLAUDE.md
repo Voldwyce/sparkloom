@@ -23,5 +23,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Herramientas gratis en `externos/` (no se suben a git): `sparkloom herramienta qremeshify`, `sparkloom herramienta nodos` (nodos de ComfyUI propios: mosaico), `sparkloom herramienta spritecast`, `trompe`, `anymove`, `earshot` (efectos gratis en CPU y oídos: `sparkloom oido`), `opuscar` (estilos de película para motion), `terrain3d` (terreno de Godot), `mpfb` (MakeHuman en Blender) y `aseprite` (compila Aseprite; su EULA prohíbe repartir el ejecutable: no lo empaquetes, ni lo subas, ni lo metas en el zip de Sparkloom).
 - Código: Python 3.11+, sin dependencias pesadas (numpy, pillow, scipy). Los scripts de `blender_scripts/` corren dentro de Blender (`bpy`); `godot_files/` es GDScript para Godot 4. Tests: `python -m pytest -q`.
 - Personajes con ropa/pelo intercambiables: `sparkloom personaje base|kit|vestir` (+ `SparkloomPersonaje` en Godot). Rendimiento: `sparkloom optimizar <escena> [--aplicar]` y medir con `playtest`.
+- Estudiar cómo está hecho otro juego (ideas y sistemas, nunca copiar código ni assets): skill `sparkloom-estudiar`, `sparkloom estudiar escanear|extraer|notas`; lo extraído va a `estudio/` (fuera de git).
+- Juego o demo nuevo: empieza siempre por la skill `sparkloom-arranque` (investigar, decidir, planear).
 - Terceros integrados, versiones y licencias: `docs/TERCEROS.md`.
 - Responde en el idioma del usuario y con respuestas cortas.

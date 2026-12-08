@@ -1021,6 +1021,9 @@ def cmd_herramienta(cfg, a):
             from . import personaje  # noqa: PLC0415
             res = personaje.instalar(cfg.get("blender", "exe"), [Path(p) for p in (a.paquete or [])],
                                      solo_paquetes=a.solo_paquetes)
+        elif a.nombre in ("universal-modder", "gdre"):
+            from . import estudiar  # noqa: PLC0415
+            res = estudiar.instalar_um() if a.nombre == "universal-modder" else estudiar.instalar_gdre()
         elif a.nombre == "nodos":
             res = herramientas.install_comfy_nodes(herramientas.comfy_custom_nodes(cfg), deps=not a.sin_deps)
             res["uso"] = "textura_api.json (sparkloom material en mosaico) y audio_voice_api.json (voces Qwen3-TTS)"
@@ -1167,6 +1170,24 @@ def cmd_optimizar(cfg, a):
     try:
         res = optimizar.optimizar(exe, root, a.escena, aplicar=a.aplicar, fsr=a.fsr, minimo=a.minimo)
     except RuntimeError as e:
+        raise SystemExit(str(e)) from e
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def cmd_estudiar(cfg, a):
+    """Cómo está hecho otro juego: escanear (motor, anti-cheat, guía), extraer (solo lectura), notas, lista."""
+    from . import estudiar  # noqa: PLC0415
+    try:
+        if a.accion == "lista":
+            res = estudiar.listar()
+        elif a.accion == "notas":
+            print(estudiar.notas(a.juego or ""))
+            return
+        elif a.accion == "escanear":
+            res = estudiar.escanear(a.juego)
+        else:
+            res = estudiar.extraer(a.juego)
+    except herramientas.HerramientaError as e:
         raise SystemExit(str(e)) from e
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
@@ -1460,9 +1481,15 @@ def add_parsers(sp):
     s.add_argument("--engine")
     s.set_defaults(fn=cmd_optimizar)
 
+    s = sp.add_parser("estudiar", help="estudiar cómo está hecho otro juego (motor, código, datos) para aprender de sus sistemas sin copiar nada: lista, escanear, extraer, notas")
+    s.add_argument("accion", choices=["lista", "escanear", "extraer", "notas"])
+    s.add_argument("juego", nargs="?", help="nombre aproximado (Steam/Epic/Xbox) o carpeta del juego; notas: texto a buscar")
+    s.set_defaults(fn=cmd_estudiar)
+
     s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot)")
     s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko",
-                                      "earshot", "opuscar", "terrain3d", "mpfb"])
+                                      "earshot", "opuscar", "terrain3d", "mpfb",
+                                      "universal-modder", "gdre"])
     s.add_argument("--paquete", nargs="*", help="mpfb: zips de paquetes de assets de MakeHuman (CC0) a instalar")
     s.add_argument("--solo-paquetes", action="store_true", help="mpfb: no reinstalar la extensión")
     s.add_argument("--escuchar", action="store_true", help="earshot: añade los modelos de escucha (CPU, ~2 GB)")

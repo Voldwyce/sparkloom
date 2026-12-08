@@ -43,6 +43,9 @@ Objetivo: saber qué existe, qué funciona y qué critica la gente, **antes** de
      usuario aporte;
    - monta la lámina con `sparkloom lamina references` y mírala con Read antes de enseñarla;
    - si el usuario no quiere descargas, la lámina se hace con sus imágenes o se sustituye por enlaces.
+   Si el usuario tiene instalado alguno de los referentes y hay un sistema concreto que importa (puntuación, economía,
+   inventario, cámara, un efecto), estúdialo con la skill `sparkloom-estudiar` (ideas y fórmulas, nunca su código
+   ni sus assets) y lleva lo aprendido a la tabla.
 4. Escribe `design/investigacion.md`:
    - una tabla por juego;
    - "lo que nos llevamos" (3 a 5 ideas concretas);
@@ -70,10 +73,16 @@ porqué sacado de la investigación. Pregunta solo lo que cambie el resultado.
    `sparkloom biblioteca web ... --lamina`. Lo que identifica al juego (protagonista, personajes, objeto clave) se crea:
    de pago (Meshy) si es importante, **cada uso con el coste en créditos confirmado**, o con la IA local. Haz una lista
    con qué sale de cada sitio y decide también el método de texturas.
-5. **Presupuesto de rendimiento:** FPS objetivo (por ejemplo, 60 estables sin bajar de 50) y GPU mínima. Pregunta qué
+5. **Personajes:** si el juego deja cambiar ropa, pelo o aspecto, o tiene creador de personajes, decide ahora el
+   camino (skill `sparkloom-3d`, "Personajes modulares"): cuerpo MakeHuman (CC0, más realista y genérico) o
+   personaje propio convertido en kit. Cambiarlo después obliga a rehacer prendas y animaciones.
+6. **Presupuesto de rendimiento:** FPS objetivo (por ejemplo, 60 estables sin bajar de 50) y GPU mínima. Pregunta qué
    GPU tiene el usuario. De esto salen límites concretos: luces con sombra, resolución de espejos o reflejos,
-   iluminación horneada o en tiempo real, número de triángulos.
-6. **Addons:** antes de proponer, busca en la Asset Library del motor y en GitHub sistemas ya hechos para lo que pide
+   iluminación horneada o en tiempo real, número de triángulos. En Godot 3D, `sparkloom optimizar` comprueba cada
+   escena contra ese presupuesto en cada hito (skill `sparkloom-jugar`, "Rendimiento").
+7. **Sonido:** música y voces de ElevenLabs o locales; efectos primero de biblioteca y earshot (gratis), y earshot
+   también para revisar que cada sonido encaja (skill `sparkloom-sonido`).
+8. **Addons:** antes de proponer, busca en la Asset Library del motor y en GitHub sistemas ya hechos para lo que pide
    el juego (controlador, interacción, inventario, diálogo, red…). Para cada candidato: qué cubre, mantenimiento
    (última actualización, estrellas) y **licencia comprobada en su repositorio**. Solo MIT, BSD, Apache 2.0, zlib,
    MPL 2.0 o CC0; GPL, AGPL y "no comercial", solo si el usuario lo acepta sabiéndolo.
