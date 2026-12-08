@@ -283,8 +283,8 @@ def test_normales_sprite_y_tile(tmp_path):
     nt = np.array(Image.open(mt["normal"])).astype(int)
     assert abs(nt[:, 0].mean() - nt[:, -1].mean()) < 40     # sin costura fuerte en los bordes
     g = normales.godot_recursos(t, mt, "res://tiles", tmp_path)
-    assert 'normal_texture = ExtResource("2")' in Path(g["canvas_texture"]).read_text()
-    assert "res://tiles/tile_rugosidad.png" in Path(g["material_3d"]).read_text()
+    assert 'normal_texture = ExtResource("2")' in Path(g["canvas_texture"]).read_text(encoding="utf-8")
+    assert "res://tiles/tile_rugosidad.png" in Path(g["material_3d"]).read_text(encoding="utf-8")
 
 
 def test_limpiar_alinea_y_paleta(tmp_path):
@@ -412,7 +412,7 @@ def test_personaje_v2_y_animacion(tmp_path, monkeypatch):
                                    "--out", str(out), "--nombre", "heroe"])
     cli_pago.cmd_pixellab(None, a)
     assert (out / "heroe_south.png").is_file() and len(list(out.glob("heroe_*.png"))) == 8
-    assert json.loads((out / "heroe_east.pixellab.json").read_text())["character_id"] == "c1"
+    assert json.loads((out / "heroe_east.pixellab.json").read_text(encoding="utf-8"))["character_id"] == "c1"
     a = build_parser().parse_args(["pixellab", "animar", "--referencia", str(out / "heroe_south.png"),
                                    "--accion-texto", "walk", "--si", "--sin-biblioteca", "--out", str(out),
                                    "--nombre", "heroe-walk"])

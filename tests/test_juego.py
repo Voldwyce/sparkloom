@@ -16,14 +16,14 @@ from pathlib import Path
 from PIL import Image
 args = sys.argv[1:]
 scen = next(a.split("=", 1)[1] for a in args if a.startswith("--sparkloom-playtest="))
-data = json.loads(Path(scen).read_text())
+data = json.loads(Path(scen).read_text(encoding="utf-8"))
 out = Path(data["out_dir"]); shots = []
 for i, st in enumerate(data["steps"]):
     if "screenshot" in st:
         p = out / f"{{len(shots):02d}}_{{st['screenshot']}}.png"
         Image.new("RGB", (64, 36), (40 * i % 255, 90, 120)).save(p); shots.append(str(p))
 fails = [{{"step": s, "msg": "no existe el nodo"}} for s in data["steps"] if s.get("expect") == "/root/NoExiste"]
-(out / "report.json").write_text(json.dumps({{"screenshots": shots, "failures": fails, "fps": [{{"t": 1, "fps": 60}}]}}))
+(out / "report.json").write_text(json.dumps({{"screenshots": shots, "failures": fails, "fps": [{{"t": 1, "fps": 60}}]}}), encoding="utf-8")
 if "--write-movie" in args:
     mv = args[args.index("--write-movie") + 1]
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=3",
@@ -37,30 +37,41 @@ sys.exit(1 if fails else 0)
 '''
 
 
+def fake_exe(ruta: Path, script: str) -> Path:
+    """Un ejecutable falso que funcione en Linux, macOS y Windows (en Windows, un .cmd que llama a Python)."""
+    if sys.platform == "win32":
+        py = ruta.with_suffix(".py")
+        py.write_text(script.split("\n", 1)[1], encoding="utf-8")
+        cmd = ruta.with_suffix(".cmd")
+        cmd.write_text(f'@"{sys.executable}" "{py}" %*\r\n', encoding="utf-8")
+        return cmd
+    ruta.write_text(script, encoding="utf-8")
+    ruta.chmod(ruta.stat().st_mode | stat.S_IEXEC)
+    return ruta
+
+
 @pytest.fixture()
 def game(tmp_path):
     proj = tmp_path / "juego"
     proj.mkdir()
-    (proj / "project.godot").write_text('[application]\nconfig/name="Prueba"\n\n[autoload]\n\nOtro="*res://o.gd"\n')
-    exe = tmp_path / "godot"
-    exe.write_text(FAKE_GODOT.format(py=sys.executable))
-    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    (proj / "project.godot").write_text('[application]\nconfig/name="Prueba"\n\n[autoload]\n\nOtro="*res://o.gd"\n', encoding="utf-8")
+    exe = fake_exe(tmp_path / "godot", FAKE_GODOT.format(py=sys.executable))
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{proj.as_posix()}"\n'
-                   f'exe = "{exe.as_posix()}"\n')
+                   f'exe = "{exe.as_posix()}"\n', encoding="utf-8")
     return tmp_path, proj, cfg
 
 
 def test_autoload_registration(tmp_path):
     pg = tmp_path / "project.godot"
-    pg.write_text('[application]\n\n[autoload]\n\nOtro="*res://o.gd"\n\n[display]\nx=1\n')
+    pg.write_text('[application]\n\n[autoload]\n\nOtro="*res://o.gd"\n\n[display]\nx=1\n', encoding="utf-8")
     assert playtest.register_autoload(pg) and not playtest.register_autoload(pg)
-    txt = pg.read_text()
+    txt = pg.read_text(encoding="utf-8")
     assert txt.count("SparkloomPlaytest=") == 1 and 'Otro="*res://o.gd"' in txt and "[display]" in txt
     pg2 = tmp_path / "p2.godot"
-    pg2.write_text("[application]\n")
+    pg2.write_text("[application]\n", encoding="utf-8")
     playtest.register_autoload(pg2)
-    assert "[autoload]" in pg2.read_text()
+    assert "[autoload]" in pg2.read_text(encoding="utf-8")
 
 
 def test_scenario_and_log():
@@ -70,11 +81,11 @@ def test_scenario_and_log():
     p = playtest.parse_log(log)
     assert p["errores"] == ["boom at: f (res://a.gd:1)"] and p["avisos"] == ["w"] and p["terminado"]
     cmd = playtest.command("godot", Path("/p"), Path("/s.json"), Path("/m.avi"))
-    assert "--write-movie" in cmd and cmd[-1] == "--sparkloom-playtest=/s.json" and cmd[-2] == "--"
+    assert "--write-movie" in cmd and cmd[-1] == f"--sparkloom-playtest={Path('/s.json')}" and cmd[-2] == "--"
 
 
 def test_gdscript_present():
-    gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text()
+    gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text(encoding="utf-8")
     for k in ("--sparkloom-playtest=", "save_png", "Input.parse_input_event", "report.json", "get_tree().quit"):
         assert k in gd
     # lo que devuelve un "call" llega al informe y "equals" lo comprueba
@@ -84,12 +95,12 @@ def test_gdscript_present():
 def test_playtest_run(game, capsys):
     tmp, proj, cfg = game
     scen = tmp / "esc.toml"
-    scen.write_text('[[steps]]\nwait = 0.5\n[[steps]]\nscreenshot = "menu"\n[[steps]]\nexpect = "/root/NoExiste"\n')
+    scen.write_text('[[steps]]\nwait = 0.5\n[[steps]]\nscreenshot = "menu"\n[[steps]]\nexpect = "/root/NoExiste"\n', encoding="utf-8")
     rc = cli.main(["--config", str(cfg), "playtest", str(scen)])
     res = json.loads(capsys.readouterr().out)
     assert rc == 1 and not res["ok"] and res["fallos"] and len(res["capturas"]) == 1
     assert (proj / "addons/sparkloom_playtest/sparkloom_playtest.gd").is_file()
-    assert "SparkloomPlaytest=" in (proj / "project.godot").read_text()
+    assert "SparkloomPlaytest=" in (proj / "project.godot").read_text(encoding="utf-8")
     rc = cli.main(["--config", str(cfg), "playtest", "--seconds", "2"])
     res = json.loads(capsys.readouterr().out)
     assert rc == 0 and res["ok"] and Path(res["hoja"]).is_file()
@@ -139,20 +150,20 @@ def test_notes(tmp_path):
 def test_publish_check(tmp_path):
     root = tmp_path / "juego"
     (root / "assets").mkdir(parents=True)
-    (root / "project.godot").write_text('[application]\nconfig/name="X"\n')
+    (root / "project.godot").write_text('[application]\nconfig/name="X"\n', encoding="utf-8")
     (root / "assets" / "Mala Imagen.png").write_bytes(b"x")
-    (root / "config.gd").write_text('var k = "sk-ant-abcdefghijklmnopqrstuvwxyz123456"\n')
-    (root / ".env").write_text("A=1")
+    (root / "config.gd").write_text('var k = "sk-ant-abcdefghijklmnopqrstuvwxyz123456"\n', encoding="utf-8")
+    (root / ".env").write_text("A=1", encoding="utf-8")
     (root / ".godot").mkdir()
-    (root / ".godot" / "cache.json").write_text('"sk-ant-abcdefghijklmnopqrstuvwxyz000000"')
+    (root / ".godot" / "cache.json").write_text('"sk-ant-abcdefghijklmnopqrstuvwxyz000000"', encoding="utf-8")
     wf = tmp_path / "audio_music_api.json"
-    wf.write_text('{"1": {"inputs": {"ckpt_name": "ace_step_v1.5_turbo.safetensors"}}}')
+    wf.write_text('{"1": {"inputs": {"ckpt_name": "ace_step_v1.5_turbo.safetensors"}}}', encoding="utf-8")
     wf2 = tmp_path / "concept_api.json"
-    wf2.write_text('{"1": {"inputs": {"unet_name": "flux-2-klein-9b.safetensors"}}}')
+    wf2.write_text('{"1": {"inputs": {"unet_name": "flux-2-klein-9b.safetensors"}}}', encoding="utf-8")
     out = tmp_path / "out" / "a"
     out.mkdir(parents=True)
     (out / "sparkloom_log.jsonl").write_text(json.dumps({"step": "audio_music", "workflow": "audio_music"}) + "\n" +
-                                         json.dumps({"step": "concept"}) + "\n")
+                                         json.dumps({"step": "concept"}) + "\n", encoding="utf-8")
     res = publish.check(root, [tmp_path / "out"], [wf, wf2], naming="snake")
     assert [s["archivo"] for s in res["secretos"]] == ["config.gd"]
     assert any(f["archivo"] == ".env" for f in res["prohibidos"])
@@ -232,13 +243,13 @@ MANIFEST = """# Asset Manifest
 def ccgs_proj(tmp_path):
     root = tmp_path / "MiJuego"
     (root / ".claude").mkdir(parents=True)
-    (root / "project.yaml").write_text("schema_version: 1\nengine:\n  name: Godot\n  version: '4.5'\n")
-    (root / "project.godot").write_text("[application]\n")
+    (root / "project.yaml").write_text("schema_version: 1\nengine:\n  name: Godot\n  version: '4.5'\n", encoding="utf-8")
+    (root / "project.godot").write_text("[application]\n", encoding="utf-8")
     (root / "design/assets/specs").mkdir(parents=True)
-    (root / "design/assets/specs/player-assets.md").write_text(SPEC)
-    (root / "design/assets/asset-manifest.md").write_text(MANIFEST)
+    (root / "design/assets/specs/player-assets.md").write_text(SPEC, encoding="utf-8")
+    (root / "design/assets/asset-manifest.md").write_text(MANIFEST, encoding="utf-8")
     (root / "design/art").mkdir(parents=True)
-    (root / "design/art/art-bible.md").write_text("Primary #1A2B3C, accent #FF8800 and #ff8800 again, #FFFFFF")
+    (root / "design/art/art-bible.md").write_text("Primary #1A2B3C, accent #FF8800 and #ff8800 again, #FFFFFF", encoding="utf-8")
     return root
 
 
@@ -257,7 +268,7 @@ def test_ccgs_specs_batch_status(ccgs_proj, tmp_path):
     assert parsed["sfx"][0]["asset_id"] == "ASSET-002"
     touched = ccgs.set_status(ccgs_proj, "ASSET-002", "In Progress")
     assert len(touched) == 2
-    assert "| ASSET-002 | Sword Swing | Audio | In Progress |" in (ccgs_proj / "design/assets/asset-manifest.md").read_text()
+    assert "| ASSET-002 | Sword Swing | Audio | In Progress |" in (ccgs_proj / "design/assets/asset-manifest.md").read_text(encoding="utf-8")
     again = ccgs.parse_specs(ccgs_proj)
     assert again[1]["estado"] == "In Progress" and again[0]["estado"] == "Needed"
     assert ccgs.engine(ccgs_proj) == "godot"
@@ -270,7 +281,7 @@ def test_provenance(ccgs_proj):
     f.write_bytes(b"x")
     ccgs.add_provenance(ccgs_proj, [f], "Sparkloom", ["ACE-Step"])
     ccgs.add_provenance(ccgs_proj, [f], "Sparkloom", ["Stable Audio"])
-    txt = (ccgs_proj / "assets/provenance.yaml").read_text()
+    txt = (ccgs_proj / "assets/provenance.yaml").read_text(encoding="utf-8")
     assert txt.count("- path: assets/sfx/a.ogg") == 1 and "Stable Audio" in txt and "origin: ai" in txt
 
 
@@ -279,7 +290,7 @@ def test_link_profile_and_naming(ccgs_proj, tmp_path, monkeypatch):
     import tomllib
     p = tomllib.loads(toml)
     assert p["project"] == {"engine": "godot", "naming": "snake"} and p["godot"]["assets_subdir"] == "assets"
-    (ccgs_proj / "project.yaml").write_text("engine:\n  name: Unity\n")
+    (ccgs_proj / "project.yaml").write_text("engine:\n  name: Unity\n", encoding="utf-8")
     p = tomllib.loads(ccgs.profile_toml(ccgs_proj, "x"))
     assert p["project"]["naming"] == "pascal" and p["godot"]["assets_subdir"] == "Assets/Sparkloom"
     monkeypatch.setattr(cli, "NAMING", "pascal")

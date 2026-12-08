@@ -15,7 +15,7 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "blender_scripts"
 
 def run_script(name, args, tmp_path):
     argfile = tmp_path / "args.json"
-    argfile.write_text(json.dumps(args))
+    argfile.write_text(json.dumps(args), encoding="utf-8")
     old = sys.argv
     sys.argv = ["blender", "--", str(argfile)]
     buf = io.StringIO()

@@ -73,7 +73,7 @@ def test_detect(tmp_path, files, expected):
     for rel, txt in files.items():
         p = tmp_path / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(txt)
+        p.write_text(txt, encoding="utf-8")
     got = engines.detect(tmp_path)
     assert got[0] == expected[0] and (expected[1] is None or got[1] == expected[1])
 
@@ -89,7 +89,7 @@ def test_web_install(tmp_path):
     sub = engines.assets_dir(proj, engines.get("web"))
     assert sub == "public/assets/sparkloom"
     r = engines.install(proj, sub, "sprites", "heroe", [sh], "web")
-    tp = json.loads((proj / sub / "sprites/heroe/heroe_sheet.json").read_text())
+    tp = json.loads((proj / sub / "sprites/heroe/heroe_sheet.json").read_text(encoding="utf-8"))
     assert tp["animations"]["walk_s"] == ["walk_s_000", "walk_s_001", "walk_s_002"]
     assert tp["frames"]["walk_s_001"]["frame"] == {"x": 16, "y": 24, "w": 16, "h": 24}  # filas por orden alfabético
     assert tp["meta"]["image"] == "heroe_sheet.png" and tp["meta"]["sparkloom"]["fps"] == 10
@@ -103,13 +103,13 @@ def test_web_install(tmp_path):
                     transcode=lambda a, b: audio.write(Path(b), audio.read(Path(a))), extra={"variaciones": True})
     m4a = proj / sub / "audio/sfx/golpe/golpe_01.m4a"
     assert m4a.is_file() and 0.4 < audio.analyze(audio.read(m4a))["segundos"] < 0.7
-    man = json.loads((proj / sub / "sparkloom_manifest.json").read_text())["assets"]
+    man = json.loads((proj / sub / "sparkloom_manifest.json").read_text(encoding="utf-8"))["assets"]
     assert man["models/cofre"]["colision"] == "models/cofre/cofre_collision.glb"
     assert man["audio/sfx/golpe"]["audio"] == [["audio/sfx/golpe/golpe_01.ogg", "audio/sfx/golpe/golpe_01.m4a"]]
     assert man["sprites/heroe"]["atlas"] == "sprites/heroe/heroe_sheet.json"
     js = proj / sub / "_sparkloom/sparkloom.js"
-    assert js.is_file() and "__SPARKLOOM_ASSETS__" not in js.read_text()
-    assert "/" + sub in js.read_text()
+    assert js.is_file() and "__SPARKLOOM_ASSETS__" not in js.read_text(encoding="utf-8")
+    assert "/" + sub in js.read_text(encoding="utf-8")
     if shutil.which("node"):
         assert subprocess.run(["node", "--check", str(js)]).returncode == 0
     assert r["entrada"]["animaciones"] == {"idle_s": 3, "walk_s": 3}
@@ -123,7 +123,7 @@ def test_unity_install(tmp_path):
     sh = make_sheet(src)
     engines.install(proj, "Assets/Sparkloom", "sprites", "Heroe", [sh], "unity", ppu=16)
     meta_f = proj / "Assets/Sparkloom/sprites/Heroe/heroe_sheet.png.meta"
-    meta = meta_f.read_text()
+    meta = meta_f.read_text(encoding="utf-8")
     guid = meta.split("guid: ")[1].split()[0]
     assert len(guid) == 32 and "spriteMode: 2" in meta and "filterMode: 0" in meta
     assert meta.count("    - serializedVersion: 2") == 6 and "spritePixelsToUnits: 16" in meta
@@ -131,7 +131,7 @@ def test_unity_install(tmp_path):
     first = meta.split("name: heroe_sheet_idle_s_000")[1]
     assert "        y: 24" in first.split("alignment")[0]
     engines.install(proj, "Assets/Sparkloom", "sprites", "Heroe", [sh], "unity", ppu=16)
-    assert meta_f.read_text().split("guid: ")[1].split()[0] == guid   # el GUID no cambia al reinstalar
+    assert meta_f.read_text(encoding="utf-8").split("guid: ")[1].split()[0] == guid   # el GUID no cambia al reinstalar
     glb = src / "Cofre.glb"
     glb.write_bytes(b"x")
     calls = []
@@ -163,7 +163,7 @@ def test_unreal_and_defold_and_love(tmp_path):
     assert (ue / "Content/Sparkloom/_sparkloom/sparkloom_unreal_import.py").is_file()
     df = tmp_path / "df"
     engines.install(df, "assets/sparkloom", "sprites", "heroe", [sh], "defold")
-    atlas = (df / "assets/sparkloom/sprites/heroe/heroe_sheet.atlas").read_text()
+    atlas = (df / "assets/sparkloom/sprites/heroe/heroe_sheet.atlas").read_text(encoding="utf-8")
     assert 'id: "walk_s"' in atlas and 'image: "/assets/sparkloom/sprites/heroe/heroe_sheet_frames/walk_s_002.png"' in atlas
     assert (df / "assets/sparkloom/sprites/heroe/heroe_sheet_frames/walk_s_002.png").is_file()
     lv = tmp_path / "love"
@@ -189,7 +189,7 @@ def test_tiled_tsx(tmp_path):
 def test_link_any_project(tmp_path, monkeypatch, capsys):
     proj = tmp_path / "mi-juego-three"
     (proj / "public").mkdir(parents=True)
-    (proj / "package.json").write_text('{"dependencies": {"three": "0.180.0", "vite": "7"}}')
+    (proj / "package.json").write_text('{"dependencies": {"three": "0.180.0", "vite": "7"}}', encoding="utf-8")
     prof_dir = tmp_path / "profiles"
     prof_dir.mkdir()
     monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
@@ -197,7 +197,7 @@ def test_link_any_project(tmp_path, monkeypatch, capsys):
     cli.main(["link", str(proj)])
     res = json.loads(capsys.readouterr().out)
     assert res["framework"] == "three" and "Web" in res["motor"]
-    p = tomllib.loads((prof_dir / "mi-juego-three.toml").read_text())
+    p = tomllib.loads((prof_dir / "mi-juego-three.toml").read_text(encoding="utf-8"))
     assert p["project"] == {"engine": "web", "naming": "kebab", "framework": "three"}
     assert p["godot"]["assets_subdir"] == "public/assets/sparkloom" and "web" in p
     t = tomllib.loads(ccgs.profile_toml(proj, "x", eng="unreal"))
@@ -213,13 +213,13 @@ def test_web_playtest_cli(tmp_path, capsys):
 const gl=document.getElementById('c').getContext('webgl2'); window.ok=!!gl; let x=0;
 addEventListener('keydown',e=>{ if(e.code==='KeyD') x+=10; window.x=x; });
 function f(){ if(gl){gl.clearColor(0.1,0.5,0.2,1);gl.clear(gl.COLOR_BUFFER_BIT);} requestAnimationFrame(f);} f();
-</script>""")
+</script>""", encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[project]\nengine = "web"\n'
-                   f'[godot]\nproject = "{proj.as_posix()}"\n')
+                   f'[godot]\nproject = "{proj.as_posix()}"\n', encoding="utf-8")
     scen = tmp_path / "e.toml"
     scen.write_text('[keys]\nright = "D"\n[[steps]]\nwait = 0.3\n[[steps]]\naction = "right"\n'
-                    '[[steps]]\nscreenshot = "gl"\n[[steps]]\nexpect = "js:window.ok && window.x >= 10"\n')
+                    '[[steps]]\nscreenshot = "gl"\n[[steps]]\nexpect = "js:window.ok && window.x >= 10"\n', encoding="utf-8")
     try:
         rc = cli.main(["--config", str(cfg), "record", str(scen), "--resolution", "640x360"])
     except SystemExit as e:  # sin navegador en esta máquina
@@ -242,22 +242,22 @@ def repo_tmp(tmp_path, monkeypatch):
 def test_new_from_template(repo_tmp, capsys):
     tpl = repo_tmp / "plantilla"
     (tpl / ".claude").mkdir(parents=True)
-    (tpl / "project.yaml").write_text("schema_version: 1\n")
-    (tpl / "CLAUDE.md").write_text("# CCGS\n")
-    (tpl / ".claude/settings.json").write_text('{"hooks": {}}')
-    (tpl / ".gitignore").write_text(".claude/settings.local.json\n")
+    (tpl / "project.yaml").write_text("schema_version: 1\n", encoding="utf-8")
+    (tpl / "CLAUDE.md").write_text("# CCGS\n", encoding="utf-8")
+    (tpl / ".claude/settings.json").write_text('{"hooks": {}}', encoding="utf-8")
+    (tpl / ".gitignore").write_text(".claude/settings.local.json\n", encoding="utf-8")
     cli.main(["new", "Mi Juego", "--template", str(tpl), "--engine", "phaser", "--dir", str(repo_tmp / "juegos")])
     res = json.loads(capsys.readouterr().out)
     dest = repo_tmp / "juegos" / "mi-juego"
     assert (dest / "CLAUDE.md").is_file() and res["perfil"]["ccgs"]
-    loc = json.loads((dest / ".claude/settings.local.json").read_text())
+    loc = json.loads((dest / ".claude/settings.local.json").read_text(encoding="utf-8"))
     assert loc["enabledPlugins"] == {"sparkloom@sparkloom": True, "router@awesome-gamedev-agent-skills": True,
                                      "web-engines@awesome-gamedev-agent-skills": True, "pixelfx@pixelfx": True}
     assert loc["extraKnownMarketplaces"]["awesome-gamedev-agent-skills"]["source"]["repo"] == \
         "gamedev-skills/awesome-gamedev-agent-skills"
     assert loc["extraKnownMarketplaces"]["sparkloom"]["source"]["source"] == "directory"
-    assert json.loads((dest / ".claude/settings.json").read_text()) == {"hooks": {}}   # la de CCGS intacta
-    p = tomllib.loads((repo_tmp / "profiles/mi-juego.toml").read_text())
+    assert json.loads((dest / ".claude/settings.json").read_text(encoding="utf-8")) == {"hooks": {}}   # la de CCGS intacta
+    p = tomllib.loads((repo_tmp / "profiles/mi-juego.toml").read_text(encoding="utf-8"))
     assert p["project"]["engine"] == "web" and p["project"]["framework"] == "phaser"
     assert p["ccgs"]["root"].endswith("mi-juego") and p["web"]["start"] == "npm run dev"
     assert any("/setup-engine web" in s for s in res["siguiente"])
@@ -272,19 +272,19 @@ def test_new_uses_bundled_ccgs_without_network(repo_tmp, capsys, monkeypatch):
     tpl = repo_tmp / "copia_ccgs"
     orig = repo_tmp / "ccgs_original"
     (orig / ".claude/skills/start").mkdir(parents=True)
-    (orig / ".claude/skills/start/SKILL.md").write_text("# start\n")
+    (orig / ".claude/skills/start/SKILL.md").write_text("# start\n", encoding="utf-8")
     (orig / ".claude/engines/web").mkdir(parents=True)
-    (orig / ".claude/engines/web/.gitignore").write_text("node_modules/\n")
+    (orig / ".claude/engines/web/.gitignore").write_text("node_modules/\n", encoding="utf-8")
     (orig / "src").mkdir()
-    (orig / "src/.gitkeep").write_text("")
-    (orig / "src/CLAUDE.md").write_text("# src\n")
-    (orig / "CLAUDE.md").write_text("# CCGS\n")
-    (orig / "project.yaml").write_text("schema_version: 1\n")
-    (orig / ".gitignore").write_text("build/\n")
+    (orig / "src/.gitkeep").write_text("", encoding="utf-8")
+    (orig / "src/CLAUDE.md").write_text("# src\n", encoding="utf-8")
+    (orig / "CLAUDE.md").write_text("# CCGS\n", encoding="utf-8")
+    (orig / "project.yaml").write_text("schema_version: 1\n", encoding="utf-8")
+    (orig / ".gitignore").write_text("build/\n", encoding="utf-8")
     (orig / ".git").mkdir()
-    (orig / ".git/HEAD").write_text("ref: refs/heads/main\n")
+    (orig / ".git/HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
     newgame.guardar_plantilla(orig, tpl)
-    (tpl / "ORIGEN.toml").write_text('version = "v0"\n')
+    (tpl / "ORIGEN.toml").write_text('version = "v0"\n', encoding="utf-8")
     # guardada, nada se llama como algo que Claude Code o git lean dentro de Sparkloom
     assert (tpl / "_claude/skills/start/SKILL.md").is_file() and (tpl / "_CLAUDE.md").is_file()
     assert (tpl / "src/_CLAUDE.md").is_file() and (tpl / "_claude/engines/web/_gitignore").is_file()
@@ -301,36 +301,36 @@ def test_new_uses_bundled_ccgs_without_network(repo_tmp, capsys, monkeypatch):
     dest = repo_tmp / "juegos" / "con-copia"
     assert (dest / ".claude/skills/start/SKILL.md").is_file() and (dest / "CLAUDE.md").is_file()
     assert (dest / "src/CLAUDE.md").is_file() and (dest / ".claude/engines/web/.gitignore").is_file()
-    assert (dest / ".gitignore").read_text().startswith("build/") and (dest / "src/.gitkeep").is_file()
+    assert (dest / ".gitignore").read_text(encoding="utf-8").startswith("build/") and (dest / "src/.gitkeep").is_file()
     assert not (dest / "ORIGEN.toml").exists() and not list(dest.rglob("_claude"))
     assert res["perfil"]["ccgs"]
     # la capa de Sparkloom encima: normas copiadas e importadas una sola vez al final de CLAUDE.md
-    claude = (dest / "CLAUDE.md").read_text()
+    claude = (dest / "CLAUDE.md").read_text(encoding="utf-8")
     assert claude.startswith("# CCGS") and claude.count("@.claude/sparkloom/normas.md") == 1
     assert (dest / ".claude/sparkloom/normas.md").is_file()
     assert any("capa de Sparkloom" in s for s in res["pasos"])
-    assert (tpl / "_CLAUDE.md").read_text() == "# CCGS\n"   # la copia original no se toca
+    assert (tpl / "_CLAUDE.md").read_text(encoding="utf-8") == "# CCGS\n"   # la copia original no se toca
 
 
 def test_capa_sparkloom_solo_anade_y_avisa_si_no_encaja(tmp_path):
     from sparkloom import newgame
     capa = tmp_path / "capa"
     (capa / "archivos/_claude/sparkloom").mkdir(parents=True)
-    (capa / "archivos/_claude/sparkloom/normas.md").write_text("# normas\n")
+    (capa / "archivos/_claude/sparkloom/normas.md").write_text("# normas\n", encoding="utf-8")
     (capa / "anexos.toml").write_text(
-        '[[anexo]]\narchivo = "CLAUDE.md"\nancla = "## Reglas\\n"\ntexto = "<!-- sparkloom -->\\nnuestro\\n"\n')
+        '[[anexo]]\narchivo = "CLAUDE.md"\nancla = "## Reglas\\n"\ntexto = "<!-- sparkloom -->\\nnuestro\\n"\n', encoding="utf-8")
     juego = tmp_path / "juego"
     juego.mkdir()
-    (juego / "CLAUDE.md").write_text("# CCGS\n## Reglas\nsuyas\n")
+    (juego / "CLAUDE.md").write_text("# CCGS\n## Reglas\nsuyas\n", encoding="utf-8")
     hecho = newgame.aplicar_capa(juego, capa)
     assert ".claude/sparkloom/normas.md" in hecho
-    assert (juego / "CLAUDE.md").read_text() == "# CCGS\n## Reglas\n<!-- sparkloom -->\nnuestro\nsuyas\n"
+    assert (juego / "CLAUDE.md").read_text(encoding="utf-8") == "# CCGS\n## Reglas\n<!-- sparkloom -->\nnuestro\nsuyas\n"
     newgame.aplicar_capa(juego, capa)   # dos veces no duplica
-    assert (juego / "CLAUDE.md").read_text().count("nuestro") == 1
-    (juego / "CLAUDE.md").write_text("# CCGS v2\nsin ancla\n")   # una versión nueva de CCGS cambió el texto
+    assert (juego / "CLAUDE.md").read_text(encoding="utf-8").count("nuestro") == 1
+    (juego / "CLAUDE.md").write_text("# CCGS v2\nsin ancla\n", encoding="utf-8")   # una versión nueva de CCGS cambió el texto
     with pytest.raises(SystemExit, match="no encaja"):
         newgame.aplicar_capa(juego, capa)
-    assert (juego / "CLAUDE.md").read_text() == "# CCGS v2\nsin ancla\n"   # no se rompe nada
+    assert (juego / "CLAUDE.md").read_text(encoding="utf-8") == "# CCGS v2\nsin ancla\n"   # no se rompe nada
 
 
 def test_capa_real_encaja_con_la_copia_de_ccgs(tmp_path):
@@ -341,7 +341,7 @@ def test_capa_real_encaja_con_la_copia_de_ccgs(tmp_path):
     juego = tmp_path / "juego"
     newgame.clone_template(str(newgame.PLANTILLA_CCGS), juego)
     newgame.aplicar_capa(juego)
-    assert "@.claude/sparkloom/normas.md" in (juego / "CLAUDE.md").read_text()
+    assert "@.claude/sparkloom/normas.md" in (juego / "CLAUDE.md").read_text(encoding="utf-8")
     assert (juego / ".claude/sparkloom/normas.md").is_file()
 
 
@@ -358,12 +358,12 @@ def test_new_without_template(repo_tmp, capsys, engine, expect):
     dest = repo_tmp / f"prueba-{engine}"
     for rel in expect:
         assert (dest / rel).is_file(), rel
-    p = tomllib.loads((repo_tmp / f"profiles/prueba-{engine}.toml").read_text())
+    p = tomllib.loads((repo_tmp / f"profiles/prueba-{engine}.toml").read_text(encoding="utf-8"))
     assert p["project"]["engine"] == engines.get(engine).id
     if engine == "godot":
-        assert "SparkloomPlaytest=" in (dest / "project.godot").read_text()
+        assert "SparkloomPlaytest=" in (dest / "project.godot").read_text(encoding="utf-8")
     if engine == "three":
-        pkg = json.loads((dest / "package.json").read_text())
+        pkg = json.loads((dest / "package.json").read_text(encoding="utf-8"))
         assert "three" in pkg["dependencies"] and pkg["scripts"]["dev"] == "vite"
         if shutil.which("node"):
             for js in ("src/main.js", "src/sparkloom/sparkloom.js"):

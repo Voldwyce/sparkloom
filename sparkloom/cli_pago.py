@@ -214,7 +214,7 @@ def cmd_pixellab(cfg, a):
             rutas += nuevas
         tipo = "sprite"
     elif a.accion == "v2":
-        cuerpo = json.loads(Path(a.cuerpo).read_text()) if a.cuerpo and Path(a.cuerpo).is_file() else json.loads(a.cuerpo or "{}")
+        cuerpo = json.loads(Path(a.cuerpo).read_text(encoding="utf-8")) if a.cuerpo and Path(a.cuerpo).is_file() else json.loads(a.cuerpo or "{}")
         pago.aprobar("pixellab", f"v2/{a.endpoint}", "según el endpoint (ver PixelLab)", a.si)
         rutas = p.llamar_v2(a.endpoint, cuerpo, d, nombre)
         tipo = "animacion" if "anim" in a.endpoint else "sprite"

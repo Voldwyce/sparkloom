@@ -93,7 +93,7 @@ def test_aplicar_sustituye_y_anota_la_version(upstream):
     res = ccgs_update.actualizar("v1.1.0", aplicar=True, plantilla=plantilla, capa=capa)
     assert res["aplicado"]
     assert (plantilla / "_claude/skills/nuevo/SKILL.md").is_file() and not (plantilla / "_claude/skills/viejo").exists()
-    assert (plantilla / "_claude/skills/start/SKILL.md").read_text() == "start v2\n"
+    assert (plantilla / "_claude/skills/start/SKILL.md").read_text(encoding="utf-8") == "start v2\n"
     assert (plantilla / "_CLAUDE.md").is_file() and not (plantilla / ".claude").exists()
     org = (plantilla / "ORIGEN.toml").read_text(encoding="utf-8")
     assert 'version = "v1.1.0"' in org and "# cabecera que se conserva" in org and "commit = " in org

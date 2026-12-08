@@ -25,7 +25,7 @@ def proj(tmp_path, monkeypatch):
     p = tmp_path / "real"
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{p.as_posix()}"\n'
-                   f'assets_subdir = "assets/sparkloom"\nexe = "{GODOT}"\n')
+                   f'assets_subdir = "assets/sparkloom"\nexe = "{GODOT}"\n', encoding="utf-8")
     return p, cfg
 
 
@@ -58,7 +58,7 @@ def test_playtest_and_control(proj, capsys):
     rc = cli.main(["--config", str(cfg), "playtest", "--seconds", "2"])
     res = j(capsys)
     assert rc == 0 and res["ok"] and len(res["capturas"]) == 2, res
-    assert "SparkloomPlaytest=" in (p / "project.godot").read_text()
+    assert "SparkloomPlaytest=" in (p / "project.godot").read_text(encoding="utf-8")
     cli.main(["--config", str(cfg), "play", "start"])
     res = j(capsys)
     try:

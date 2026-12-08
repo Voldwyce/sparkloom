@@ -152,7 +152,7 @@ def serve(cfg_path: str):
             self.wfile.write(raw)
 
     srv = HTTPServer(("127.0.0.1", cfg["port"]), H)   # un hilo: Playwright exige el mismo hilo
-    (out / "listo").write_text("1")
+    (out / "listo").write_text("1", encoding="utf-8")
     try:
         while state["running"]:
             srv.handle_request()
@@ -170,7 +170,7 @@ def start(engine: str, project: Path, out: Path, **opts) -> dict:
     port = _free_port()
     cfg = {"engine": engine, "project": str(project), "out": str(out), "port": port, **opts}
     (out / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
-    log = open(out / "servidor.log", "w")
+    log = open(out / "servidor.log", "w", encoding="utf-8")
     kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent) + os.pathsep +
            os.environ.get("PYTHONPATH", "")}
@@ -179,7 +179,7 @@ def start(engine: str, project: Path, out: Path, **opts) -> dict:
     t0 = time.time()
     while not (out / "listo").is_file():
         if proc.poll() is not None or time.time() - t0 > 120:
-            raise SystemExit("La sesión no arrancó: " + (out / "servidor.log").read_text()[-800:])
+            raise SystemExit("La sesión no arrancó: " + (out / "servidor.log").read_text(encoding="utf-8")[-800:])
         time.sleep(0.3)
     sess.write_text(json.dumps({"port": port, "pid": proc.pid, "engine": engine}), encoding="utf-8")
     first = request(out, {"steps": [{"wait": 1.0}], "tag": "inicio"})
@@ -190,7 +190,7 @@ def request(out: Path, body: dict, path: str = "/do", timeout: float = 300) -> d
     sess = out / SESSION
     if not sess.is_file():
         raise SystemExit("No hay partida abierta: `sparkloom play start`")
-    port = json.loads(sess.read_text())["port"]
+    port = json.loads(sess.read_text(encoding="utf-8"))["port"]
     req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:

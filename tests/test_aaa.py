@@ -177,7 +177,7 @@ bpy.ops.export_scene.gltf(filepath=r"{scene}", export_format="GLB")
 """], check=True, capture_output=True)
     args = tmp_path / "a.json"
     args.write_text(json.dumps({"input": str(scene), "output": str(tmp_path / "o.glb"),
-                                "lightmap": str(tmp_path / "lm.png"), "size": 128, "samples": 4}))
+                                "lightmap": str(tmp_path / "lm.png"), "size": 128, "samples": 4}), encoding="utf-8")
     p = subprocess.run([sys.executable, str(ROOT / "blender_scripts" / "bake_lightmap.py"), "--", str(args)],
                        capture_output=True, text=True, env={**os.environ})
     line = [x for x in p.stdout.splitlines() if x.startswith("SPARKLOOM_RESULT ")]
@@ -233,7 +233,7 @@ def test_motor_blender_plan():
 def test_vfx_blender_ruido_en_bucle(tmp_path):
     args = tmp_path / "a.json"
     args.write_text(json.dumps({"modo": "ruido", "tipo": "fuego", "out_dir": str(tmp_path / "f"), "frames": 4,
-                                "size": 48, "samples": 4}))
+                                "size": 48, "samples": 4}), encoding="utf-8")
     p = subprocess.run([sys.executable, str(ROOT / "blender_scripts" / "vfx_blender.py"), "--", str(args)],
                        capture_output=True, text=True)
     line = [x for x in p.stdout.splitlines() if x.startswith("SPARKLOOM_RESULT ")]
@@ -266,7 +266,7 @@ def test_labios_rhubarb_por_idioma(tmp_path):
 def test_transcoder_basis(tmp_path):
     src = tmp_path / "node_modules" / "three" / "examples" / "jsm" / "libs" / "basis"
     src.mkdir(parents=True)
-    (src / "basis_transcoder.js").write_text("//")
+    (src / "basis_transcoder.js").write_text("//", encoding="utf-8")
     (src / "basis_transcoder.wasm").write_bytes(b"\0asm")
     assert engines.copy_basis_transcoder(tmp_path) == "/basis/"
     assert (tmp_path / "public" / "basis" / "basis_transcoder.wasm").is_file()

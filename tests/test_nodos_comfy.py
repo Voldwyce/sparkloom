@@ -38,11 +38,11 @@ def test_crea_el_entorno_de_qwen3tts_una_vez(tmp_path, monkeypatch):
     assert (dest / "sparkloom-qwen3tts" / "worker.py").is_file()
     flat = [" ".join(c) for c in calls]
     assert any("venv --python 3.12" in c for c in flat)
-    assert any("transformers" in open(c.split("-r ")[1]).read() for c in flat if "-r " in c)
+    assert any("transformers" in open(c.split("-r ")[1], encoding="utf-8").read() for c in flat if "-r " in c)
     assert any("--no-deps qwen-tts" in c for c in flat)
     py = herramientas.node_venv_python(dest / "sparkloom-qwen3tts")
     py.parent.mkdir(parents=True)
-    py.write_text("")
+    py.write_text("", encoding="utf-8")
     calls.clear()
     assert herramientas.install_comfy_nodes(dest, run=lambda cmd, **k: calls.append(cmd))["entornos"][
         "sparkloom-qwen3tts"] == "ya estaba" and not calls
@@ -59,7 +59,7 @@ def test_process_cae_a_decimate_si_qremeshify_no_termina(tmp_path, monkeypatch):
     import subprocess
     from sparkloom import blender, cli, config
     toml = tmp_path / "sparkloom.toml"
-    toml.write_text(f'out_dir = "{tmp_path.as_posix()}"\n[blender]\nqremeshify_timeout = 5\n')
+    toml.write_text(f'out_dir = "{tmp_path.as_posix()}"\n[blender]\nqremeshify_timeout = 5\n', encoding="utf-8")
     cfg = config.load(str(toml))
     llamadas = []
 

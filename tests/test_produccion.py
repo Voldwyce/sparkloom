@@ -22,10 +22,10 @@ def godot_proj(tmp_path):
     proj = tmp_path / "juego"
     proj.mkdir()
     (proj / "project.godot").write_text('config_version=5\n\n[application]\n\nconfig/name="Prueba"\n\n[input]\n\n'
-                                        'jump={"deadzone": 0.5}\nshoot={"deadzone": 0.5}\nui_accept={}\n')
+                                        'jump={"deadzone": 0.5}\nshoot={"deadzone": 0.5}\nui_accept={}\n', encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[godot]\nproject = "{proj.as_posix()}"\n'
-                   'assets_subdir = "assets/sparkloom"\nexe = "no-existe-godot"\n')
+                   'assets_subdir = "assets/sparkloom"\nexe = "no-existe-godot"\n', encoding="utf-8")
     return tmp_path, proj, cfg
 
 
@@ -48,7 +48,7 @@ def test_verify_static(godot_proj, capsys):
     assert rc == 0 and res["ok"] and res["estatico"]["revisados"] > 10 and res["godot"]["estado"] == "saltado", res
     # romper cosas: un .tres que apunta a un archivo que no existe y un GLB falso
     t = next((proj / "assets/sparkloom/vfx").rglob("*_particulas.tscn"))
-    t.write_text(t.read_text().replace(".png", "_no.png"))
+    t.write_text(t.read_text(encoding="utf-8").replace(".png", "_no.png"), encoding="utf-8")
     (proj / "assets/sparkloom/roto.glb").write_bytes(b"glTF" + b"\0" * 30)
     rc, res = run_cli(cfg, "verify", capsys=capsys)
     errs = {Path(e["archivo"]).name: e["error"] for e in res["estatico"]["errores"]}
@@ -60,13 +60,13 @@ def test_verify_checks(tmp_path):
     Image.new("RGBA", (32, 16)).save(good)
     atlas = tmp_path / "a.json"
     atlas.write_text(json.dumps({"frames": {"f0": {"frame": {"x": 16, "y": 0, "w": 32, "h": 16}}},
-                                 "animations": {"x": ["f0", "f1"]}, "meta": {"image": "a.png"}}))
+                                 "animations": {"x": ["f0", "f1"]}, "meta": {"image": "a.png"}}), encoding="utf-8")
     assert "se sale" in verify.check_atlas(atlas)
     g = {}
     m1, m2 = tmp_path / "a.png.meta", tmp_path / "b.png.meta"
     Image.new("RGBA", (4, 4)).save(tmp_path / "b.png")
-    m1.write_text("fileFormatVersion: 2\nguid: " + "a" * 32 + "\n")
-    m2.write_text("fileFormatVersion: 2\nguid: " + "a" * 32 + "\n")
+    m1.write_text("fileFormatVersion: 2\nguid: " + "a" * 32 + "\n", encoding="utf-8")
+    m2.write_text("fileFormatVersion: 2\nguid: " + "a" * 32 + "\n", encoding="utf-8")
     assert verify.check_unity_meta(m1, g) is None and "repetido" in verify.check_unity_meta(m2, g)
     js = json.dumps({"asset": {"version": "2.0"}, "meshes": [{}]}).encode()
     js += b" " * (-len(js) % 4)
@@ -107,10 +107,10 @@ def web_proj(tmp_path):
     pytest.importorskip("playwright")
     proj = tmp_path / "web"
     proj.mkdir()
-    (proj / "index.html").write_text(WEB_GAME)
+    (proj / "index.html").write_text(WEB_GAME, encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n[project]\nengine = "web"\n'
-                   f'[godot]\nproject = "{proj.as_posix()}"\n')
+                   f'[godot]\nproject = "{proj.as_posix()}"\n', encoding="utf-8")
     return tmp_path, proj, cfg
 
 
@@ -149,9 +149,9 @@ def test_explore_web_finds_problems(web_proj, capsys):
 def test_sim(tmp_path, capsys):
     script = tmp_path / "combate.py"
     script.write_text("import random,sys,json\nr=random.Random(int(sys.argv[1]))\nhp=r.randint(5,30)\n"
-                      "print('log'); print(json.dumps({'gana': hp>12, 'turnos': hp//3, 'final': r.choice(['a','b'])}))\n")
+                      "print('log'); print(json.dumps({'gana': hp>12, 'turnos': hp//3, 'final': r.choice(['a','b'])}))\n", encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
-    cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n')
+    cfg.write_text(f'out_dir = "{(tmp_path / "out").as_posix()}"\n', encoding="utf-8")
     rc, res = run_cli(cfg, "sim", f'"{sys.executable}" "{script}" {{seed}}', "--runs", "40", capsys=capsys)
     m = res["por_parametros"][0]["metricas"]
     assert res["por_parametros"][0]["fallidas"] == 0
@@ -191,7 +191,7 @@ def test_ui_styles_and_themes(tmp_path):
 
 def test_bitmap_font(tmp_path):
     r = ui.bitmap_font(ui.find_font(None), 10, tmp_path / "f.png")
-    fnt = Path(r["fnt"]).read_text()
+    fnt = Path(r["fnt"]).read_text(encoding="utf-8")
     assert "common lineHeight=" in fnt and f"char id={ord('ñ')} " in fnt and f"char id={ord('¿')} " in fnt
     import xml.etree.ElementTree as ET
     assert len(ET.parse(r["xml"]).getroot().find("chars")) == r["glifos"]
@@ -206,7 +206,7 @@ def test_release(tmp_path):
     proj.mkdir()
     (proj / "export_presets.cfg").write_text('[preset.0]\n\nname="Windows Desktop"\nplatform="Windows Desktop"\n'
                                              'export_path="build/juego.exe"\n\n[preset.0.options]\n\nx=1\n\n'
-                                             '[preset.1]\n\nname="Web"\nplatform="Web"\nexport_path=""\n')
+                                             '[preset.1]\n\nname="Web"\nplatform="Web"\nexport_path=""\n', encoding="utf-8")
     cmds = release.build_commands("godot", proj, tmp_path / "b")
     assert [c["nombre"] for c in cmds] == ["Windows Desktop", "Web"]
     assert cmds[0]["cmd"][3:6] == [str(proj), "--export-release", "Windows Desktop"]
@@ -214,7 +214,7 @@ def test_release(tmp_path):
     with pytest.raises(SystemExit):
         release.build_commands("love2d", proj, tmp_path)
     vdf = release.steam_scripts(tmp_path / "steam", "480", {"481": str(tmp_path / "b")})
-    assert '"AppID" "480"' in Path(vdf["archivos"][-1]).read_text() and "steamcmd" in vdf["comando"]
+    assert '"AppID" "480"' in Path(vdf["archivos"][-1]).read_text(encoding="utf-8") and "steamcmd" in vdf["comando"]
     assert release.butler_command(Path("b"), "yo/juego", "windows", "1.0")[-2:] == ["--userversion", "1.0"]
     art = tmp_path / "art.png"
     im = Image.new("RGB", (1600, 900), (30, 40, 90))
@@ -235,7 +235,7 @@ def test_release(tmp_path):
     assert len(picked) == 3
     page = release.presskit(tmp_path / "prensa", {"titulo": "Prueba <b>", "caracteristicas": ["Uno"],
                                                   "datos": {"Precio": "5 €"}}, [str(shots[0])])
-    html = page.read_text()
+    html = page.read_text(encoding="utf-8")
     assert "Prueba &lt;b&gt;" in html and "5 €" in html
 
 
@@ -260,10 +260,10 @@ def test_lipsync_and_subs(tmp_path):
 def test_i18n(tmp_path):
     proj = tmp_path / "p"
     (proj / "scenes").mkdir(parents=True)
-    (proj / "project.godot").write_text("[application]\n")
-    (proj / "player.gd").write_text('label.text = tr("MENU_PLAY")\nprint(tr("Hola {nombre}"))\n')
-    (proj / "scenes/menu.tscn").write_text('[gd_scene format=3]\n[node name="L" type="Label"]\ntext = "Opciones"\n')
-    (proj / "ui.js").write_text("el.textContent = t('Salir');")
+    (proj / "project.godot").write_text("[application]\n", encoding="utf-8")
+    (proj / "player.gd").write_text('label.text = tr("MENU_PLAY")\nprint(tr("Hola {nombre}"))\n', encoding="utf-8")
+    (proj / "scenes/menu.tscn").write_text('[gd_scene format=3]\n[node name="L" type="Label"]\ntext = "Opciones"\n', encoding="utf-8")
+    (proj / "ui.js").write_text("el.textContent = t('Salir');", encoding="utf-8")
     table = proj / "i18n/textos.csv"
     r = i18n.merge(table, i18n.extract(proj), "es", ["en"])
     assert r["nuevos"] == 4 and r["idiomas"] == ["es", "en"]
@@ -278,10 +278,10 @@ def test_i18n(tmp_path):
     bad = i18n.check_placeholders(table)
     assert bad and bad[0]["clave"] == "Hola {nombre}"
     ex = i18n.export(table, "godot", proj)
-    assert 'locale/translations=PackedStringArray("res://i18n/textos.es.translation", ' in (proj / "project.godot").read_text()
+    assert 'locale/translations=PackedStringArray("res://i18n/textos.es.translation", ' in (proj / "project.godot").read_text(encoding="utf-8")
     ex = i18n.export(table, "web", proj)
-    assert json.loads((proj / "i18n/en.json").read_text())["Opciones"] == "Options"
-    assert json.loads((proj / "i18n/en.json").read_text())["Salir"] == "Salir"   # sin traducir: el texto base
+    assert json.loads((proj / "i18n/en.json").read_text(encoding="utf-8"))["Opciones"] == "Options"
+    assert json.loads((proj / "i18n/en.json").read_text(encoding="utf-8"))["Salir"] == "Salir"   # sin traducir: el texto base
     assert len(ex["archivos"]) == 2
 
 
@@ -302,9 +302,9 @@ def test_levels(tmp_path, kind):
     png = tmp_path / "t.png"
     tileset.build(Image.new("RGB", (16, 16), (0, 150, 0)), Image.new("RGB", (16, 16), (120, 80, 40)), 16, png)
     r = levels.save(lv, tmp_path / "out", "n", png)
-    tmj = json.loads(Path(r["tiled"]).read_text())
+    tmj = json.loads(Path(r["tiled"]).read_text(encoding="utf-8"))
     data = np.array(tmj["layers"][0]["data"]).reshape(h, w)
-    meta = json.loads(png.with_suffix(".json").read_text())
+    meta = json.loads(png.with_suffix(".json").read_text(encoding="utf-8"))
     fill_gid = next(t["y"] * meta["cols"] + t["x"] for t in meta["tiles"] if t.get("fill_b")) + 1
     assert (data[g == 0] == fill_gid).all() and (data[g == 1] != fill_gid).all()
     assert tmj["tilesets"][0]["image"] == "t.png" and len(tmj["layers"][1]["objects"]) == len(lv["entidades"])
@@ -386,12 +386,12 @@ def test_a11y_and_recolor(tmp_path):
 def test_status_and_radar(tmp_path):
     out = tmp_path / "out"
     (out / "silla").mkdir(parents=True)
-    (out / "silla/sparkloom_log.jsonl").write_text("{}\n")
+    (out / "silla/sparkloom_log.jsonl").write_text("{}\n", encoding="utf-8")
     (out / "sonido/golpe").mkdir(parents=True)
     data = extras.status(out, None, None, [{"id": "ASSET-001", "nombre": "x", "estado": "Needed"}],
                          {"silla": {"estado": "aprobado"}})
     assert data["por_estado"] == {"aprobado": 1, "sin revisar": 1} and data["fichas_pendientes"] == ["ASSET-001 x"]
-    assert "aprobado" in extras.status_html(data, out / "e.html", "Juego").read_text()
+    assert "aprobado" in extras.status_html(data, out / "e.html", "Juego").read_text(encoding="utf-8")
 
     def fake(url):
         assert "huggingface.co/api/models" in url and "pipeline_tag=" in url
@@ -432,16 +432,16 @@ def test_spritefx_sheet_conversion(tmp_path):
                        for i in range(5)],
             "frameTags": [{"name": "boom", "from": 0, "to": 4}, {"name": "loop", "from": 2, "to": 3}],
             "events": [{"frame": 1, "name": "hit"}], "images": {"base": "boom.png", "add": "boom_add.png"}}
-    (sheets / "boom.json").write_text(json.dumps(meta))
+    (sheets / "boom.json").write_text(json.dumps(meta), encoding="utf-8")
     info = vfx_engines.spritefx_to_frames(sheets / "boom.json", tmp_path / "frames", "boom")
     assert info["animaciones"] == {"boom": 6, "boom_bucle": 2}          # el frame de 2 ticks se repite
     assert info["eventos"] == [{"frame": 1, "name": "hit"}] and info["capas"]["add"].endswith("boom_add.png")
     assert len(list((tmp_path / "frames" / "boom").glob("*.png"))) == 6
     home = tmp_path / "spritefx"
     (home / "fx").mkdir(parents=True)
-    (home / "fx" / "__main__.py").write_text("")
+    (home / "fx" / "__main__.py").write_text("", encoding="utf-8")
     (home / "examples").mkdir()
-    (home / "examples" / "explosion.json").write_text("{}")
+    (home / "examples" / "explosion.json").write_text("{}", encoding="utf-8")
     assert vfx_engines.spritefx_home(str(home)) == home
     assert vfx_engines.spritefx_spec(home, "explosion").name == "explosion.json"
     with pytest.raises(SystemExit):

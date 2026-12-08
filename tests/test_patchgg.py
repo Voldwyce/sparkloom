@@ -42,12 +42,12 @@ def _cfg(tmp_path, **wfs):
     lines = ["[workflows]"]
     for k, nodes in wfs.items():
         p = tmp_path / f"{k}.json"
-        p.write_text(json.dumps(nodes))
+        p.write_text(json.dumps(nodes), encoding="utf-8")
         lines.append(f'{k} = "{p.as_posix()}"')
     for k in ("nivel_pintar", "nivel_rellenar", "anymove_video", "edit", "inpaint", "vfx_video"):
         if k not in wfs:  # que no se cuelen los workflows reales del repo
             lines.append(f'{k} = "{(tmp_path / "no_existe" / f"{k}.json").as_posix()}"')
-    (tmp_path / "sparkloom.toml").write_text("\n".join(lines) + "\n")
+    (tmp_path / "sparkloom.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return config.load(str(tmp_path / "sparkloom.toml"))
 
 
@@ -67,10 +67,10 @@ def _data_url(im):
 # ------------------------------------------------------------ enganches
 def test_aplicar_es_idempotente_y_avisa(tmp_path):
     f = tmp_path / "a.txt"
-    f.write_text("hola\nmundo\n")
+    f.write_text("hola\nmundo\n", encoding="utf-8")
     assert patchgg._apply(f, "hola\n", "hola\nSPARK\n", "SPARK") is True
     assert patchgg._apply(f, "hola\n", "hola\nSPARK\n", "SPARK") is False
-    assert f.read_text().count("SPARK") == 1
+    assert f.read_text(encoding="utf-8").count("SPARK") == 1
     with pytest.raises(patchgg.PatchError):
         patchgg._apply(f, "no está", "x", "OTRO")
 
@@ -79,15 +79,15 @@ def test_aplicar_es_idempotente_y_avisa(tmp_path):
 def test_trompe_enganchado():
     root = patchgg.trompe_dir()
     assert patchgg.patch_trompe(root) == []  # ya estaba todo
-    assert "'local-edit'" in (root / "src/providers/models.ts").read_text()
-    assert "/api/sparkloom" in (root / "vite.config.ts").read_text()
+    assert "'local-edit'" in (root / "src/providers/models.ts").read_text(encoding="utf-8")
+    assert "/api/sparkloom" in (root / "vite.config.ts").read_text(encoding="utf-8")
 
 
 @pytest.mark.skipif(not patchgg.anymove_installed(), reason="sin anymove (sparkloom herramienta anymove)")
 def test_anymove_enganchado():
     root = patchgg.anymove_dir()
     assert patchgg.patch_anymove(root) == []
-    gen = (root / "mocap/generate.py").read_text()
+    gen = (root / "mocap/generate.py").read_text(encoding="utf-8")
     assert 'name == "local"' in gen and "REF = ref" in gen
     compile(gen, "generate.py", "exec")
 

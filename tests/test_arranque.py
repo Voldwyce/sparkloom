@@ -51,7 +51,7 @@ def test_lamina(tmp_path, capsys):
     refs.mkdir()
     for i, color in enumerate(["red", "green", "blue", "white"]):
         Image.new("RGB", (800 + i * 100, 450), color).save(refs / f"juego{i}-captura.png")
-    (refs / "notas.txt").write_text("no es imagen")
+    (refs / "notas.txt").write_text("no es imagen", encoding="utf-8")
     cli.main(["lamina", str(refs), "--cols", "2", "--cell", "200"])
     res = json.loads(capsys.readouterr().out)
     lamina = Image.open(res["lamina"])

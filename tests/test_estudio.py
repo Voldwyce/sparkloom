@@ -31,7 +31,7 @@ def test_tuning_formato_ohmygame(tmp_path):
     data = tuning.add(data, "player.jump", 500, "Salto")
     assert data["values"][0]["id"] == "player.jump" and data["values"][0]["notas"] == "x"
     p = tuning.save(tmp_path / "public" / "tuning.json", data)
-    assert json.loads(p.read_text())["schemaVersion"] == 1
+    assert json.loads(p.read_text(encoding="utf-8"))["schemaVersion"] == 1
     assert tuning.parse_value("true") is True and tuning.parse_value("2.5") == 2.5 and tuning.parse_value("3") == 3
 
 
@@ -52,11 +52,11 @@ def test_tuning_ruta_por_motor(tmp_path):
 
 def test_autoload_generico(tmp_path):
     pg = tmp_path / "project.godot"
-    pg.write_text('config_version=5\n[application]\nconfig/name="X"\n')
+    pg.write_text('config_version=5\n[application]\nconfig/name="X"\n', encoding="utf-8")
     assert playtest.add_autoload(pg, "Tune", "res://assets/sparkloom/_sparkloom/sparkloom_tune.gd")
     assert not playtest.add_autoload(pg, "Tune", "res://otra.gd")
     assert playtest.add_autoload(pg, "Red", "res://assets/sparkloom/_sparkloom/sparkloom_net.gd")
-    txt = pg.read_text()
+    txt = pg.read_text(encoding="utf-8")
     assert txt.count("[autoload]") == 1 and 'Tune="*res://assets/sparkloom/_sparkloom/sparkloom_tune.gd"' in txt and "Red=" in txt
 
 
@@ -84,9 +84,9 @@ def test_lista_de_assets(tmp_path):
         d = assets / kind / name
         d.mkdir(parents=True)
         (d / f"{name}.bin").write_bytes(b"x")
-    (assets / "vfx" / "hoguera" / "hoguera.tscn").write_text("zorro")   # lo de Sparkloom no cuenta como uso
-    (proj / "main.gd").write_text('var z = preload("res://assets/sparkloom/models/zorro/zorro.glb")\n')
-    (proj / "ui.js").write_text("load('farol')\n")
+    (assets / "vfx" / "hoguera" / "hoguera.tscn").write_text("zorro", encoding="utf-8")   # lo de Sparkloom no cuenta como uso
+    (proj / "main.gd").write_text('var z = preload("res://assets/sparkloom/models/zorro/zorro.glb")\n', encoding="utf-8")
+    (proj / "ui.js").write_text("load('farol')\n", encoding="utf-8")
     assetlist.save(proj, [])
     for id_, k in (("zorro", "modelo"), ("hoguera", "vfx"), ("farol", "modelo"), ("cofre", "modelo")):
         assetlist.add(proj, id_, k, rol="r")
@@ -128,9 +128,9 @@ def test_escenario_por_jugador():
 
 def test_plantilla_de_servidor():
     srv = ROOT / "engine_files" / "multiplayer" / "server"
-    pkg = json.loads((srv / "package.json").read_text())
+    pkg = json.loads((srv / "package.json").read_text(encoding="utf-8"))
     assert pkg["dependencies"]["colyseus"].startswith("^0.18") and "test/*.test.mjs" in pkg["scripts"]["test"]
-    sala = (srv / "sala.mjs").read_text()
+    sala = (srv / "sala.mjs").read_text(encoding="utf-8")
     assert "allowReconnection" in sala and "this.lock()" in sala and "messages = {" in sala
     if shutil.which("node"):
         for f in ("index.mjs", "sala.mjs", "estado.mjs", "test/sala.test.mjs"):
@@ -142,11 +142,11 @@ def test_servidor_multijugador_real(tmp_path):
     """Las reglas de la plantilla con jugadores reales (Colyseus); necesita poder instalar paquetes de npm."""
     srv = tmp_path / "server"
     shutil.copytree(ROOT / "engine_files" / "multiplayer" / "server", srv)
-    inst = subprocess.run(["npm", "install", "--silent", "--no-audit", "--no-fund"], cwd=srv, capture_output=True,
+    inst = subprocess.run([shutil.which("npm"), "install", "--silent", "--no-audit", "--no-fund"], cwd=srv, capture_output=True,
                           text=True, timeout=600)
     if inst.returncode != 0:
         pytest.skip("npm install no disponible: " + inst.stderr[-200:])
-    p = subprocess.run(["npm", "test"], cwd=srv, capture_output=True, text=True, timeout=300)
+    p = subprocess.run([shutil.which("npm"), "test"], cwd=srv, capture_output=True, text=True, timeout=300)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-1000:]
 
 
@@ -216,7 +216,7 @@ def test_lista_de_assets_encuentra_el_audio_anidado(tmp_path):
     d = assets / "audio" / "sfx" / "clic"  # el sonido se instala un nivel más abajo que los modelos
     d.mkdir(parents=True)
     (d / "clic.ogg").write_bytes(b"x")
-    (proj / "main.gd").write_text('var s = sfx("clic")\n')
+    (proj / "main.gd").write_text('var s = sfx("clic")\n', encoding="utf-8")
     assetlist.save(proj, [])
     assetlist.add(proj, "clic", "sfx", rol="r")
     res = assetlist.check(proj, assets)

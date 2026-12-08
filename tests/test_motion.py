@@ -21,7 +21,7 @@ def test_ideas():
 def test_plantillas(tmp_path):
     for p in motion.PLANTILLAS:
         f = motion.nuevo(tmp_path / p, p, 540, 960, 5)
-        t = f.read_text()
+        t = f.read_text(encoding="utf-8")
         assert "window.SPARKLOOM" in t and "const W = 540, H = 960, DUR = 5;" in t
 
 
@@ -35,7 +35,7 @@ def test_grabar_determinista(tmp_path):
 const g=document.getElementById('c').getContext('2d'); const t0=performance.now();
 function f(now){const t=(now-t0)/1000; g.fillStyle='#111';g.fillRect(0,0,100,60);
 g.fillStyle='#4e4'; g.fillRect(t*40,20,10,10); requestAnimationFrame(f);} requestAnimationFrame(f);
-</script></body>""")
+</script></body>""", encoding="utf-8")
     try:
         r1 = motion.grabar(d / "index.html", tmp_path / "a.mp4", fps=10, duracion=1, ancho=100, alto=60)
     except Exception as e:  # noqa: BLE001

@@ -33,10 +33,10 @@ def test_clasificar_descargas(tmp_path):
     blend = tmp_path / "buildify_1.0.blend"
     blend.write_bytes(b"BLENDER")
     clave = tmp_path / "Key Algo.txt"
-    clave.write_text("SECRETO")
+    clave.write_text("SECRETO", encoding="utf-8")
     rd = _zip(tmp_path / "RetroDiffusion15.zip", {"README.txt": "x"})
     py = tmp_path / "PixelArtAddon_v_3_2.py"
-    py.write_text("bl_info = {'name': 'x'}")
+    py.write_text("bl_info = {'name': 'x'}", encoding="utf-8")
     assert addons.clasificar(ext)["tipo"] == "extension"
     assert addons.clasificar(add)["tipo"] == "addon"
     c = addons.clasificar(nest, (5, 2))
@@ -66,7 +66,7 @@ bpy = None
 
 def _run(name, args, tmp_path):
     argfile = tmp_path / f"{name}.json"
-    argfile.write_text(json.dumps(args))
+    argfile.write_text(json.dumps(args), encoding="utf-8")
     old = sys.argv
     sys.argv = ["blender", "--", str(argfile)]
     buf = io.StringIO()
@@ -127,7 +127,7 @@ def test_cli_render_registrado():
 def test_zip_blend_ignora_metadatos_de_mac(tmp_path):
     z = _zip(tmp_path / "Tiny Eye.zip", {"Tiny Eye.blend": "BLENDER", "__MACOSX/._Tiny Eye.blend": "x",
                                          "._Otro.blend": "x"})
-    (tmp_path / "._suelto.blend").write_text("x")
+    (tmp_path / "._suelto.blend").write_text("x", encoding="utf-8")
     plan = addons.preparar(tmp_path, (5, 2), tmp_path / "tmp")
     out = addons.copiar_blends(plan, tmp_path / "assets")
     assert [Path(b["blend"]).name for b in out] == ["Tiny Eye.blend"]

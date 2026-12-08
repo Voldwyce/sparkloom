@@ -67,7 +67,7 @@ def build_commands(engine: str, project: Path, out: Path, godot_exe: str = "godo
                          "cmd": [godot_exe, "--headless", "--path", str(project), "--export-release", p["name"],
                                  str(dest)]})
     elif engine == "web":
-        cmds.append({"nombre": "web", "salida": str(project / "dist"), "cmd": ["npm", "run", "build"],
+        cmds.append({"nombre": "web", "salida": str(project / "dist"), "cmd": [shutil.which("npm") or "npm", "run", "build"],
                      "cwd": str(project)})
     elif engine == "unity":
         unity = shutil.which("Unity") or "Unity"

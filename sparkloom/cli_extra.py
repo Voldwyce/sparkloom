@@ -963,7 +963,7 @@ def cmd_multi(cfg, a):
         if eid == "web":
             srv = root / "server"
             if (srv / "node_modules").is_dir():
-                p = subprocess.run(["npm", "test"], cwd=srv, capture_output=True, text=True, errors="replace",
+                p = subprocess.run([shutil.which("npm") or "npm", "test"], cwd=srv, capture_output=True, text=True, errors="replace",
                                    shell=os.name == "nt")
                 tail = (p.stdout + p.stderr)[-1500:]
                 out["reglas"] = {"ok": p.returncode == 0, "salida": tail}

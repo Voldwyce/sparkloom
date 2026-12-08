@@ -508,7 +508,7 @@ class PixelLab:
                 raise PagoError(f"PixelLab: el trabajo {job} no ha terminado en {max_s}s")
         _gasto_pl(endpoint, res, {"nombre": nombre})
         rutas = _guardar_imgs(res, dest, nombre)
-        (dest / f"{nombre}.json").write_text(json.dumps(_sin_imagenes(res), indent=2, ensure_ascii=False))
+        (dest / f"{nombre}.json").write_text(json.dumps(_sin_imagenes(res), indent=2, ensure_ascii=False), encoding="utf-8")
         return rutas
 
 

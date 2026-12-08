@@ -158,7 +158,7 @@ def test_instalar_textura_con_material(tmp_path):
     res = biblioteca_motor.instalar(cfg, f["id"], process=None, install=install, nombre="suelo")
     assert instalados == [("materials", "suelo", ["suelo.tres", "suelo_albedo.png", "suelo_normal.png",
                                                   "suelo_roughness.png"])]
-    tres = next(Path(x) for x in res["instalado"] if x.endswith(".tres")).read_text()
+    tres = next(Path(x) for x in res["instalado"] if x.endswith(".tres")).read_text(encoding="utf-8")
     assert 'path="res://assets/sparkloom/materials/suelo/suelo_albedo.png"' in tres
     rough = next(Path(x) for x in res["instalado"] if x.endswith("_roughness.png"))
     assert Image.open(rough).mode == "L"                         # sin rugosidad: una mate inventada
@@ -169,7 +169,7 @@ def test_instalar_modelo_sin_retopologia(tmp_path):
     cfg = _cfg(tmp_path)
     src = tmp_path / "mesa"
     (src / "textures").mkdir(parents=True)
-    (src / "mesa.gltf").write_text("{}")
+    (src / "mesa.gltf").write_text("{}", encoding="utf-8")
     f = biblioteca.añadir(cfg, [src], nombre="Wooden Table", tipo="modelo3d", licencia="CC-BY-4.0",
                           origen="sketchfab", autor="ana", url="https://sketchfab.com/x")
     llamadas = {}

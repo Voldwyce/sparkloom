@@ -49,7 +49,7 @@ def test_sheet_and_tres(tmp_path):
             Image.new("RGBA", (16, 20), (255, 0, 0, 255)).save(tmp_path / "f" / anim / f"{i:03d}.png")
     res = sheet.build(tmp_path / "f", tmp_path / "s.png", fps=8, res_path="res://s.png")
     assert Image.open(res["png"]).size == (48, 40)
-    tres = (tmp_path / "s.tres").read_text()
+    tres = (tmp_path / "s.tres").read_text(encoding="utf-8")
     assert tres.count("AtlasTexture\" id") == 6 and '&"walk_s"' in tres
 
 
@@ -70,7 +70,7 @@ def test_comfy_patch_markers():
 
 def test_ui_format_rejected(tmp_path):
     p = tmp_path / "w.json"
-    p.write_text(json.dumps({"nodes": [], "links": []}))
+    p.write_text(json.dumps({"nodes": [], "links": []}), encoding="utf-8")
     try:
         comfy.load_workflow(p)
         raise AssertionError("debía fallar")

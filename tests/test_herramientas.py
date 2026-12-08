@@ -50,11 +50,11 @@ def test_orden_de_compilacion():
 def test_aseprite_compilado_se_encuentra_solo(tmp_path, monkeypatch):
     exe = h.aseprite_exe(tmp_path)  # aseprite.exe en Windows, aseprite en Linux/macOS
     exe.parent.mkdir(parents=True)
-    exe.write_text("")
+    exe.write_text("", encoding="utf-8")
     monkeypatch.setattr(h, "aseprite_dir", lambda: tmp_path)
     assert aseprite.find_exe("no-existe-este-aseprite") == str(exe)
 
 
 def test_el_binario_nunca_va_a_git():
-    ign = (Path(__file__).resolve().parent.parent / ".gitignore").read_text()
+    ign = (Path(__file__).resolve().parent.parent / ".gitignore").read_text(encoding="utf-8")
     assert "externos/" in ign

@@ -41,7 +41,7 @@ def test_aplicar_cartoon_tinta(godot, tmp_path):
     assert (godot / "addons/stylized_toon_lite/toon_lite.gdshader").is_file()
     assert not (godot / "addons/stylized_toon_lite/project.godot").exists()
     # lo MIT, copiado de la receta con su licencia
-    assert "MIT" in (godot / "addons/print_paint_fx/LICENSE").read_text()
+    assert "MIT" in (godot / "addons/print_paint_fx/LICENSE").read_text(encoding="utf-8")
     assert (godot / "addons/print_paint_fx/shaders/ink_hull_outline.gdshader").is_file()
     # el autoload con los parámetros de la variante, en GDScript
     gd = (godot / "addons/sparkloom_estilo/estilo.gd").read_text(encoding="utf-8")

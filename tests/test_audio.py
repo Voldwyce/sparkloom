@@ -84,10 +84,10 @@ def env(tmp_path):
              "2": {"class_type": "PrimitiveString", "inputs": {"value": ""}, "_meta": {"title": "SPARKLOOM_VOICE_DESC"}},
              "3": {"class_type": "LoadAudio", "inputs": {"audio": ""}, "_meta": {"title": "SPARKLOOM_AUDIO"}}}
     for n, w in (("sfx", base), ("music", music), ("voice", voice)):
-        (wf / f"{n}.json").write_text(json.dumps(w))
+        (wf / f"{n}.json").write_text(json.dumps(w), encoding="utf-8")
     proj = tmp_path / "juego"
     proj.mkdir()
-    (proj / "project.godot").write_text("[application]\n")
+    (proj / "project.godot").write_text("[application]\n", encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'''out_dir = "{(tmp_path / 'out').as_posix()}"
 [comfy]
@@ -101,7 +101,7 @@ naming = "snake"
 audio_sfx = "{(wf / 'sfx.json').as_posix()}"
 audio_music = "{(wf / 'music.json').as_posix()}"
 audio_voice = "{(wf / 'voice.json').as_posix()}"
-''')
+''', encoding="utf-8")
     yield tmp_path, cfg, proj
     srv.shutdown()
 
@@ -127,7 +127,7 @@ def test_sfx_variations_to_godot(env, capsys):
     assert a0["segundos"] < 2.5   # silencio recortado
     assert FakeAudioComfy.seen[0]["2"]["inputs"]["seconds"] == 1.5
     t = proj / "assets/audio/sfx/metal_door_slam/metal_door_slam.tres"
-    txt = t.read_text()
+    txt = t.read_text(encoding="utf-8")
     assert "AudioStreamRandomizer" in txt and "streams_count = 3" in txt
     assert 'path="res://assets/audio/sfx/metal_door_slam/metal_door_slam_02.ogg"' in txt
     assert Path(res["ondas"]).is_file()
@@ -155,7 +155,7 @@ def test_music_loop_lyrics(env, capsys):
     assert FakeAudioComfy.seen[0]["4"]["inputs"]["value"] == "[instrumental]"
     assert "costura_bucle" in res["audios"][0]
     imp = next((proj / "assets/audio/musica").rglob("*.ogg.import"))
-    assert "loop=true" in imp.read_text()
+    assert "loop=true" in imp.read_text(encoding="utf-8")
 
 
 def test_cast_and_dialogue(env, capsys):
@@ -165,14 +165,14 @@ def test_cast_and_dialogue(env, capsys):
     assert rec["id"] == "vieja_rosa" and Path(rec["ref"]).is_file()
     script = tmp / "dialogos.toml"
     script.write_text('[[linea]]\npersonaje = "Vieja Rosa"\ntexto = "No abras esa puerta."\nid = "rosa_puerta"\n'
-                      '[[linea]]\npersonaje = "Nadie"\ntexto = "..."\n')
+                      '[[linea]]\npersonaje = "Nadie"\ntexto = "..."\n', encoding="utf-8")
     cli.main(["--config", str(cfg), "voice", "--script", str(script), "--godot"])
     res = json.loads(capsys.readouterr().out)
     assert [x["id"] for x in res["lineas"]] == ["rosa_puerta"]
     assert "nadie_002" in res["errores"]
     # clonar: la referencia se sube y va al nodo SPARKLOOM_AUDIO
     assert FakeAudioComfy.seen[-1]["3"]["inputs"]["audio"].endswith("ref.wav")
-    man = json.loads((proj / "assets/audio/voces/_dialogos/dialogos.json").read_text())
+    man = json.loads((proj / "assets/audio/voces/_dialogos/dialogos.json").read_text(encoding="utf-8"))
     assert man["rosa_puerta"]["archivo"] == "rosa_puerta.ogg"
     assert (proj / "assets/audio/voces/vieja_rosa/rosa_puerta.ogg").is_file()
 
@@ -185,19 +185,19 @@ def test_randomizer_resource():
 def test_batch_sound_updates_ccgs(env, capsys):
     tmp, cfg, proj = env
     (proj / ".claude").mkdir()
-    (proj / "project.yaml").write_text("engine:\n  name: Godot\n")
+    (proj / "project.yaml").write_text("engine:\n  name: Godot\n", encoding="utf-8")
     spec = proj / "design/assets/specs"
     spec.mkdir(parents=True)
     (spec / "a-assets.md").write_text("## ASSET-007 — Door Slam\n\n| Field | Value |\n|---|---|\n| Category | Audio |\n"
                                       "| Naming | sfx_door_slam_01.ogg |\n\n**Generation Prompt:**\nheavy door slam\n\n"
-                                      "**Status:** Needed\n")
-    cfg.write_text(cfg.read_text().replace("[project]", f'[ccgs]\nroot = "{proj.as_posix()}"\n[project]'))
+                                      "**Status:** Needed\n", encoding="utf-8")
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace("[project]", f'[ccgs]\nroot = "{proj.as_posix()}"\n[project]'), encoding="utf-8")
     cli.main(["--config", str(cfg), "ccgs", "batch", "--out", str(tmp / "l.toml")])
     capsys.readouterr()
     cli.main(["--config", str(cfg), "batch", str(tmp / "l.toml")])
     rep = json.loads(capsys.readouterr().out)
     assert rep["ok"] == 1, rep
-    assert "**Status:** In Progress" in (spec / "a-assets.md").read_text()
-    prov = (proj / "assets/provenance.yaml").read_text()
+    assert "**Status:** In Progress" in (spec / "a-assets.md").read_text(encoding="utf-8")
+    prov = (proj / "assets/provenance.yaml").read_text(encoding="utf-8")
     assert "assets/audio/sfx/sfx_door_slam/sfx_door_slam_01.ogg" in prov and "origin: ai" in prov
     assert (proj / "assets/audio/sfx/sfx_door_slam/sfx_door_slam.tres").is_file()

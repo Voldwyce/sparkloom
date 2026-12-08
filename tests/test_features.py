@@ -13,7 +13,7 @@ def test_blob47_and_tres(tmp_path):
     a = Image.fromarray(rng.integers(0, 255, (64, 64, 3)).astype("uint8"))
     res = tileset.build(tileset.texture_from_image(a, 16, 4), tileset.texture_from_image(a, 16, 4),
                         16, tmp_path / "t.png", "hierba")
-    tres = (tmp_path / "t.tres").read_text()
+    tres = (tmp_path / "t.tres").read_text(encoding="utf-8")
     assert res["tiles"] == 48 and Image.open(res["png"]).size == (128, 96)
     assert tres.count("/0/terrain = 0") == 47 and "terrains_peering_bit/top_side" in tres
 
@@ -56,24 +56,24 @@ def test_sheet_with_normals(tmp_path):
             Image.new("RGBA", (8, 8), (128, 128, 255, 255)).save(tmp_path / sub / f"{i:03d}.png")
     res = sheet.build(tmp_path / "f", tmp_path / "x_sheet.png", res_path="res://a/x_sheet.png",
                       normals_dir=tmp_path / "n")
-    mat = (tmp_path / "x_sheet_material.tres").read_text()
+    mat = (tmp_path / "x_sheet_material.tres").read_text(encoding="utf-8")
     assert res["normals_png"].endswith("x_sheet_n.png") and "res://a/x_sheet_n.png" in mat
 
 
 def test_godot_install(tmp_path):
     proj = tmp_path / "juego"
     proj.mkdir()
-    (proj / "project.godot").write_text("")
+    (proj / "project.godot").write_text("", encoding="utf-8")
     src = tmp_path / "src"
     src.mkdir()
     (src / "barril.glb").write_bytes(b"glTF")
     Image.new("RGBA", (8, 8)).save(src / "pj_sheet.png")
-    (src / "pj_sheet.tres").write_text('[ext_resource type="Texture2D" path="res://pj_sheet.png" id="1_tex"]')
+    (src / "pj_sheet.tres").write_text('[ext_resource type="Texture2D" path="res://pj_sheet.png" id="1_tex"]', encoding="utf-8")
     out = godot.install(proj, "assets/sparkloom", "models", "barril", [src / "barril.glb"])
     tscn = proj / "assets/sparkloom/models/barril/barril.tscn"
-    assert tscn.is_file() and 'path="res://assets/sparkloom/models/barril/barril.glb"' in tscn.read_text()
+    assert tscn.is_file() and 'path="res://assets/sparkloom/models/barril/barril.glb"' in tscn.read_text(encoding="utf-8")
     godot.install(proj, "assets/sparkloom", "sprites", "pj", [src / "pj_sheet.png"])
-    t = (proj / "assets/sparkloom/sprites/pj/pj_sheet.tres").read_text()
+    t = (proj / "assets/sparkloom/sprites/pj/pj_sheet.tres").read_text(encoding="utf-8")
     assert 'path="res://assets/sparkloom/sprites/pj/pj_sheet.png"' in t and len(out) == 2
 
 

@@ -59,15 +59,15 @@ def env(tmp_path):
     wf_dir = tmp_path / "wf"
     wf_dir.mkdir()
     txt = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}}}
-    (wf_dir / "a.json").write_text(json.dumps(txt))
-    (wf_dir / "b.json").write_text(json.dumps(txt))
+    (wf_dir / "a.json").write_text(json.dumps(txt), encoding="utf-8")
+    (wf_dir / "b.json").write_text(json.dumps(txt), encoding="utf-8")
     edit = {"1": {"class_type": "CLIPTextEncode", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}},
             "2": {"class_type": "LoadImage", "inputs": {"image": ""}, "_meta": {"title": "SPARKLOOM_IMAGE"}},
             "3": {"class_type": "LoraLoader", "inputs": {"lora_name": "x", "strength_model": 1.0},
                   "_meta": {"title": "SPARKLOOM_LORA"}}}
-    (wf_dir / "edit.json").write_text(json.dumps(edit))
+    (wf_dir / "edit.json").write_text(json.dumps(edit), encoding="utf-8")
     (wf_dir / "rig.json").write_text(json.dumps(
-        {"2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "SPARKLOOM_MESH"}}}))
+        {"2": {"class_type": "Load3D", "inputs": {"model_file": ""}, "_meta": {"title": "SPARKLOOM_MESH"}}}), encoding="utf-8")
     cfg = tmp_path / "sparkloom.toml"
     cfg.write_text(f'''out_dir = "{(tmp_path / 'out').as_posix()}"
 [comfy]
@@ -82,7 +82,7 @@ concept = "{(wf_dir / 'a.json').as_posix()}"
 [style]
 lora = "mijuego.safetensors"
 lora_trigger = "mjg style"
-''')
+''', encoding="utf-8")
     yield tmp_path, cfg
     srv.shutdown()
 
@@ -114,7 +114,7 @@ n = 1
 [[model]]
 name = "silla"
 desc = "chair"
-''')
+''', encoding="utf-8")
     assert cli.main(["--config", str(cfg), "batch", str(lote)]) == 0
     res = json.loads(capsys.readouterr().out)
     assert res["ok"] == 2 and res["fallos"] == 1          # el modelo falla: no hay workflow concept
@@ -151,8 +151,8 @@ def test_selftest_quick(env, capsys, monkeypatch):
     tmp, cfg = env
     proj = tmp / "juego"
     proj.mkdir()
-    (proj / "project.godot").write_text("")
-    cfg.write_text(cfg.read_text() + f'\n[godot]\nproject = "{proj.as_posix()}"\n')
+    (proj / "project.godot").write_text("", encoding="utf-8")
+    cfg.write_text(cfg.read_text(encoding="utf-8") + f'\n[godot]\nproject = "{proj.as_posix()}"\n', encoding="utf-8")
     from sparkloom import blender
     monkeypatch.setattr(blender, "run", lambda exe, script, args, timeout=0: {"blender": "test"})
     rc = cli.main(["--config", str(cfg), "selftest", "--quick"])

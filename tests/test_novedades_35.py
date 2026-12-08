@@ -47,11 +47,11 @@ def test_enganche_idempotente(tmp_path):
     sd = tmp_path / "skills" / "spritecast" / "scripts"
     sd.mkdir(parents=True)
     md = sd / "manualdraw.py"
-    md.write_text("import os\n\ndef draw(prompt, imgs, out, size):\n" + spritecast.PATCH_ANCHOR + "    return 0.0\n")
+    md.write_text("import os\n\ndef draw(prompt, imgs, out, size):\n" + spritecast.PATCH_ANCHOR + "    return 0.0\n", encoding="utf-8")
     assert spritecast.apply_patch(tmp_path) is True
     assert spritecast.apply_patch(tmp_path) is False
-    assert md.read_text().count("SPRITECAST_BACKEND") == 1 and (sd / "sparkloomdraw.py").exists()
-    md.write_text("def draw(prompt, imgs, out, size):\n    pass\n")
+    assert md.read_text(encoding="utf-8").count("SPRITECAST_BACKEND") == 1 and (sd / "sparkloomdraw.py").exists()
+    md.write_text("def draw(prompt, imgs, out, size):\n    pass\n", encoding="utf-8")
     with pytest.raises(spritecast.SpriteCastError):
         spritecast.apply_patch(tmp_path)
 
@@ -110,10 +110,10 @@ def test_spritecast_objeto_con_comfyui_local(tmp_path):
           "5": {"class_type": "EmptySD3LatentImage", "inputs": {"width": 1024, "height": 1024, "batch_size": 1},
                 "_meta": {"title": "SPARKLOOM_SIZE"}},
           "6": {"class_type": "KSampler", "inputs": {"seed": 0}}}
-    (tmp_path / "wf.json").write_text(json.dumps(wf))
+    (tmp_path / "wf.json").write_text(json.dumps(wf), encoding="utf-8")
     (tmp_path / "sparkloom.toml").write_text(f'[comfy]\nurl = "http://127.0.0.1:{srv.server_port}"\n'
-                                         f'[workflows]\nspritecast = "{(tmp_path / "wf.json").as_posix()}"\n')
-    (tmp_path / "arcade_cabinet.json").write_text((SC / "examples" / "arcade_cabinet.json").read_text())
+                                         f'[workflows]\nspritecast = "{(tmp_path / "wf.json").as_posix()}"\n', encoding="utf-8")
+    (tmp_path / "arcade_cabinet.json").write_text((SC / "examples" / "arcade_cabinet.json").read_text(encoding="utf-8"), encoding="utf-8")
     env = {**os.environ, "SPARKLOOM_CONFIG": str(tmp_path / "sparkloom.toml"),
            "PYTHONPATH": os.pathsep.join([str(REPO), os.environ.get("PYTHONPATH", "")])}
     for step in (["isoprop", "render", "arcade_cabinet.json"], ["isoprop", "draw", "arcade_cabinet.json", "--yes"],
@@ -127,7 +127,7 @@ def test_spritecast_objeto_con_comfyui_local(tmp_path):
     sent = FakeEdit.state["wf"]
     assert "arcade cabinet" in sent["1"]["inputs"]["prompt"]
     assert all(sent[k]["inputs"]["image"] for k in ("2", "3", "4"))
-    meta = json.loads((d / "sprite.json").read_text())
+    meta = json.loads((d / "sprite.json").read_text(encoding="utf-8"))
     assert meta["sprite"] and meta["px_per_m"] > 0
 
 

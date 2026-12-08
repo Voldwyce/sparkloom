@@ -37,7 +37,7 @@ def test_material_maps(tmp_path):
     res = materials.build(img, tmp_path, "piedra", 128, psx_size=32, res_base="res://m/piedra")
     n = np.array(Image.open(res["normal"]))
     assert n.shape == (32, 32, 3) and n[..., 2].mean() > 200      # normales mirando hacia fuera
-    t = Path(res["material"]).read_text()
+    t = Path(res["material"]).read_text(encoding="utf-8")
     assert 'path="res://m/piedra/piedra_normal.png"' in t and "texture_filter = 0" in t
 
 
@@ -50,16 +50,16 @@ def test_seam_ratio():
 def test_psx_scene_overrides(tmp_path):
     proj = tmp_path / "p"
     proj.mkdir()
-    (proj / "project.godot").write_text("")
+    (proj / "project.godot").write_text("", encoding="utf-8")
     src = tmp_path / "s"
     src.mkdir()
     (src / "barril.glb").write_bytes(b"glTF")
     Image.new("RGB", (8, 8)).save(src / "barril_albedo.png")
     godot.install(proj, "assets/sparkloom", "models", "barril", [src / "barril.glb"], psx_nodes=["barril"])
-    tscn = (proj / "assets/sparkloom/models/barril/barril.tscn").read_text()
+    tscn = (proj / "assets/sparkloom/models/barril/barril.tscn").read_text(encoding="utf-8")
     assert '[node name="barril" parent="."]' in tscn and "material_override" in tscn
     assert (proj / "assets/sparkloom/_psx/psx_lit.gdshader").is_file()
-    imp = (proj / "assets/sparkloom/_psx/sparkloom_psx_import.gd").read_text()
+    imp = (proj / "assets/sparkloom/_psx/sparkloom_psx_import.gd").read_text(encoding="utf-8")
     assert 'preload("res://assets/sparkloom/_psx/psx_lit.gdshader")' in imp
 
 
@@ -70,18 +70,18 @@ def test_training_dataset_and_config(tmp_path):
         fake_ai_sprite().resize((64, 64)).save(p)
         imgs.append((p, f"thing {i}"))
     ds = training.build_dataset(imgs, tmp_path / "ds", "mijuego style")
-    assert ds["ok"] and (tmp_path / "ds" / "000.txt").read_text().startswith("mijuego style")
+    assert ds["ok"] and (tmp_path / "ds" / "000.txt").read_text(encoding="utf-8").startswith("mijuego style")
     assert Image.open(tmp_path / "ds" / "000.png").size[0] >= 512      # ampliado sin suavizar
     tk = tmp_path / "ai-toolkit" / "config" / "examples"
     tk.mkdir(parents=True)
     (tk / "train_lora_zimage_24gb.yaml").write_text(yaml.safe_dump({
         "job": "extension", "config": {"name": "x", "process": [{"type": "sd_trainer", "network": {"linear": 32},
                                                                   "datasets": [{"folder_path": "/x"}], "train": {"steps": 3000},
-                                                                  "sample": {"prompts": ["a"]}}]}}))
+                                                                  "sample": {"prompts": ["a"]}}]}}), encoding="utf-8")
     ex = training.find_example(tmp_path / "ai-toolkit", "Tongyi-MAI/Z-Image")
     out = training.make_config(ex, tmp_path / "c.yaml", "estilo", tmp_path / "ds", "mijuego style", 1500, 16,
                                tmp_path / "o")
-    c = yaml.safe_load(out.read_text())["config"]
+    c = yaml.safe_load(out.read_text(encoding="utf-8"))["config"]
     p = c["process"][0]
     assert c["name"] == "estilo" and p["train"]["steps"] == 1500 and p["network"]["linear"] == 16
     assert p["datasets"][0]["folder_path"].endswith("ds") and p["trigger_word"] == "mijuego style"
