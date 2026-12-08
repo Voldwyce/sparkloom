@@ -11,6 +11,7 @@ Modos (args JSON, "modo"):
 Salida: <out_dir>/<nombre>_base.glb (esqueleto + cuerpo por zonas), <nombre>_<prenda>.glb y <nombre>_kit.json."""
 import importlib
 import json
+import math
 import os
 import sys
 
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bpy  # noqa: E402  (antes que bmesh: el bpy de pip lo necesita así)
 import bmesh  # noqa: E402,I001
+from mathutils import Vector, geometry  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 import sparkloom_common as fc  # noqa: E402
@@ -115,6 +117,128 @@ def tapa(prenda, piezas: dict, alto: float) -> list:
     return out
 
 
+class Tela:
+    """La prenda para lanzarle rayos, teniendo en cuenta la transparencia de su textura: la ropa de MakeHuman
+    recorta cuellos, escotes y bordes con el canal alfa, y ahí la geometría está pero no se ve."""
+
+    def __init__(self, prenda):
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = prenda.evaluated_get(dg)
+        m = ev.to_mesh()
+        m.calc_loop_triangles()
+        mw = prenda.matrix_world
+        self.co = [mw @ v.co for v in m.vertices]
+        uv = m.uv_layers.active.data if m.uv_layers.active else None
+        self.tris = []
+        for lt in m.loop_triangles:
+            uvs = [uv[i].uv.copy() for i in lt.loops] if uv else None
+            self.tris.append((lt.vertices[:], uvs, lt.material_index))
+        self.bvh = BVHTree.FromPolygons(self.co, [t[0] for t in self.tris])
+        ev.to_mesh_clear()
+        self.alfas = [self._alfa(s.material) for s in prenda.material_slots]
+
+    @staticmethod
+    def _alfa(mat):
+        """(ancho, alto, píxeles) de la imagen conectada al alfa del material, o None si es opaco."""
+        if not mat or not mat.use_nodes:
+            return None
+        for n in mat.node_tree.nodes:
+            if n.type == "BSDF_PRINCIPLED" and n.inputs["Alpha"].is_linked:
+                src = n.inputs["Alpha"].links[0].from_node
+                if src.type == "TEX_IMAGE" and src.image and src.image.size[0]:
+                    img = src.image
+                    return img.size[0], img.size[1], img.pixels[:]
+        return None
+
+    def _opaco(self, idx, punto) -> bool:
+        verts, uvs, mi = self.tris[idx]
+        a = self.alfas[mi] if mi < len(self.alfas) else None
+        if a is None or uvs is None:
+            return True
+        w, h, px = a
+        tri = [self.co[i] for i in verts]
+        uv3 = [Vector((u.x, u.y, 0)) for u in uvs]
+        uvp = geometry.barycentric_transform(punto, *tri, *uv3)
+        x = min(max(int((uvp.x % 1.0) * w), 0), w - 1)
+        y = min(max(int((uvp.y % 1.0) * h), 0), h - 1)
+        return px[(y * w + x) * 4 + 3] > 0.5
+
+    def choca(self, origen, direccion, distancia) -> bool:
+        """¿El rayo encuentra tela visible antes de recorrer la distancia?"""
+        o, resto = origen.copy(), distancia
+        for _ in range(6):   # atraviesa hasta 6 trozos transparentes
+            hit, _, idx, d = self.bvh.ray_cast(o, direccion, resto)
+            if hit is None:
+                return False
+            if self._opaco(idx, hit):
+                return True
+            o, resto = hit + direccion * 1e-4, resto - d - 1e-4
+            if resto <= 0:
+                return False
+        return True
+
+
+def remiendos(prenda, piezas: dict, zonas: list, alto: float, arm, grupo: str | None = None) -> list:
+    """La piel de las zonas que la prenda oculta pero no tapa de verdad (cuello y escote de una camiseta, tobillos
+    de un pantalón corto). Va dentro del GLB de la prenda: al ponérsela, la zona se oculta entera y el remiendo
+    rellena lo que la tela no cubre, sin huecos. Un vértice se queda si se ve desde fuera (algún rayo hacia donde
+    mira, alrededor y de lado a algo de arriba, sale sin cruzar la tela) y no asoma por encima de la tela;
+    una cara, si se queda la mayoría de sus vértices.
+    Con `grupo` (la ropa de MakeHuman trae la lista exacta de piel que tapa: el grupo "Delete.<prenda>" del cuerpo)
+    se usa esa lista y no los rayos: se queda cada cara sin ningún vértice de la lista, como hace MPFB."""
+    if not zonas:
+        return []
+    tela = None if grupo else Tela(prenda)
+    # direcciones desde las que mira una cámara de juego: alrededor, de lado a algo de arriba
+    dirs = [Vector((math.cos(math.radians(az)) * math.cos(math.radians(el)),
+                    math.sin(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
+            for az in range(0, 360, 30) for el in (-15, 10, 35)]
+    out = []
+    for zona in zonas:
+        src = piezas.get(zona)
+        if src is None:
+            continue
+        w = src.matrix_world
+        n3 = w.to_3x3()
+        libre = []
+        g = src.vertex_groups.get(grupo) if grupo else None
+        if grupo:
+            gi = g.index if g else -1
+            libre = [not any(x.group == gi and x.weight > 0.5 for x in v.groups) for v in src.data.vertices]
+        for v in ([] if grupo else src.data.vertices):
+            p = w @ v.co
+            n = (n3 @ v.normal).normalized()
+            if tela.choca(p, -n, 0.02 * alto):   # la piel asoma por fuera de la tela
+                libre.append(False)
+                continue
+            o = p + n * 0.002 * alto
+            libre.append(any(not tela.choca(o, d, 2.0 * alto) for d in dirs if d.dot(n) > 0.25))
+        if not any(libre):
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(src.data)
+        bm.verts.ensure_lookup_table()
+        if grupo:
+            fuera = [f for f in bm.faces if not all(libre[v.index] for v in f.verts)]
+        else:
+            fuera = [f for f in bm.faces if sum(libre[v.index] for v in f.verts) * 2 <= len(f.verts)]
+        bmesh.ops.delete(bm, geom=fuera, context="FACES")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        if not bm.faces:
+            bm.free()
+            continue
+        malla = src.data.copy()
+        bm.to_mesh(malla)
+        bm.free()
+        o = src.copy()
+        o.data = malla
+        o.name = f"remiendo_{zona}"
+        o.parent = arm
+        bpy.context.scene.collection.objects.link(o)
+        out.append(o)
+    return out
+
+
 def ranura(tipo: str, zonas: list, nombre: str) -> str:
     n = nombre.lower()
     if tipo == "hair" or any(k in n for k in ("hair", "pelo", "peinado")):
@@ -162,8 +286,14 @@ def exportar_kit(arm, cuerpo, prendas: list, fijas: list, out_dir: str, nombre: 
     for o, tipo in prendas:
         zonas = tapa(o, piezas, alto)
         pid = fc_slug(o.name, usados)
+        grupo = grupo_borrado(piezas, pid)
+        parches = remiendos(o, piezas, zonas, alto, arm, grupo)
         lista.append({"id": pid, "ranura": ranura(tipo, zonas, o.name), "tapa": zonas,
-                      "archivo": os.path.basename(exportar([o], arm, os.path.join(out_dir, f"{nombre}_{pid}.glb")))})
+                      "remiendos": [r.name for r in parches], "ajuste": "mpfb" if grupo else "rayos",
+                      "archivo": os.path.basename(exportar([o, *parches], arm,
+                                                           os.path.join(out_dir, f"{nombre}_{pid}.glb")))})
+        for r in parches:
+            bpy.data.objects.remove(r, do_unlink=True)
     kit = {"nombre": nombre, "base": os.path.basename(base), "esqueleto": arm.name, "huesos": len(arm.data.bones),
            "zonas": sorted(piezas), "prendas": lista, "altura_m": round(alto, 3), "licencia": licencia}
     ruta = os.path.join(out_dir, f"{nombre}_kit.json")
@@ -173,9 +303,22 @@ def exportar_kit(arm, cuerpo, prendas: list, fijas: list, out_dir: str, nombre: 
     return kit
 
 
+def grupo_borrado(piezas: dict, pid: str) -> str | None:
+    """El grupo de MPFB con la piel que tapa esta prenda ("Delete.female_casualsuit01"), si lo hay."""
+    for o in piezas.values():
+        for g in o.vertex_groups:
+            if g.name.startswith("Delete.") and fc_slug(g.name[len("Delete."):], set()) == pid:
+                return g.name
+    return None
+
+
 def fc_slug(texto: str, usados: set) -> str:
     import re  # noqa: PLC0415
-    s = re.sub(r"[^a-z0-9]+", "_", texto.lower().split(".")[0]).strip("_") or "prenda"
+    t = re.sub(r"\.\d{3}$", "", texto.lower())          # ".001" de Blender
+    if t.startswith("human."):                              # MPFB: "Human.female_casualsuit01_kit"
+        t = t[len("human."):]
+    t = re.sub(r"_kit$", "", t)
+    s = re.sub(r"[^a-z0-9]+", "_", t).strip("_") or "prenda"
     base, i = s, 2
     while s in usados:
         s, i = f"{base}_{i}", i + 1
@@ -341,9 +484,10 @@ def modo_vestir(a: dict) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     nombre = a.get("nombre", "personaje")
     pid = fc_slug(prenda.name, set())
-    ruta = exportar([prenda], arm, os.path.join(out_dir, f"{nombre}_{pid}.glb"))
+    parches = remiendos(prenda, piezas, zonas, alto, arm)
+    ruta = exportar([prenda, *parches], arm, os.path.join(out_dir, f"{nombre}_{pid}.glb"))
     item = {"id": pid, "ranura": a.get("ranura") or ranura("", zonas, prenda.name), "tapa": zonas,
-            "archivo": os.path.basename(ruta)}
+            "remiendos": [r.name for r in parches], "archivo": os.path.basename(ruta)}
     kit_f = os.path.join(out_dir, f"{nombre}_kit.json")
     if os.path.isfile(kit_f):  # se añade al kit (o sustituye la del mismo id)
         with open(kit_f, encoding="utf-8") as f:

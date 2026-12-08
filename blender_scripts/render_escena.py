@@ -124,8 +124,15 @@ def _operador(o):
     return {"op": o["op"], "resultado": list(r) if isinstance(r, set) else str(r)}
 
 
+def _formas_de_hueso():
+    """Mallas que solo dibujan huesos (el importador de glTF crea una esfera por esqueleto): no cuentan."""
+    return {pb.custom_shape for o in bpy.context.scene.objects if o.type == "ARMATURE"
+            for pb in o.pose.bones if pb.custom_shape}
+
+
 def _caja(objs):
-    pts = [o.matrix_world @ Vector(c) for o in objs if o.type in ("MESH", "CURVE", "FONT", "META")
+    fuera = _formas_de_hueso()
+    pts = [o.matrix_world @ Vector(c) for o in objs if o.type in ("MESH", "CURVE", "FONT", "META") and o not in fuera
            for c in o.bound_box]
     if not pts:
         return Vector((0, 0, 0)), 1.0, 0.0

@@ -1147,11 +1147,11 @@ def cmd_personaje(cfg, a):
     kit_f = out / f"{a.nombre}_kit.json"
     if a.godot and kit_f.is_file():
         res["godot"] = instalar_personaje(cfg, kit_f)
-    if a.accion != "vestir":
-        r = blender.run(exe, "vistas_cerca.py", {"input": str((out / f"{a.nombre}_base.glb").resolve()),
-                                                  "out_dir": str((out / "preview").resolve()), "name": a.nombre,
-                                                  "size": 512})
-        res["vistas"] = r.get("vistas_cerca", [])
+    if kit_f.is_file():   # vestido y sin las zonas tapadas, como en el juego (también tras `vestir`)
+        r = blender.run(exe, "personaje_vistas.py", {"kit": str(kit_f.resolve()),
+                                                      "out_dir": str((out / "preview").resolve()), "size": 768})
+        res["vistas"] = r.get("vistas", [])
+        res["vestido"] = r.get("vestido")
     res["siguiente"] = ("mira las vistas con Read; prendas nuevas: genera la prenda (Meshy/TRELLIS) en la pose y "
                         "tamaño del cuerpo base y `sparkloom personaje vestir <prenda.glb> --nombre "
                         f"{a.nombre} --godot`; en Godot, abre {a.nombre}_creador.tscn")
