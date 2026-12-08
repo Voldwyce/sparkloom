@@ -17,3 +17,6 @@ palettes/*.hex
 externos/
 fallos/
 registro/
+# pruebas locales: llevan shaders que no se pueden redistribuir (Stylized Toon Lite, Toon Forge Lite)
+pruebas/
+pruebas-3d/

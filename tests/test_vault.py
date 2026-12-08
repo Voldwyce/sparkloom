@@ -1,6 +1,5 @@
 """Plan A, tarea A6.2: Sparkloom escribe solo en el vault de Obsidian lo que se puede generar, sin pisar lo de mano."""
 import json
-from pathlib import Path
 
 import pytest
 

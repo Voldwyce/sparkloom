@@ -153,3 +153,13 @@ Regla en `sparkloom` §1c: solo para lo único e importante; lo genérico se bus
 `sparkloom herramienta rokoko`):
 `sparkloom retarget personaje.glb andar.fbx correr.fbx [--par "mixamorig:LeftHand=hand_l"] --out personaje_animado.glb`
 Revisa `huesos_sin_pareja` en la salida; si falta alguno importante, añádelo con `--par`.
+
+## Imagen de entrada para Meshy: nunca pixel art
+
+Meshy reproduce lo que ve: con un sprite de pixel art ampliado, el pelo y los bordes salen en escalones de vóxel
+(pasó en la prueba del 7/12/2026 con la espadachina). La imagen tiene que ser una ilustración limpia o la vista
+de frente generada en ComfyUI (`sparkloom views`), con fondo liso y el personaje entero en A-pose.
+`sparkloom meshy imagen` se para si la imagen parece pixel art (pocos colores, muy pequeña o ampliada por bloques);
+`--aun-asi` solo si el usuario lo pide.
+Lo más rentable según la prueba: Meshy normal (30 créditos) + `sparkloom process` (quads limpios con QRemeshify, ~15k
+triángulos). La smart topology de Meshy (20 créditos) rompió el pelo.

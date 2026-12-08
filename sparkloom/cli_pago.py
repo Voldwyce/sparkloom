@@ -66,6 +66,25 @@ def cmd_gastos(cfg, a):
 
 
 # ------------------------------------------------------------------ Meshy
+def parece_pixel_art(f: Path) -> str | None:
+    """Meshy necesita una ilustración: con un sprite ampliado reproduce los escalones de los píxeles."""
+    from PIL import Image
+    im = Image.open(f).convert("RGBA")
+    if max(im.size) < 256:
+        return f"solo {im.width}x{im.height} px"
+    opaco = [c for c in im.getdata() if c[3] > 0]
+    colores = len(set(opaco))
+    if colores <= 96:
+        return f"solo {colores} colores"
+    # ampliado por vecino más cercano: casi todos los píxeles repiten el de al lado
+    import numpy as np
+    a = np.asarray(im.convert("RGB")).astype(np.int16)
+    iguales = ((a[:, 1:] == a[:, :-1]).all(-1).mean() + (a[1:] == a[:-1]).all(-1).mean()) / 2
+    if iguales > 0.9:
+        return "bloques de píxeles repetidos (sprite ampliado)"
+    return None
+
+
 def cmd_meshy(cfg, a):
     m = pago.Meshy(cfg)
     if a.accion == "saldo":
@@ -74,6 +93,13 @@ def cmd_meshy(cfg, a):
     d = _out(cfg, a, "meshy")
     nombre = a.nombre or (Path(a.entrada[0]).stem if a.entrada else "meshy")
     if a.accion == "imagen":
+        if not a.aun_asi:
+            for f in a.entrada:
+                motivo = parece_pixel_art(Path(f))
+                if motivo:
+                    raise SystemExit(f"{Path(f).name} parece pixel art ({motivo}). Meshy copia los píxeles en 3D "
+                                     "(pelo en escalones): usa una ilustración o la vista de frente de ComfyUI "
+                                     "(`sparkloom views`). Si de verdad quieres esta imagen, repite con --aun-asi.")
         coste = creditos.coste_meshy_3d(textura=not a.sin_textura, topologia=a.topologia, ultra=a.ultra,
                                         low_poly=a.low_poly, textura_res=a.textura_res, modelo=a.modelo)
         pago.aprobar("meshy", f"imagen→3D de {nombre}" + (f" (smart topology {a.topologia})" if a.topologia else ""),
@@ -386,6 +412,7 @@ def add_parsers(sp):
     s.add_argument("--sin-pbr", action="store_true")
     s.add_argument("--poligonos", type=int, help="remallado a este número de polígonos")
     s.add_argument("--pose", choices=["a-pose", "t-pose"], help="para personajes que vas a riggear")
+    s.add_argument("--aun-asi", action="store_true", help="manda la imagen aunque parezca pixel art")
     s.add_argument("--low-poly", action="store_true", help="añade versión low poly (Meshy 7.5, +10)")
     s.add_argument("--topologia", choices=["quad", "triangle"],
                    help="smart topology: malla limpia para juego sin retopología (quad: meshy-t3-preview ~20; triangle: meshy-t2.5 ~15)")

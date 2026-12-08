@@ -438,3 +438,19 @@ def test_meshy_smart_topology_y_coste(monkeypatch):
     assert enviado["image_enhancement"] is False and "model_type" not in enviado
     assert creditos.coste_meshy_3d() == 30 and creditos.coste_meshy_3d(topologia="quad") == 20
     assert creditos.coste_meshy_3d(topologia="triangle") == 15 and creditos.coste_meshy_3d(ultra="2k", low_poly=True) == 45
+
+
+def test_meshy_rechaza_pixel_art(tmp_path):
+    from sparkloom.cli_pago import parece_pixel_art
+    sprite = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    a = np.array(sprite)
+    a[10:50, 20:44] = (200, 40, 40, 255)
+    a[10:20, 24:40] = (230, 230, 240, 255)
+    Image.fromarray(a).save(tmp_path / "s.png")
+    assert "64x64" in parece_pixel_art(tmp_path / "s.png")
+    Image.fromarray(a).resize((512, 512), Image.NEAREST).save(tmp_path / "s4.png")
+    assert parece_pixel_art(tmp_path / "s4.png")
+    rng = np.random.default_rng(0)
+    ilus = (rng.random((512, 512, 3)) * 255).astype(np.uint8)
+    Image.fromarray(ilus).save(tmp_path / "i.png")
+    assert parece_pixel_art(tmp_path / "i.png") is None

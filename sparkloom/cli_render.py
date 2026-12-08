@@ -147,7 +147,6 @@ def cmd_generar(cfg, a):
 
 
 def cmd_retarget(cfg, a):
-    from . import herramientas
     if not herramientas.rokoko_installed():
         raise SystemExit("Falta Rokoko: sparkloom herramienta rokoko")
     out = Path(a.out) if a.out else Path(a.personaje).with_name(Path(a.personaje).stem + "_animado.glb")
