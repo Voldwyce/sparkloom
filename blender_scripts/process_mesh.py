@@ -133,6 +133,7 @@ def unsubdivide(obj, target_tris, max_iter=3) -> int:
     """Reduce una malla de quads sin triangularla (deshace subdivisiones): cada pasada
     quita ~3/4 de las caras en las zonas de rejilla regular. Devuelve las pasadas útiles."""
     done = 0
+    respaldo = obj.data.copy()
     for _ in range(max_iter):
         n = tri_count(obj)
         if n <= 1.3 * target_tris:
@@ -141,9 +142,14 @@ def unsubdivide(obj, target_tris, max_iter=3) -> int:
         mod.decimate_type = "UNSUBDIV"
         mod.iterations = 1
         apply_modifier_eval(obj, mod)
-        if tri_count(obj) > 0.9 * n:  # la rejilla no es regular: no avanza
+        quads = sum(1 for p in obj.data.polygons if len(p.vertices) == 4) / max(1, len(obj.data.polygons))
+        if tri_count(obj) > 0.9 * n or quads < 0.9:  # rejilla irregular: no avanza o rompe los quads
             break
         done += 1
+        respaldo = obj.data.copy()
+    viejo, obj.data = obj.data, respaldo  # se queda la última pasada buena
+    if viejo is not respaldo and viejo.users == 0:
+        bpy.data.meshes.remove(viejo)
     return done
 
 
@@ -196,7 +202,11 @@ def _qremesh_once(obj, scale, sharp_angle):
     obj.hide_set(False)
     select_only(obj)
     before = set(bpy.data.objects)
-    r = bpy.ops.qremeshify.remesh()
+    try:
+        r = bpy.ops.qremeshify.remesh()
+    except RuntimeError as e:  # QuadWild/quadPatches fallan con algunas mallas: que no tumbe el proceso
+        print("QRemeshify falló:", e)
+        r = set()
     new = [o for o in bpy.data.objects if o not in before and o.type == "MESH"]
     obj.hide_set(False)
     if "FINISHED" not in r or not new:
@@ -210,26 +220,40 @@ def qremeshify(obj, target_tris, sharp_angle=0) -> dict | None:
     target = max(40, int(target_tris // 2))
     # QuadWild sigue la densidad de la entrada más que la escala (medido: 20k tris -> ~8.4k quads en 30 s;
     # 125k se atasca horas). Prediezmar cerca del presupuesto da una rejilla limpia sin tener que recortar después.
-    decimate(obj, max(int(target_tris * 1.25), 2000))
-    scale, exp, tries, best = 1.0, 1.5, [], None
-    for _ in range(3):
+    decimate(obj, max(int(target_tris * 1.25), 800))
+    scale, exp, tries, best = 1.0, 0.9, [], None  # exponente medido en personajes: ~0.9
+    for _ in range(5):
         new = _qremesh_once(obj, scale, sharp_angle)
+        if new is None and not tries:  # primer intento fallido: malla de entrada limpia (vóxel) y repetir
+            dims = obj.dimensions
+            voxel(obj, max(dims), 160)
+            decimate(obj, max(int(target_tris * 1.25), 800))
+            new = _qremesh_once(obj, scale, sharp_angle)
+            if new is None:  # y si no, con las aristas vivas al revés
+                sharp_angle = 0 if sharp_angle else 35
+                new = _qremesh_once(obj, scale, sharp_angle)
         if new is None:
             break
         n = face_count(new)
-        tries.append({"escala": round(scale, 3), "caras": n})
+        tries.append({"escala": round(scale, 3), "caras": n, "entrada": tri_count(obj)})
         if best is None or abs(n - target) < abs(face_count(best) - target):
             if best is not None:
                 bpy.data.objects.remove(best, do_unlink=True)
             best = new
         else:
             bpy.data.objects.remove(new, do_unlink=True)
-        if 0.75 * target <= n <= 1.3 * target:
+        if 0.88 * target <= n <= 1.12 * target:
             break
+        saturado = False
         if len(tries) >= 2:  # exponente medido con las dos últimas pasadas
             (s1, n1), (s2, n2) = [(t["escala"], t["caras"]) for t in tries[-2:]]
             if s1 != s2 and n1 > 0 and n2 > 0 and n1 != n2:
-                exp = max(0.5, min(3.0, -math.log(n2 / n1) / math.log(s2 / s1)))
+                med = -math.log(n2 / n1) / math.log(s2 / s1)
+                saturado = med < 0.5 and n > target  # la escala ya apenas baja caras
+                exp = max(0.5, min(3.0, med))
+        if saturado:  # QuadWild sigue la densidad de la entrada: se aligera la entrada y se repite
+            decimate(obj, max(800, int(tri_count(obj) * target / n)))
+            continue
         nxt = max(0.05, min(40.0, scale * (n / target) ** (1 / exp)))
         if abs(nxt - scale) < 1e-3:  # ya en el límite: repetir daría lo mismo
             break
@@ -244,7 +268,7 @@ def qremeshify(obj, target_tris, sharp_angle=0) -> dict | None:
     bpy.data.meshes.remove(old)
     flipped = recalc_normals_outside(obj)  # QuadWild devuelve muchas caras del revés: el horneado saldría negro
     quads = sum(1 for p in obj.data.polygons if len(p.vertices) == 4)
-    return {"intentos": tries, "caras": face_count(obj), "normales_corregidas": flipped,
+    return {"intentos": tries, "aristas_vivas": sharp_angle, "caras": face_count(obj), "normales_corregidas": flipped,
             "quads_pct": round(100 * quads / max(1, face_count(obj)))}
 
 

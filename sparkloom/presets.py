@@ -5,12 +5,12 @@
 # origin: base (suelo) | center | grip (empuñadura de armas)
 # keep_parts: separa piezas con su propio pivote (ruedas, puertas...)
 MESH_PRESETS = {
-    "prop":        {"tris": 3000,  "tex": 1024, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex"},
-    "hero":        {"tris": 15000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex"},
-    "item":        {"tris": 1500,  "tex": 512,  "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex"},
-    "weapon":      {"tris": 4000,  "tex": 1024, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "origin": "grip"},
-    "vehicle":     {"tris": 12000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "keep_parts": True},
-    "building":    {"tris": 20000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "trimesh"},
+    "prop":        {"tris": 3000,  "tex": 1024, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "qr_sharp": 35},
+    "hero":        {"tris": 15000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "qr_sharp": 35},
+    "item":        {"tris": 1500,  "tex": 512,  "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "qr_sharp": 35},
+    "weapon":      {"tris": 4000,  "tex": 1024, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "origin": "grip", "qr_sharp": 35},
+    "vehicle":     {"tris": 12000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "convex", "keep_parts": True, "qr_sharp": 35},
+    "building":    {"tris": 20000, "tex": 2048, "retopo": "decimate",   "normal_bake": True,  "psx_tex": 0, "collision": "trimesh", "qr_sharp": 35},
     "character":   {"tris": 8000,  "tex": 2048, "retopo": "auto", "normal_bake": True,  "psx_tex": 0, "height": 1.75, "collision": "none"},
     "creature":    {"tris": 8000,  "tex": 2048, "retopo": "auto", "normal_bake": True,  "psx_tex": 0, "collision": "none"},
     # estética PS1: pocos polígonos, textura pequeña y filtrado "nearest"
@@ -22,7 +22,7 @@ MESH_PRESETS = {
     "psx_character": {"tris": 1200, "tex": 512, "retopo": "auto", "normal_bake": False, "psx_tex": 256, "height": 1.75, "voxel_res": 160, "collision": "none"},
     "psx_creature":  {"tris": 1200, "tex": 512, "retopo": "auto", "normal_bake": False, "psx_tex": 256, "voxel_res": 160, "collision": "none"},
     # piezas de kit modular: medidas exactas de rejilla (fit_dims) y bordes ajustados
-    "module":        {"tris": 1500, "tex": 1024, "retopo": "decimate",  "normal_bake": True,  "psx_tex": 0,   "collision": "trimesh"},
+    "module":        {"tris": 1500, "tex": 1024, "retopo": "decimate",  "normal_bake": True,  "psx_tex": 0,   "collision": "trimesh", "qr_sharp": 35},
     "psx_module":    {"tris": 300,  "tex": 512,  "retopo": "decimate",  "normal_bake": False, "psx_tex": 128, "collision": "trimesh"},
 }
 
