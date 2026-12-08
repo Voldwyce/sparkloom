@@ -3,7 +3,7 @@
 extends Control
 
 @export var personaje_path: NodePath
-@export var archivo_guardado := "user://personaje.json"
+@export var archivo_guardado := "user://personaje.png"   ## .png = tarjeta con retrato (SparkloomTarjeta); .json = solo datos
 
 var personaje: SparkloomPersonaje
 
@@ -14,9 +14,12 @@ func _ready() -> void:
 		push_error("SparkloomCreador: falta el SparkloomPersonaje")
 		return
 	if FileAccess.file_exists(archivo_guardado):
-		var d = JSON.parse_string(FileAccess.get_file_as_string(archivo_guardado))
-		if typeof(d) == TYPE_DICTIONARY:
-			personaje.aplicar_estado(d)
+		if archivo_guardado.ends_with(".png"):
+			personaje.cargar_tarjeta(archivo_guardado)
+		else:
+			var d = JSON.parse_string(FileAccess.get_file_as_string(archivo_guardado))
+			if typeof(d) == TYPE_DICTIONARY:
+				personaje.aplicar_estado(d)
 	var caja := VBoxContainer.new()
 	caja.position = Vector2(16, 16)
 	add_child(caja)
@@ -25,10 +28,18 @@ func _ready() -> void:
 	caja.add_child(_fila_color("piel"))
 	var guardar := Button.new()
 	guardar.text = "Guardar"
-	guardar.pressed.connect(func():
-		var f := FileAccess.open(archivo_guardado, FileAccess.WRITE)
-		f.store_string(JSON.stringify(personaje.estado())))
+	guardar.pressed.connect(_guardar)
 	caja.add_child(guardar)
+
+
+func _guardar() -> void:
+	if archivo_guardado.ends_with(".png"):
+		visible = false   # la UI no sale en el retrato (va en su propio SubViewport, pero por si acaso)
+		await personaje.guardar_tarjeta(archivo_guardado)
+		visible = true
+	else:
+		var f := FileAccess.open(archivo_guardado, FileAccess.WRITE)
+		f.store_string(JSON.stringify(personaje.estado()))
 
 
 func _fila(ranura: String) -> Control:

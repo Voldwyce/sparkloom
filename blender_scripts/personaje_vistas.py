@@ -1,8 +1,12 @@
-"""Vistas de revisión de un kit de personaje vestido, como se verá en el juego: el cuerpo base con todas sus prendas
+"""Vistas de revisión de un kit de personaje vestido, como se verá en el juego: el cuerpo base con sus prendas
 y sin las zonas del cuerpo que cada prenda tapa (las mismas que oculta godot_files/sparkloom_personaje.gd).
-Deja <nombre>_entero_<vista>.png (cuerpo entero), <nombre>_cara.png y <nombre>_vestido.glb (todo junto, para
-`sparkloom render` o motores sin el script de piezas).
-Args JSON: {"kit": ruta del _kit.json, "out_dir": carpeta de las vistas, "size": 768}"""
+Deja <nombre>_entero_<vista>.png (cuerpo entero), <nombre>_cara.png, <nombre>_retrato.png (para la tarjeta, de
+rodillas arriba) y <nombre>_vestido.glb (todo junto, para `sparkloom render` o motores sin el script de piezas).
+La luz principal sigue a la cámara (como SparkloomLuzPersonaje en Godot): todas las vistas quedan igual de bien
+iluminadas, también la de espaldas.
+Args JSON: {"kit": ruta del _kit.json, "out_dir": carpeta, "size": 768,
+            "puestas": [ids] (opcional: solo esas prendas; por defecto todas), "tintes": {ranura|"piel": "#rrggbb"},
+            "solo_retrato": false}"""
 import json
 import math
 import os
@@ -15,6 +19,9 @@ import mathutils  # noqa: E402
 
 import sparkloom_common as fc  # noqa: E402
 
+LUZ_ARRIBA = 25.0   # grados: la luz baja desde encima de la cámara...
+LUZ_LADO = 35.0     # ...y entra por la derecha del encuadre
+
 
 def formas_de_hueso():
     """El importador de glTF crea una esfera por esqueleto para dibujar los huesos: no es parte del personaje."""
@@ -22,17 +29,71 @@ def formas_de_hueso():
             for pb in o.pose.bones if pb.custom_shape}
 
 
+def luz_desde_camara(sol, cam, arriba=LUZ_ARRIBA, lado=LUZ_LADO):
+    """Orienta el sol respecto a la cámara (los dos miran por su -Z local)."""
+    q = cam.rotation_euler.to_quaternion()
+    q = q @ mathutils.Euler((0, math.radians(lado), 0)).to_quaternion()
+    q = q @ mathutils.Euler((-math.radians(arriba), 0, 0)).to_quaternion()
+    sol.rotation_euler = q.to_euler()
+
+
+def color_html(c: str):
+    c = c.lstrip("#")
+    srgb = [int(c[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in srgb]
+    return (*lin, 1.0)
+
+
+def tenir(objs, color):
+    """Multiplica el color base (como `tinte()` en Godot)."""
+    for o in objs:
+        for slot in getattr(o, "material_slots", []):
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            nt = mat.node_tree
+            bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                continue
+            entrada = bsdf.inputs[0]
+            if not entrada.is_linked:
+                entrada.default_value = tuple(a * b for a, b in zip(entrada.default_value, color))
+                continue
+            origen = entrada.links[0].from_socket
+            mix = nt.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.inputs[0].default_value = 1.0
+            nt.links.new(origen, mix.inputs[6])
+            mix.inputs[7].default_value = color
+            nt.links.new(mix.outputs[2], entrada)
+
+
+def importar(ruta):
+    antes = set(bpy.data.objects)
+    fc.import_any(ruta)
+    return [o for o in bpy.data.objects if o not in antes]
+
+
 def run(a: dict) -> dict:
     with open(a["kit"], encoding="utf-8") as f:
         kit = json.load(f)
     carpeta = os.path.dirname(os.path.abspath(a["kit"]))
     nombre = kit["nombre"]
+    puestas = a.get("puestas")
+    tintes = a.get("tintes") or {}
     fc.reset_scene()
-    fc.import_any(os.path.join(carpeta, kit["base"]))
+    base = importar(os.path.join(carpeta, kit["base"]))
     tapadas = set()
     for p in kit.get("prendas", []):
-        fc.import_any(os.path.join(carpeta, p["archivo"]))
+        if puestas is not None and p["id"] not in puestas:
+            continue
+        objs = importar(os.path.join(carpeta, p["archivo"]))
         tapadas.update(p.get("tapa", []))
+        if p["ranura"] in tintes:
+            tenir([o for o in objs if o.type == "MESH"], color_html(tintes[p["ranura"]]))
+    if "piel" in tintes:
+        tenir([o for o in base if o.type == "MESH" and o.name.startswith("cuerpo_")], color_html(tintes["piel"]))
     for o in formas_de_hueso():
         bpy.data.objects.remove(o, do_unlink=True)
     for z in tapadas:
@@ -41,16 +102,18 @@ def run(a: dict) -> dict:
             bpy.data.objects.remove(o, do_unlink=True)
     sc = bpy.context.scene
     objs = [o for o in sc.objects if o.type == "MESH"]
-    vestido = os.path.join(carpeta, f"{nombre}_vestido.glb")
-    bpy.ops.export_scene.gltf(filepath=vestido, export_format="GLB", export_skins=True, export_animations=False)
-
     out_dir = a["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
+    res = {"zonas_ocultas": sorted(tapadas)}
+    if not a.get("solo_retrato"):
+        vestido = os.path.join(carpeta, f"{nombre}_vestido.glb")
+        bpy.ops.export_scene.gltf(filepath=vestido, export_format="GLB", export_skins=True, export_animations=False)
+        res["vestido"] = vestido
+
     size = int(a.get("size", 768))
     fc.setup_cycles(sc, samples=int(a.get("samples", 32)))
-    fc.add_light_rig(sc)
+    sol = fc.add_light_rig(sc)
     sc.render.film_transparent = False
-    sc.render.resolution_x, sc.render.resolution_y = size * 2 // 3, size   # vertical: una persona de pie
     mn, mx = fc.world_bbox(objs)
     centro = (mn + mx) / 2
     alto = mx.z - mn.z
@@ -59,28 +122,33 @@ def run(a: dict) -> dict:
     sc.camera = cam
     cam.data.lens = 50
     cam.data.sensor_fit = "VERTICAL"
-    dist = (alto * 1.1 / 2) / math.tan(cam.data.angle_y / 2)
-    rutas = []
-    for etiqueta, ang in (("front", 0), ("34", 45), ("side", 90), ("back", 180)):
+
+    def foto(ruta, objetivo, alto_visible, ang, ancho_px, alto_px, subir=0.0):
+        sc.render.resolution_x, sc.render.resolution_y = ancho_px, alto_px
+        d = (alto_visible / 2) / math.tan(cam.data.angle_y / 2)
         r = math.radians(ang)
-        cam.location = centro + mathutils.Vector((math.sin(r) * dist, -math.cos(r) * dist, alto * 0.05))
-        fc.look_at(cam, centro)
-        p = os.path.join(out_dir, f"{nombre}_entero_{etiqueta}.png")
-        sc.render.filepath = p
+        cam.location = objetivo + mathutils.Vector((math.sin(r) * d, -math.cos(r) * d, subir))
+        fc.look_at(cam, objetivo)
+        luz_desde_camara(sol, cam)
+        sc.render.filepath = ruta
         bpy.ops.render.render(write_still=True)
-        rutas.append(p)
-    # la cara de cerca: el 13 % de arriba del cuerpo, un poco girada
-    cabeza = mathutils.Vector((centro.x, centro.y, mx.z - alto * 0.07))
-    sc.render.resolution_x = sc.render.resolution_y = size
-    d = (alto * 0.16 / 2) / math.tan(cam.data.angle_y / 2)
-    r = math.radians(20)
-    cam.location = cabeza + mathutils.Vector((math.sin(r) * d, -math.cos(r) * d, 0))
-    fc.look_at(cam, cabeza)
-    p = os.path.join(out_dir, f"{nombre}_cara.png")
-    sc.render.filepath = p
-    bpy.ops.render.render(write_still=True)
-    rutas.append(p)
-    return {"vistas": rutas, "vestido": vestido, "zonas_ocultas": sorted(tapadas)}
+        return ruta
+
+    rutas = []
+    if not a.get("solo_retrato"):
+        for etiqueta, ang in (("front", 0), ("34", 45), ("side", 90), ("back", 180)):
+            rutas.append(foto(os.path.join(out_dir, f"{nombre}_entero_{etiqueta}.png"), centro, alto * 1.1, ang,
+                              size * 2 // 3, size, alto * 0.05))
+        # la cara de cerca: el 13 % de arriba del cuerpo, un poco girada
+        cabeza = mathutils.Vector((centro.x, centro.y, mx.z - alto * 0.07))
+        rutas.append(foto(os.path.join(out_dir, f"{nombre}_cara.png"), cabeza, alto * 0.16, 20, size, size))
+    # retrato de tarjeta (proporción 5:7), de las rodillas a la cabeza, en tres cuartos
+    alto_ret = alto * 0.68
+    objetivo = mathutils.Vector((centro.x, centro.y, mx.z + alto * 0.03 - alto_ret / 2))
+    res["retrato"] = foto(os.path.join(out_dir, f"{nombre}_retrato.png"), objetivo, alto_ret, 25,
+                          size * 5 // 7, size, alto * 0.02)
+    res["vistas"] = rutas
+    return res
 
 
 if __name__ == "__main__":

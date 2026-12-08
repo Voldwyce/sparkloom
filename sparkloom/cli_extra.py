@@ -1068,11 +1068,12 @@ def cmd_oido(cfg, a):
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
-def _escena_creador(res_kit: str, res_pj: str, res_creador: str, nombre: str) -> str:
-    return f"""[gd_scene load_steps=4 format=3]
+def _escena_creador(res_kit: str, res_pj: str, res_creador: str, nombre: str, res_luz: str) -> str:
+    return f"""[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="{res_pj}" id="1"]
 [ext_resource type="Script" path="{res_creador}" id="2"]
+[ext_resource type="Script" path="{res_luz}" id="3"]
 
 [sub_resource type="Environment" id="env"]
 ambient_light_source = 2
@@ -1091,6 +1092,11 @@ transform = Transform3D(1, 0, 0, 0, 0.995, 0.0998, 0, -0.0998, 0.995, 0.5, 1.15,
 
 [node name="Sol" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 3, 0)
+
+[node name="LuzPersonaje" type="DirectionalLight3D" parent="."]
+script = ExtResource("3")
+shadow_enabled = true
+exclusiva = true
 
 [node name="Entorno" type="WorldEnvironment" parent="."]
 environment = SubResource("env")
@@ -1118,17 +1124,64 @@ def instalar_personaje(cfg, kit_f: Path) -> dict | None:
     for nombre in [kit["base"], kit_f.name] + [p["archivo"] for p in kit.get("prendas", [])]:
         shutil.copy2(kit_f.parent / nombre, dest / nombre)
     pj = godot_helper(cfg, "sparkloom_personaje.gd")
+    godot_helper(cfg, "sparkloom_tarjeta.gd")   # class_name que usa el personaje
+    luz = godot_helper(cfg, "sparkloom_luz_personaje.gd")
     cr = godot_helper(cfg, "sparkloom_creador.gd")
     rel = lambda f: "res://" + Path(f).resolve().relative_to(root.resolve()).as_posix()  # noqa: E731
     escena = dest / f"{kit['nombre']}_creador.tscn"
-    escena.write_text(_escena_creador(rel(dest / kit_f.name), rel(pj), rel(cr), kit["nombre"]), encoding="utf-8")
+    escena.write_text(_escena_creador(rel(dest / kit_f.name), rel(pj), rel(cr), kit["nombre"], rel(luz)), encoding="utf-8")
     return {"carpeta": str(dest), "creador": str(escena), "script": pj}
+
+
+def cmd_personaje_tarjeta(cfg, a, out: Path):
+    """Tarjeta PNG: leer una (`tarjeta x.png`) o crear la del kit con el retrato renderizado."""
+    from . import blender, tarjeta  # noqa: PLC0415
+    kit_f = out / f"{a.nombre}_kit.json"
+    kit = json.loads(kit_f.read_text(encoding="utf-8")) if kit_f.is_file() else None
+    try:
+        if a.archivo:
+            datos = tarjeta.leer(Path(a.archivo))
+            if datos is None:
+                raise SystemExit(f"{a.archivo} no lleva tarjeta de Sparkloom")
+            datos, avisos = tarjeta.validar(datos, kit)
+            print(json.dumps({"tarjeta": a.archivo, "datos": datos, "estado": tarjeta.a_estado(datos),
+                              "avisos": avisos}, ensure_ascii=False, indent=2))
+            return
+        if kit is None:
+            raise SystemExit(f"No hay kit '{a.nombre}' en {out}: créalo antes con `sparkloom personaje base` o `kit`")
+        estado = json.loads(Path(a.estado).read_text(encoding="utf-8")) if a.estado else {}
+        if "bloques" in estado:   # nos han pasado otra tarjeta ya leída
+            estado = tarjeta.a_estado(estado)
+        puestas = dict(estado.get("puestas", {}))
+        por_id = {p["id"]: p["ranura"] for p in kit.get("prendas", [])}
+        for pid in a.puestas or []:
+            if pid not in por_id:
+                raise SystemExit(f"'{pid}' no está en el kit; hay: {', '.join(por_id)}")
+            puestas[por_id[pid]] = pid
+        tintes = {**estado.get("tintes", {}), **tarjeta.parse_tintes(a.tintes)}
+        datos, avisos = tarjeta.validar(tarjeta.desde_estado({"puestas": puestas, "tintes": tintes}, kit["nombre"]),
+                                        kit)
+    except tarjeta.TarjetaError as e:
+        raise SystemExit(str(e)) from e
+    est = tarjeta.a_estado(datos)
+    r = blender.run(cfg.get("blender", "exe"), "personaje_vistas.py", {
+        "kit": str(kit_f.resolve()), "out_dir": str((out / "preview").resolve()), "size": 704,
+        "puestas": list(est["puestas"].values()), "tintes": est["tintes"], "solo_retrato": True})
+    if "error" in r:
+        raise SystemExit(r["error"])
+    salida = Path(a.salida) if a.salida else out / f"{a.nombre}_tarjeta.png"
+    tarjeta.escribir(Path(r["retrato"]), datos, salida)
+    print(json.dumps({"tarjeta": str(salida), "estado": est, "avisos": avisos,
+                      "siguiente": "mira el retrato con Read; en Godot: personaje.cargar_tarjeta(ruta)"},
+                     ensure_ascii=False, indent=2))
 
 
 def cmd_personaje(cfg, a):
     from . import blender, personaje  # noqa: PLC0415
     exe = cfg.get("blender", "exe")
     out = Path(a.out) if a.out else cfg.out_dir / "personajes" / a.nombre
+    if a.accion == "tarjeta":
+        return cmd_personaje_tarjeta(cfg, a, out)
     if a.accion == "base":
         args = personaje.args_base(a)
     elif a.accion == "kit":
@@ -1460,9 +1513,14 @@ def add_parsers(sp):
     s.add_argument("--video", help="repasar: vídeo para comprobar la sincronía")
     s.set_defaults(fn=cmd_oido)
 
-    s = sp.add_parser("personaje", help="personaje modular: base (MPFB2/MakeHuman, CC0), kit (desde uno riggeado), vestir (prenda nueva al kit); ropa y pelo intercambiables en el juego")
-    s.add_argument("accion", choices=["base", "kit", "vestir"])
-    s.add_argument("archivo", nargs="?", help="kit: personaje riggeado · vestir: prenda sin rig (GLB/OBJ/FBX)")
+    s = sp.add_parser("personaje", help="personaje modular: base (MPFB2/MakeHuman, CC0), kit (desde uno riggeado), vestir (prenda nueva al kit), tarjeta (PNG con el personaje dentro); ropa y pelo intercambiables en el juego")
+    s.add_argument("accion", choices=["base", "kit", "vestir", "tarjeta"])
+    s.add_argument("archivo", nargs="?", help="kit: personaje riggeado · vestir: prenda sin rig (GLB/OBJ/FBX) · "
+                                              "tarjeta: PNG a leer (sin él, crea la del kit)")
+    s.add_argument("--puestas", nargs="*", help="tarjeta: ids de las prendas puestas")
+    s.add_argument("--tintes", nargs="*", help="tarjeta: colores, ranura=#rrggbb (pelo=#7a3b2e piel=#f2d0b8)")
+    s.add_argument("--estado", help="tarjeta: JSON de SparkloomPersonaje.estado() u otra tarjeta leída")
+    s.add_argument("--salida", help="tarjeta: PNG de salida (por defecto <out>/<nombre>_tarjeta.png)")
     s.add_argument("--nombre", default="personaje", help="nombre del kit")
     for k in ("genero", "edad", "peso", "musculo", "altura", "proporciones"):
         s.add_argument(f"--{k}", type=float, help="base: 0..1" + (" (0 mujer, 1 hombre)" if k == "genero" else ""))

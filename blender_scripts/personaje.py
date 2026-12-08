@@ -264,7 +264,60 @@ def altura(objs) -> float:
     return max(hi.z - lo.z, 1e-3)
 
 
+CORTE_ALFA = 0.35   # pelo, pestañas y encajes: lo que tenga menos alfa no se pinta
+
+
+def alfa_recortado(objs, corte: float = CORTE_ALFA) -> int:
+    """Pasa la transparencia de las texturas (pelo de MPFB, pestañas, cejas) de mezcla a recorte.
+    Con mezcla (alphaMode BLEND) los motores no ordenan bien las tarjetas de pelo que se solapan consigo mismas: en
+    Godot el pelo sale a trozos y la cabeza calva. Con recorte (MASK) se escribe en profundidad y se ve entero.
+    El exportador de glTF reconoce el recorte por los nodos: Alfa -> [x < corte] -> [1 - x] -> Alpha."""
+    n = 0
+    for mat in {s.material for o in objs for s in getattr(o, "material_slots", []) if s.material}:
+        if not mat.use_nodes:
+            continue
+        nt = mat.node_tree
+        bsdf = next((x for x in nt.nodes if x.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None or not bsdf.inputs["Alpha"].is_linked:
+            continue
+        origen = bsdf.inputs["Alpha"].links[0].from_node
+        if origen.type == "MATH" and origen.operation in ("SUBTRACT", "ROUND"):
+            continue   # ya está recortado
+        socket = bsdf.inputs["Alpha"].links[0].from_socket
+        menor = nt.nodes.new("ShaderNodeMath")
+        menor.operation = "LESS_THAN"
+        menor.inputs[1].default_value = corte
+        uno_menos = nt.nodes.new("ShaderNodeMath")
+        uno_menos.operation = "SUBTRACT"
+        uno_menos.inputs[0].default_value = 1.0
+        nt.links.new(socket, menor.inputs[0])
+        nt.links.new(menor.outputs[0], uno_menos.inputs[1])
+        nt.links.new(uno_menos.outputs[0], bsdf.inputs["Alpha"])
+        n += 1
+    return n
+
+
+def hornear_formas(objs) -> int:
+    """MPFB deja la forma del cuerpo (género, edad, peso...) como shape keys con peso, y el pelo y la ropa están
+    ajustados a esa mezcla. El glTF lleva esos pesos por defecto, pero Godot los ignora (los deja a 0): el cuerpo sale
+    con la forma base y la cabeza y los hombros atraviesan el pelo y la ropa. Se hornea la mezcla en la malla."""
+    n = 0
+    for o in objs:
+        if o.type != "MESH" or not o.data.shape_keys:
+            continue
+        mezcla = o.shape_key_add(name="__mezcla", from_mix=True)
+        cos = [0.0] * (len(o.data.vertices) * 3)
+        mezcla.data.foreach_get("co", cos)
+        o.shape_key_clear()
+        o.data.vertices.foreach_set("co", cos)
+        o.data.update()
+        n += 1
+    return n
+
+
 def exportar(objs, arm, ruta):
+    hornear_formas(objs)
+    alfa_recortado(objs)
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     for o in objs:
