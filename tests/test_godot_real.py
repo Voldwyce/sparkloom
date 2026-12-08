@@ -70,3 +70,81 @@ def test_playtest_and_control(proj, capsys):
         cli.main(["--config", str(cfg), "play", "stop"])
         capsys.readouterr()
     assert playtest.parse_log("")["errores"] == []
+
+
+def test_personaje_modular_en_godot(tmp_path):
+    """Kit hecho con Blender (bpy) -> Godot: poner, ocultar zonas, tinte, estado y la escena de creador."""
+    pytest.importorskip("bpy")
+    import subprocess
+    from types import SimpleNamespace
+
+    from sparkloom import cli_extra, newgame
+
+    from tests import test_blender as tb
+    src = tb._muneco(tmp_path / "m.glb")
+    out = tmp_path / "kit"
+    res = tb.run_script("personaje.py", {"modo": "kit", "input": str(src), "out_dir": str(out), "nombre": "m"}, tmp_path)
+    assert "error" not in res, res
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    newgame.scaffold_godot(juego, "J", "3d")
+    vals = {("godot", "project"): str(juego), ("project", "engine"): "godot"}
+    cfg = SimpleNamespace(get=lambda s, k, d=None: vals.get((s, k), d))
+    info = cli_extra.instalar_personaje(cfg, out / "m_kit.json")
+    escena = "res://" + Path(info["creador"]).relative_to(juego).as_posix()
+    (juego / "prueba.gd").write_text(f"""extends SceneTree
+func _init():
+\tawait process_frame
+\tvar e = load("{escena}").instantiate()
+\troot.add_child(e)
+\tawait process_frame
+\tvar p = e.get_node("Personaje")
+\tvar ok = p.poner("gorro")
+\tp.tinte("cabeza", Color.RED)
+\tvar est = p.estado()
+\tp.quitar("cabeza")
+\tvar vacio = p.zonas_ocultas().size() == 0 and p.puesta("cabeza") == ""
+\tp.aplicar_estado(est)
+\tprint("RESULTADO=", JSON.stringify({{"ok": ok, "puesta": p.puesta("cabeza"), "vacio": vacio,
+\t\t"filas": e.get_node("UI/Creador").get_child(0).get_child_count(), "tinte": est["tintes"].get("cabeza", "")}}))
+\tquit()
+""", encoding="utf-8")
+    subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
+    p = subprocess.run([GODOT, "--headless", "--path", str(juego), "-s", "prueba.gd"], capture_output=True, text=True,
+                       timeout=300)
+    linea = [x for x in p.stdout.splitlines() if x.startswith("RESULTADO=")]
+    assert linea, p.stdout + p.stderr
+    r = json.loads(linea[0].split("=", 1)[1])
+    assert r["ok"] and r["puesta"] == "gorro" and r["vacio"] and r["filas"] >= 3 and r["tinte"].startswith("ff0000"), r
+
+
+def test_optimizar_escena(tmp_path):
+    """20 cajas iguales -> un MultiMesh; objetos pequeños -> visibility_range; la escena guardada sigue cargando."""
+    from sparkloom import newgame, optimizar
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    newgame.scaffold_godot(juego, "J", "3d")
+    nodos = []
+    for i in range(20):
+        nodos.append(f'[node name="Caja{i}" type="MeshInstance3D" parent="."]\n'
+                     f'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {i * 2}, 0, 0)\nmesh = SubResource("caja")\n')
+    nodos.append('[node name="Grande" type="MeshInstance3D" parent="."]\nmesh = SubResource("grande")\n')
+    nodos.append('[node name="Luz" type="OmniLight3D" parent="."]\nshadow_enabled = true\n')
+    (juego / "nivel.tscn").write_text('[gd_scene load_steps=3 format=3]\n\n[sub_resource type="BoxMesh" id="caja"]\n'
+                                       'size = Vector3(0.5, 0.5, 0.5)\n\n[sub_resource type="BoxMesh" id="grande"]\n'
+                                       'size = Vector3(30, 1, 30)\n\n[node name="Nivel" type="Node3D"]\n\n'
+                                       + "\n".join(nodos), encoding="utf-8")
+    import subprocess
+    subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
+    r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")
+    assert r["resumen"]["grupos_multimesh"] == 1 and r["multimesh"][0]["copias"] == 20, r
+    assert r["resumen"]["sin_visibility_range"] == 20 and r["resumen"]["luces_con_sombra"] == 1
+    r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn", aplicar=True, fsr=True)
+    assert r["guardado"] and r["aplicado"]["objetos_juntados"] == 20, r
+    assert r["despues"]["mallas"] == 1 and r["despues"]["grupos_multimesh"] == 0
+    assert (juego / "nivel.tscn.bak").is_file() and "scaling_3d/mode=1" in (juego / "project.godot").read_text(encoding="utf-8")
+    txt = (juego / "nivel.tscn").read_text(encoding="utf-8")
+    assert "MultiMeshInstance3D" in txt and "Caja0" not in txt
+    r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")  # la escena guardada vuelve a cargar
+    assert r["resumen"]["grupos_multimesh"] == 0
+

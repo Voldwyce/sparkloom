@@ -1017,6 +1017,10 @@ def cmd_herramienta(cfg, a):
                 raise SystemExit("Dime el proyecto de Godot: --proyecto <carpeta> (o usa un perfil enlazado)")
             res = terreno.instalar(Path(a.proyecto or cfg.get("godot", "project")),
                                    zip_path=Path(a.zip) if a.zip else None)
+        elif a.nombre == "mpfb":
+            from . import personaje  # noqa: PLC0415
+            res = personaje.instalar(cfg.get("blender", "exe"), [Path(p) for p in (a.paquete or [])],
+                                     solo_paquetes=a.solo_paquetes)
         elif a.nombre == "nodos":
             res = herramientas.install_comfy_nodes(herramientas.comfy_custom_nodes(cfg), deps=not a.sin_deps)
             res["uso"] = "textura_api.json (sparkloom material en mosaico) y audio_voice_api.json (voces Qwen3-TTS)"
@@ -1057,6 +1061,112 @@ def cmd_oido(cfg, a):
         else:
             res = oido.repasar(Path(a.texto), Path(a.video) if a.video else None)
     except herramientas.HerramientaError as e:
+        raise SystemExit(str(e)) from e
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def _escena_creador(res_kit: str, res_pj: str, res_creador: str, nombre: str) -> str:
+    return f"""[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="{res_pj}" id="1"]
+[ext_resource type="Script" path="{res_creador}" id="2"]
+
+[sub_resource type="Environment" id="env"]
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.55, 0.6, 1)
+background_mode = 1
+background_color = Color(0.16, 0.17, 0.2, 1)
+
+[node name="Creador_{nombre}" type="Node3D"]
+
+[node name="Personaje" type="Node3D" parent="."]
+script = ExtResource("1")
+kit_path = "{res_kit}"
+
+[node name="Camara" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.995, 0.0998, 0, -0.0998, 0.995, 0.5, 1.15, 2.6)
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 3, 0)
+
+[node name="Entorno" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Creador" type="Control" parent="UI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("2")
+personaje_path = NodePath("../../Personaje")
+"""
+
+
+def instalar_personaje(cfg, kit_f: Path) -> dict | None:
+    """Copia el kit al proyecto de Godot con el script del personaje y una escena de creador lista para probar."""
+    root, sub, eid = project_info(cfg)
+    if not root or eid != "godot":
+        return None
+    kit = json.loads(kit_f.read_text(encoding="utf-8"))
+    dest = root / sub / "personajes" / kit["nombre"]
+    dest.mkdir(parents=True, exist_ok=True)
+    for nombre in [kit["base"], kit_f.name] + [p["archivo"] for p in kit.get("prendas", [])]:
+        shutil.copy2(kit_f.parent / nombre, dest / nombre)
+    pj = godot_helper(cfg, "sparkloom_personaje.gd")
+    cr = godot_helper(cfg, "sparkloom_creador.gd")
+    rel = lambda f: "res://" + Path(f).resolve().relative_to(root.resolve()).as_posix()  # noqa: E731
+    escena = dest / f"{kit['nombre']}_creador.tscn"
+    escena.write_text(_escena_creador(rel(dest / kit_f.name), rel(pj), rel(cr), kit["nombre"]), encoding="utf-8")
+    return {"carpeta": str(dest), "creador": str(escena), "script": pj}
+
+
+def cmd_personaje(cfg, a):
+    from . import blender, personaje  # noqa: PLC0415
+    exe = cfg.get("blender", "exe")
+    out = Path(a.out) if a.out else cfg.out_dir / "personajes" / a.nombre
+    if a.accion == "base":
+        args = personaje.args_base(a)
+    elif a.accion == "kit":
+        if not a.archivo:
+            raise SystemExit("Dime el personaje riggeado: sparkloom personaje kit <archivo.glb|fbx>")
+        args = {"modo": "kit", "input": str(Path(a.archivo).resolve()), "nombre": a.nombre}
+    else:
+        base = out / f"{a.nombre}_base.glb"
+        if not base.is_file():
+            raise SystemExit(f"No hay kit '{a.nombre}' en {out}: créalo antes con `sparkloom personaje base` o `kit`")
+        if not a.archivo:
+            raise SystemExit("Dime la prenda: sparkloom personaje vestir <archivo.glb> --nombre <kit>")
+        args = {"modo": "vestir", "base": str(base.resolve()), "prenda": str(Path(a.archivo).resolve()),
+                "nombre": a.nombre, "id": a.id, "ranura": a.ranura, "holgura": a.holgura}
+    args["out_dir"] = str(out.resolve())
+    res = blender.run(exe, "personaje.py", args)
+    if "error" in res:
+        raise SystemExit(res["error"])
+    kit_f = out / f"{a.nombre}_kit.json"
+    if a.godot and kit_f.is_file():
+        res["godot"] = instalar_personaje(cfg, kit_f)
+    if a.accion != "vestir":
+        r = blender.run(exe, "vistas_cerca.py", {"input": str((out / f"{a.nombre}_base.glb").resolve()),
+                                                  "out_dir": str((out / "preview").resolve()), "name": a.nombre,
+                                                  "size": 512})
+        res["vistas"] = r.get("vistas_cerca", [])
+    res["siguiente"] = ("mira las vistas con Read; prendas nuevas: genera la prenda (Meshy/TRELLIS) en la pose y "
+                        "tamaño del cuerpo base y `sparkloom personaje vestir <prenda.glb> --nombre "
+                        f"{a.nombre} --godot`; en Godot, abre {a.nombre}_creador.tscn")
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def cmd_optimizar(cfg, a):
+    from . import optimizar  # noqa: PLC0415
+    root, _, eid = project_info(cfg, a)
+    if not root or eid != "godot":
+        raise SystemExit("De momento solo Godot: configura [godot] project o usa --project")
+    exe = cfg.get("godot", "exe") or os.environ.get("SPARKLOOM_GODOT") or "godot"
+    try:
+        res = optimizar.optimizar(exe, root, a.escena, aplicar=a.aplicar, fsr=a.fsr, minimo=a.minimo)
+    except RuntimeError as e:
         raise SystemExit(str(e)) from e
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
@@ -1324,9 +1434,37 @@ def add_parsers(sp):
     s.add_argument("--video", help="repasar: vídeo para comprobar la sincronía")
     s.set_defaults(fn=cmd_oido)
 
+    s = sp.add_parser("personaje", help="personaje modular: base (MPFB2/MakeHuman, CC0), kit (desde uno riggeado), vestir (prenda nueva al kit); ropa y pelo intercambiables en el juego")
+    s.add_argument("accion", choices=["base", "kit", "vestir"])
+    s.add_argument("archivo", nargs="?", help="kit: personaje riggeado · vestir: prenda sin rig (GLB/OBJ/FBX)")
+    s.add_argument("--nombre", default="personaje", help="nombre del kit")
+    for k in ("genero", "edad", "peso", "musculo", "altura", "proporciones"):
+        s.add_argument(f"--{k}", type=float, help="base: 0..1" + (" (0 mujer, 1 hombre)" if k == "genero" else ""))
+    s.add_argument("--pelo", nargs="*", help="base: peinados de MPFB (long01, short02...)")
+    s.add_argument("--ropa", nargs="*", help="base: prendas de MPFB (female_casualsuit01...)")
+    s.add_argument("--piel", help="base: piel de MPFB (young_caucasian_female...)")
+    s.add_argument("--sin-cara", action="store_true", help="base: sin ojos, cejas ni pestañas")
+    s.add_argument("--id", help="vestir: nombre de la prenda")
+    s.add_argument("--ranura", choices=["pelo", "torso", "piernas", "cuerpo_entero", "calzado", "manos", "cabeza", "accesorio"])
+    s.add_argument("--holgura", type=float, default=0.006, help="vestir: separación de la tela (fracción de la altura)")
+    s.add_argument("--out")
+    s.add_argument("--godot", action="store_true", help="instálalo en el proyecto con el script y una escena de creador")
+    s.set_defaults(fn=cmd_personaje)
+
+    s = sp.add_parser("optimizar", help="rendimiento de una escena 3D de Godot: MultiMesh, distancias de dibujado, LOD, sombras, oclusores (--aplicar para arreglar lo seguro)")
+    s.add_argument("escena", help="escena .tscn (ruta o res://)")
+    s.add_argument("--aplicar", action="store_true", help="aplica los arreglos seguros (deja <escena>.bak)")
+    s.add_argument("--fsr", action="store_true", help="activa FSR al 77 %% (más FPS, algo menos nítido)")
+    s.add_argument("--minimo", type=int, default=8, help="copias iguales a partir de las que se junta en MultiMesh")
+    s.add_argument("--project")
+    s.add_argument("--engine")
+    s.set_defaults(fn=cmd_optimizar)
+
     s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot)")
     s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko",
-                                      "earshot", "opuscar", "terrain3d"])
+                                      "earshot", "opuscar", "terrain3d", "mpfb"])
+    s.add_argument("--paquete", nargs="*", help="mpfb: zips de paquetes de assets de MakeHuman (CC0) a instalar")
+    s.add_argument("--solo-paquetes", action="store_true", help="mpfb: no reinstalar la extensión")
     s.add_argument("--escuchar", action="store_true", help="earshot: añade los modelos de escucha (CPU, ~2 GB)")
     s.add_argument("--proyecto", help="terrain3d: carpeta del proyecto de Godot (por defecto la del perfil)")
     s.add_argument("--sin-deps", action="store_true", help="trompe/anymove/nodos: no instalar sus dependencias (npm, torch)")

@@ -145,6 +145,26 @@ Para que un juego 3D se vea de verdad bien, no basta con buenos modelos: luz, ci
 - Respuestas cortas en español con la imagen de revisión. No borres variantes descartadas.
 - Para muchos assets a la vez, usa la skill `sparkloom-lote`.
 
+## Personajes modulares (ropa y pelo intercambiables, creador de personajes)
+
+Un esqueleto común, el cuerpo partido por zonas (cabeza, torso, brazos, manos, piernas, pies) y cada prenda en su
+GLB. En el juego se cambian piezas sin tocar animaciones; cada prenda oculta las zonas que tapa (no se clava la piel).
+1. Cuerpo base:
+   - Humano: `sparkloom personaje base --nombre heroe --genero 0..1 --musculo 0..1 --peso ... [--pelo long01] [--ropa ...] --godot`
+     (MPFB2/MakeHuman, **CC0**). Una vez: `sparkloom herramienta mpfb` y, para ropa, pelo y pieles, su paquete
+     "MakeHuman system assets" (CC0) con `--paquete <zip>`.
+   - Estilizado o no humano: genera el personaje riggeado como siempre (Meshy, TRELLIS + rig) y
+     `sparkloom personaje kit <riggeado.glb> --nombre heroe --godot` (cuerpo = la malla más grande).
+2. Prendas nuevas: genérala **sobre el cuerpo base** (misma pose y tamaño: usa una vista del cuerpo como imagen de
+   entrada) y `sparkloom personaje vestir <prenda.glb> --nombre heroe [--ranura torso] --godot`: la saca fuera del
+   cuerpo, le copia los pesos y dice qué zonas tapa. Revisa con `sparkloom qa` y mirando las vistas.
+3. En Godot: nodo `SparkloomPersonaje` (`kit_path` = el `_kit.json`): `poner(id)`, `quitar(ranura)`, `siguiente()`,
+   `tinte(ranura, color)` (también "piel"), `estado()`/`aplicar_estado()` para guardar. `<nombre>_creador.tscn` es un
+   creador de personajes de ejemplo (flechas por ranura y colores).
+4. Animaciones: el rig de MPFB usa nombres tipo Unreal (pelvis, spine_01, upperarm_l...); las de Mixamo u otras
+   pásalas con `sparkloom retarget` (Rokoko).
+No uses Humanizer (addon de Godot): su repositorio es AGPL-3.0 y obligaría a publicar el código del juego.
+
 ## 9. Animación sin esqueleto
 
 Criaturas simples, objetos y enemigos flotantes: `sparkloom anim modelo.glb --anims respirar flotar girar balanceo latir --godot` añade acciones en bucle al GLB. Para humanoides, el rig de Mixamo (sección 7). Modelos de texto a movimiento: Kimodo de NVIDIA (código Apache-2.0, pesos con licencia de NVIDIA) es la opción a vigilar; HY-Motion es de Tencent (revisa su licencia como con Hunyuan3D).

@@ -36,6 +36,17 @@ Juegos 3D web: `sparkloom explore --perf --target-fps 60` mide los FPS en cada n
 
 `sparkloom sim "<comando con {seed}>" --runs 500 [--param dificultad=1,2,3]`: el comando ejecuta la lógica del juego sin gráficos y escribe al final una línea JSON con lo que se mide (`{"gana": true, "turnos": 14}`). Si el juego no tiene ese punto de entrada, escríbelo (un script de simulación que use las mismas reglas/datos del juego). Lee medias, p5/p95 y tasas, y propone cambios concretos de números.
 
+## Rendimiento (Godot 3D)
+
+`sparkloom optimizar <escena.tscn>` dice qué cuesta: mallas, superficies (≈ llamadas de dibujo), triángulos, luces
+con sombra, objetos repetidos y pequeños, oclusores, texturas enormes y modelos importados sin LOD.
+`--aplicar` arregla lo seguro (deja `<escena>.bak`): repetidos → MultiMesh, pequeños → dejan de dibujarse a 40–90 m
+con fundido, LOD encendido en los .import. `--fsr` activa FSR al 77 % (más FPS, algo menos nítido: pregunta).
+Lo que pide criterio, propónlo: dejar la sombra solo en las luces importantes, oclusores en interiores y ciudades
+(OccluderInstance3D + "Bake Occluders" en el editor), luz horneada (`sparkloom lightmap`) y bajar texturas.
+Mide siempre antes y después con `sparkloom playtest` (rendimiento) y enseña los números al usuario.
+Godot ya hace solo el frustum culling (no dibuja lo que está fuera de cámara) y el LOD automático de mallas.
+
 ## Grabar
 
 `sparkloom record escenario.toml` graba con el Movie Maker de Godot (cada fotograma, fluido aunque el PC vaya lento) y lo pasa a MP4. Para tráilers, escenarios con acción: recorridos de cámara, combates, momentos vistosos. Graba varios clips.

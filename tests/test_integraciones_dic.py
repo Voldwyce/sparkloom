@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from sparkloom import herramientas, newgame, oido, opuscar, terreno
+from sparkloom import herramientas, newgame, oido, opuscar, personaje, terreno
 
 
 class FakeRun:
@@ -121,3 +121,23 @@ def test_skills_de_blender_con_licencia():
     for s in ("blender-asset-qa", "blender-stylized-npr", "blender-lighting-lookdev", "blender-game-optimization",
               "blender-time-of-day", "blender-weather-fx"):
         assert (raiz / s / "SKILL.md").is_file() and "MIT" in (raiz / s / "LICENSE").read_text(encoding="utf-8")
+
+
+def test_revisar_imports(tmp_path):
+    from sparkloom import optimizar
+    m = tmp_path / "assets" / "models" / "roca"
+    m.mkdir(parents=True)
+    (m / "roca.glb.import").write_text('[remap]\nimporter="scene"\n[params]\nmeshes/generate_lods=false\n', encoding="utf-8")
+    r = optimizar.revisar_imports(tmp_path, aplicar=True)
+    assert r["modelos_sin_lod"] == ["assets/models/roca/roca.glb"] and r["imports_arreglados"]
+    assert "generate_lods=true" in (m / "roca.glb.import").read_text(encoding="utf-8")
+
+
+def test_personaje_args_base():
+    from types import SimpleNamespace
+    a = SimpleNamespace(nombre="heroe", genero=0.0, edad=None, peso=0.4, musculo=None, altura=None, proporciones=None,
+                        sin_cara=False, pelo=["long01"], ropa=["female_casualsuit01.mhclo"], piel="young_caucasian_female")
+    d = personaje.args_base(a)
+    assert d["modo"] == "base" and d["genero"] == 0.0 and d["peso"] == 0.4 and "edad" not in d
+    assert ["hair", "long01.mhclo"] in d["assets"] and ["clothes", "female_casualsuit01.mhclo"] in d["assets"]
+    assert ["eyes", "low-poly.mhclo"] in d["assets"] and d["piel"].endswith(".mhmat")
