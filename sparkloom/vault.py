@@ -64,10 +64,12 @@ def slug_tag(s: str) -> str:
 
 
 def propias(path: Path) -> str:
+    """Lo escrito a mano bajo el último encabezado "## Notas propias" (una línea entera, no una cita en el texto)."""
     if path.exists():
         t = path.read_text(encoding="utf-8")
-        if PROPIAS in t:
-            return t.split(PROPIAS, 1)[1].strip("\n")
+        cortes = list(re.finditer(rf"(?m)^{re.escape(PROPIAS)}[ \t]*$", t))
+        if cortes:
+            return t[cortes[-1].end():].strip("\n")
     return ""
 
 

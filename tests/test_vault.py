@@ -89,6 +89,19 @@ def test_estado(boveda):
     assert j == v / "40 Juegos" / "Mi Juego" / "Mi Juego - ESTADO del repo.md"
 
 
+def test_estado_que_cita_notas_propias_no_crece(tmp_path):
+    """Si el ESTADO cita "## Notas propias" dentro de una línea, regenerar no debe duplicar el final de la nota."""
+    estado_md = tmp_path / "ESTADO.md"
+    estado_md.write_text('# Estado\n\n## Hecho\n- se respeta lo escrito bajo "## Notas propias".\n\n## Fin\n- x\n',
+                         encoding="utf-8")
+    v = tmp_path / "vault"
+    n = vault.estado(v, estado_md)
+    n.write_text(n.read_text(encoding="utf-8") + "Lo escribí yo.\n", encoding="utf-8")
+    primera = vault.estado(v, estado_md).read_text(encoding="utf-8")
+    segunda = vault.estado(v, estado_md).read_text(encoding="utf-8")
+    assert primera == segunda and segunda.count("## Fin") == 1 and segunda.count("Lo escribí yo.") == 1
+
+
 def test_actualizar_todo(boveda):
     v, repo = boveda
     res = vault.actualizar(v, repo)
