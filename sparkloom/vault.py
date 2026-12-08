@@ -6,6 +6,7 @@ Qué genera (y nada más; lo de mano se respeta):
 - 10 Sparkloom/CLI/        una nota por comando + "Comandos de la CLI"
 - 10 Sparkloom/Skills/     una nota por skill + "Skills de Sparkloom"
 - 30 Aprendizajes/Errores/Registro de fallos.md   (sparkloom fallos)
+- 30 Aprendizajes/Estudios/  nota "Estudio - <Juego>" de `sparkloom estudiar extraer` (solo si no existe)
 - 30 Aprendizajes/Bandeja/ notas de `sparkloom notes` que aún no están en el vault (para clasificar a mano)
 - 40 Juegos/<juego>/       ficha de juego nuevo (sparkloom new) y "<juego> - ESTADO del repo" (copia de docs/ESTADO.md)
 - 10 Sparkloom/Estado del plan.md                  (copia de docs/ESTADO.md de Sparkloom)
@@ -249,6 +250,65 @@ def juego_nuevo(vault: Path, nombre: str, motor: str = "", carpeta: str = "", pe
                 lineas.insert(ultima_tabla + 1, fila)
             moc.write_text("\n".join(lineas) + "\n", encoding="utf-8")
     return ficha
+
+
+PLANTILLA_ESTUDIO = """---
+tags: [aprendizaje/estudio]
+juego_estudiado: {juego}
+fecha: {fecha}
+---
+# {titulo}
+
+> Estudio de ideas y arquitectura de un juego que el usuario tiene, hecho con `sparkloom estudiar` en solo lectura.
+> **No se copia código ni assets**: solo descripciones con nuestras palabras y diseños propios.
+> Lo extraído vive en `{local}` (fuera de git, no se reparte).
+
+## Ficha técnica
+
+| | |
+|---|---|
+| Motor | {motor} |
+
+## Qué queremos aprender
+
+## Sistemas encontrados
+(para cada uno: dónde está, qué datos usa, fórmulas, estados y flujo; cita el archivo)
+
+## Cómo lo haríamos nosotros
+(diseño propio, sin copiar código ni assets)
+
+## Notas de herramienta
+"""
+
+
+def estudio(vault: Path, juego: str, motor: str = "", carpeta_local: str = "") -> Path:
+    """Nota del estudio de un juego ajeno (solo si no existe: después es de mano) y enlace en MOC Aprendizajes.
+    Los estudios viven en el vault, nunca en git; lo extraído sigue en estudio/<juego>/ (fuera de git)."""
+    juego = re.sub(r'[\\/:*?"<>|]', "", juego).strip()
+    titulo = f"Estudio - {juego}"
+    nota = vault / "30 Aprendizajes" / "Estudios" / f"{titulo}.md"
+    if not nota.exists():
+        nota.parent.mkdir(parents=True, exist_ok=True)
+        nota.write_text(PLANTILLA_ESTUDIO.format(juego=juego, titulo=titulo, fecha=hoy(), motor=motor,
+                                                 local=carpeta_local or "estudio/<juego>/"), encoding="utf-8")
+    moc = vault / "30 Aprendizajes" / "MOC Aprendizajes.md"
+    if moc.is_file():
+        texto = moc.read_text(encoding="utf-8")
+        if f"[[{titulo}]]" not in texto:
+            fila = f"- [[{titulo}]] — ({hoy()})"
+            lineas = texto.splitlines()
+            try:
+                i = next(k for k, x in enumerate(lineas) if x.startswith("## Estudios de juegos ajenos"))
+                j = i + 1
+                while j < len(lineas) and not lineas[j].startswith("## "):
+                    j += 1
+                while j > i + 1 and not lineas[j - 1].strip():
+                    j -= 1
+                lineas.insert(j, fila)
+            except StopIteration:
+                lineas += ["", "## Estudios de juegos ajenos", fila]
+            moc.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    return nota
 
 
 def estado(vault: Path, estado_md: Path, juego: str | None = None) -> Path:

@@ -192,3 +192,18 @@ def test_gdre_elige_zip_del_sistema(monkeypatch, tmp_path):
         return json.dumps(info).encode() if "api.github" in url else buf.getvalue()
     r = estudiar.instalar_gdre(get=get)
     assert r["version"] == "v2.0" and pedidas[1] in ("w", "l", "m") and Path(r["gdre_tools"]).is_file()
+
+
+def test_estudio_va_al_vault(tmp_path):
+    from sparkloom import vault
+    moc = tmp_path / "30 Aprendizajes" / "MOC Aprendizajes.md"
+    moc.parent.mkdir(parents=True)
+    moc.write_text("# MOC\n\n## Estudios de juegos ajenos\n- [[Estudio - Otro]] — x\n\n## Errores\n- y\n", encoding="utf-8")
+    nota = vault.estudio(tmp_path, "Balatro", "LÖVE", "estudio/balatro")
+    assert nota.name == "Estudio - Balatro.md" and "aprendizaje/estudio" in nota.read_text(encoding="utf-8")
+    nota.write_text("de mano", encoding="utf-8")
+    vault.estudio(tmp_path, "Balatro")  # no pisa la nota ni duplica el enlace
+    assert nota.read_text(encoding="utf-8") == "de mano"
+    lineas = moc.read_text(encoding="utf-8").splitlines()
+    assert sum("[[Estudio - Balatro]]" in x for x in lineas) == 1
+    assert lineas.index(next(x for x in lineas if "Balatro" in x)) < lineas.index("## Errores")

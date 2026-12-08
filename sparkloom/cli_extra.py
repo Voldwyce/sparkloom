@@ -1187,6 +1187,11 @@ def cmd_estudiar(cfg, a):
             res = estudiar.escanear(a.juego)
         else:
             res = estudiar.extraer(a.juego)
+            from . import vault  # noqa: PLC0415
+            v = vault.ruta(cfg)
+            if v and res.get("notas"):  # el estudio va al vault (nunca a git); NOTAS.md local queda de borrador
+                res["estudio_vault"] = str(vault.estudio(v, res.get("juego") or a.juego, res.get("motor") or "",
+                                                         str(Path(res["notas"]).parent)))
     except herramientas.HerramientaError as e:
         raise SystemExit(str(e)) from e
     print(json.dumps(res, ensure_ascii=False, indent=2))

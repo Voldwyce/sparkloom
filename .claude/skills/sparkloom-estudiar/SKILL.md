@@ -11,6 +11,8 @@ description: Estudia cómo está hecho otro juego (motor, código, datos, sistem
   render se pueden aprender y reimplementar. Su código, modelos, texturas, sonidos, música, textos y niveles **no**
   pasan a nuestro juego ni a Sparkloom, ni reescritos línea a línea. Lo nuestro se diseña y se escribe desde cero.
 - Solo juegos que el usuario tiene. Lo extraído vive en `estudio/<juego>/` (fuera de git) y no se reparte.
+- **El estudio va al vault de Obsidian, nunca a git**: `30 Aprendizajes/Estudios/Estudio - <Juego>.md`,
+  enlazado en *MOC Aprendizajes*. Nada en `docs/` del repo ni en commits.
 - Con anti-cheat o juegos online: solo leer archivos. Nunca inyectar, leer memoria, conectarse a sus servidores ni
   saltarse DRM o protecciones.
 - No soy abogado y lo digo si preguntan: en la UE se puede observar y estudiar un programa para entender sus ideas y
@@ -35,12 +37,16 @@ description: Estudia cómo está hecho otro juego (motor, código, datos, sistem
    con RenderDoc, captura un fotograma y te pasa la captura o capturas de pantalla de los pases de render; se lee qué
    shaders, texturas intermedias y post-procesos usa.
 6. Analizar con un objetivo concreto (no leerlo todo): busca el sistema pedido (grep de nombres de funciones,
-   tablas de datos), sigue el flujo y apúntalo en `estudio/<juego>/NOTAS.md`:
+   tablas de datos), sigue el flujo y apúntalo en la nota del vault que devuelve `extraer` como `estudio_vault`
+   (`30 Aprendizajes/Estudios/Estudio - <Juego>.md`, ya enlazada en *MOC Aprendizajes*; si no hay vault
+   configurado, `[vault] ruta` en `sparkloom.toml`). `estudio/<juego>/NOTAS.md` es solo borrador local. En la nota:
    - dónde está (archivo y línea), qué datos usa, fórmulas y valores, estados y transiciones;
    - lo que funciona bien y por qué, y lo que no;
    - **"Cómo lo haríamos nosotros"**: diseño propio para nuestro motor, con nuestros nombres y datos.
-7. Enseña al usuario el resumen y el diseño propio. Si se lleva a un juego, va a `design/` del juego como decisión
-   ("inspirado en el sistema X de Y"), nunca el código extraído.
+7. Rellena la ficha técnica y las etiquetas de tema (`tema/...`) del frontmatter, y completa en el MOC la línea del
+   estudio con un resumen de una frase. Enseña al usuario el resumen y el diseño propio. Si se lleva a un juego, va a
+   `design/` del juego como decisión ("inspirado en el sistema X de Y", enlazando el estudio del vault), nunca el
+   código extraído.
 
 ## Para qué sirve mejor
 
