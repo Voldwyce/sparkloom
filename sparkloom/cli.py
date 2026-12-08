@@ -1672,15 +1672,17 @@ def cmd_notes(cfg, a):
     if a.action == "add":
         if not a.text:
             raise SystemExit('Uso: notes add "título" --text "qué pasó y cómo se arregla" [--tags a,b]')
-        p = notes.add(a.query, a.text, [t.strip() for t in (a.tags or "").split(",") if t.strip()], a.compartir)
-        res = {"guardada": str(p)}
         from . import vault
+        tags = [t.strip() for t in (a.tags or "").split(",") if t.strip()]
         v = vault.ruta(cfg)
-        if v:   # también al vault de Obsidian, en la bandeja para clasificarla
-            res["vault_bandeja"] = vault.bandeja(v)
-        say(res)
+        if v and not a.compartir:   # el vault es la memoria: la nota va directa a su bandeja
+            say({"guardada": str(vault.nota_bandeja(v, a.query, a.text, tags)), "vault": True,
+                 "siguiente": "clasifícala en 30 Aprendizajes (Errores o Descubrimientos) y enlázala en su MOC"})
+            return
+        say({"guardada": str(notes.add(a.query, a.text, tags, a.compartir))})
     elif a.action == "find":
-        say({"notas": notes.search(a.query or "")})
+        from . import vault
+        say({"notas": notes.search(a.query or "", vault=vault.ruta(cfg))})
     else:
         say({"notas": [{"titulo": n["titulo"], "etiquetas": n["etiquetas"], "archivo": n["archivo"]}
                        for n in notes.all_notes()]})

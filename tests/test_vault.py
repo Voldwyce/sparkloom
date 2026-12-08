@@ -113,3 +113,23 @@ def test_new_escribe_la_ficha(tmp_path, monkeypatch, boveda):
     monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
     cli.main(["new", "Juego Vault", "--template", "ninguna", "--engine", "godot", "--dir", str(tmp_path / "j")])
     assert (v / "40 Juegos" / "Juego Vault" / "Juego Vault.md").is_file()
+
+
+def test_notas_y_estudios_van_al_vault(tmp_path):
+    from sparkloom import notes
+    v = tmp_path / "vault"
+    (v / "30 Aprendizajes" / "Errores").mkdir(parents=True)
+    (v / "30 Aprendizajes" / "Errores" / "Cámara cenital rota.md").write_text(
+        "---\ntags: [aprendizaje/error, tema/camara]\n---\n# Cámara cenital rota\n\nA 90 grados pierde el arriba.\n",
+        encoding="utf-8")
+    nueva = vault.nota_bandeja(v, "Sombra: con acné", "subir el bias", ["godot"])
+    assert nueva == v / "30 Aprendizajes" / "Bandeja" / "Sombra con acné.md" and "tema/godot" in nueva.read_text(encoding="utf-8")
+    assert vault.nota_bandeja(v, "Sombra: con acné", "y bajar normal bias") == nueva   # misma nota, se añade
+    assert "bajar normal bias" in nueva.read_text(encoding="utf-8")
+    hits = notes.search("camara cenital", root=tmp_path / "sin_notas", vault=v)
+    assert hits and hits[0]["titulo"] == "Cámara cenital rota" and hits[0]["vault"]
+    e = vault.nota_estudio(v, "Balatro", "LÖVE (Lua)", "estudio/balatro")
+    t = e.read_text(encoding="utf-8")
+    assert e.name == "Estudio - Balatro.md" and "Cómo lo haríamos nosotros" in t and "material: estudio/balatro" in t
+    e.write_text(t + "\nmío\n", encoding="utf-8")
+    assert vault.nota_estudio(v, "Balatro") == e and e.read_text(encoding="utf-8").endswith("mío\n")   # no se pisa

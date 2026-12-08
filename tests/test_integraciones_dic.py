@@ -207,3 +207,16 @@ def test_estudio_va_al_vault(tmp_path):
     lineas = moc.read_text(encoding="utf-8").splitlines()
     assert sum("[[Estudio - Balatro]]" in x for x in lineas) == 1
     assert lineas.index(next(x for x in lineas if "Balatro" in x)) < lineas.index("## Errores")
+
+
+def test_estudiar_con_vault(tmp_path):
+    from sparkloom import estudiar
+    juego = tmp_path / "rpg"
+    (juego / "www" / "data").mkdir(parents=True)
+    (juego / "www" / "data" / "Items.json").write_text("[]", encoding="utf-8")
+    v = tmp_path / "vault"
+    v.mkdir()
+    esc = {"name": "Mi RPG", "path": str(juego), "engine": {"key": "rpgmaker-mvmz", "label": "RPG Maker MZ"}}
+    r = estudiar.extraer("rpg", escaneo=esc, base=tmp_path / "estudio", vault_dir=v)
+    assert r["notas"].endswith("Estudio - Mi RPG.md") and Path(r["notas"]).is_file()
+    assert not (tmp_path / "estudio" / "mi-rpg" / "NOTAS.md").exists()

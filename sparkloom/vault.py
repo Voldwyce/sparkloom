@@ -220,6 +220,40 @@ def bandeja(vault: Path, repo: Path = REPO) -> int:
     return nuevas
 
 
+def nota_bandeja(vault: Path, titulo: str, texto: str, etiquetas: list[str] | None = None) -> Path:
+    """Una nota nueva de `sparkloom notes add`, directa a la bandeja del vault (sin pasar por notas/ del repo).
+    Si ya hay una con ese título (en la bandeja o ya clasificada), se le añade el texto con la fecha."""
+    limpio = re.sub(r'[\\/:*?"<>|]', "", titulo).strip() or "Nota"
+    for f in (vault / "30 Aprendizajes").rglob(f"{limpio}.md"):
+        f.write_text(f.read_text(encoding="utf-8").rstrip() + f"\n\n**{hoy()}:** {texto}\n", encoding="utf-8")
+        return f
+    tags = ", ".join(["aprendizaje/bandeja"] + [f"tema/{slug_tag(e)}" for e in etiquetas or []])
+    destino = vault / "30 Aprendizajes" / "Bandeja" / f"{limpio}.md"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text("\n".join(["---", f"tags: [{tags}]", f"fecha: {hoy()}", "---", f"# {titulo}", "", texto.strip(),
+                                  "", "Pendiente de clasificar: muévela a [[MOC Aprendizajes|Errores o Descubrimientos]], "
+                                  "usa la plantilla que toque y enlázala con su juego o herramienta."]) + "\n",
+                       encoding="utf-8")
+    return destino
+
+
+def nota_estudio(vault: Path, juego: str, motor: str = "", material: str = "") -> Path:
+    """La nota de un estudio de juego ajeno (30 Aprendizajes/Estudios/Estudio - <Juego>.md). Solo se crea si no existe."""
+    limpio = re.sub(r'[\\/:*?"<>|]', "", juego).strip() or "Juego"
+    destino = vault / "30 Aprendizajes" / "Estudios" / f"Estudio - {limpio}.md"
+    if destino.exists():
+        return destino
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text("\n".join([
+        "---", f"tags: [aprendizaje/estudio, tema/{slug_tag(limpio)}]", f"fecha: {hoy()}", f"motor: {motor}",
+        f"material: {material}", "---", f"# Estudio - {limpio}", "",
+        "Ideas y arquitectura, nunca código ni assets ([[Estudios en Obsidian, nunca en git]]). "
+        "Añadir a [[MOC Aprendizajes]].", "", "## Qué queremos aprender", "", "## Sistemas encontrados",
+        "Para cada uno: dónde está (archivo y línea), qué datos usa, fórmulas, estados y flujo.", "",
+        "## Cómo lo haríamos nosotros", "Diseño propio, sin copiar código ni assets.", ""]), encoding="utf-8")
+    return destino
+
+
 # ---------------------------------------------------------------- juegos y estado
 def juego_nuevo(vault: Path, nombre: str, motor: str = "", carpeta: str = "", perfil: str = "") -> Path | None:
     """Ficha del juego desde la plantilla (solo si no existe: después es de mano) y fila en el MOC de juegos."""

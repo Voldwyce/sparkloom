@@ -25,5 +25,6 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Personajes con ropa/pelo intercambiables: `sparkloom personaje base|kit|vestir|tarjeta` (+ `SparkloomPersonaje`, `SparkloomTarjeta` y `SparkloomLuzPersonaje` en Godot). Rendimiento: `sparkloom optimizar <escena> [--aplicar]` y medir con `playtest`.
 - Estudiar cómo está hecho otro juego (ideas y sistemas, nunca copiar código ni assets): skill `sparkloom-estudiar`, `sparkloom estudiar escanear|extraer|notas`; lo extraído va a `estudio/` (fuera de git).
 - Juego o demo nuevo: empieza siempre por la skill `sparkloom-arranque` (investigar, decidir, planear).
+- **Obsidian es la memoria; este repo, la herramienta.** Información (estudios, aprendizajes, planes, decisiones, estado de juegos) va al vault (`[vault] ruta` en `sparkloom.toml`; reglas en su `00 Inicio/Mantener el vault`): `notes add` escribe en su bandeja, `notes find` y `estudiar` lo usan. Aquí solo código, skills, recetas, scripts, `docs/ESTADO.md` (relevo entre sesiones) y la documentación de la herramienta.
 - Terceros integrados, versiones y licencias: `docs/TERCEROS.md`.
 - Responde en el idioma del usuario y con respuestas cortas.

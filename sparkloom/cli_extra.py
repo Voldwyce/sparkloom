@@ -1239,12 +1239,15 @@ def cmd_estudiar(cfg, a):
         elif a.accion == "escanear":
             res = estudiar.escanear(a.juego)
         else:
-            res = estudiar.extraer(a.juego)
             from . import vault  # noqa: PLC0415
             v = vault.ruta(cfg)
-            if v and res.get("notas"):  # el estudio va al vault (nunca a git); NOTAS.md local queda de borrador
-                res["estudio_vault"] = str(vault.estudio(v, res.get("juego") or a.juego, res.get("motor") or "",
-                                                         str(Path(res["notas"]).parent)))
+            res = estudiar.extraer(a.juego, vault_dir=v)
+            notas = res.get("notas", "")
+            if v and notas.endswith(".md") and "30 Aprendizajes" in notas:
+                # la nota ya la crea extraer; aquí solo se enlaza en MOC Aprendizajes (no pisa la nota)
+                vault.estudio(v, Path(notas).stem.removeprefix("Estudio - "), res.get("motor") or "")
+                res["estudio_vault"] = notas
+                res["siguiente"] = "escribe el estudio en esa nota del vault y complétala en MOC Aprendizajes"
     except herramientas.HerramientaError as e:
         raise SystemExit(str(e)) from e
     print(json.dumps(res, ensure_ascii=False, indent=2))

@@ -104,12 +104,18 @@ def slug(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", texto.lower()).strip("-")[:60] or "juego"
 
 
-def preparar(nombre: str, escaneo: dict, base: Path | None = None) -> Path:
+def preparar(nombre: str, escaneo: dict, base: Path | None = None, vault_dir: Path | None = None) -> Path:
+    """Carpeta del material extraído (fuera de git). La nota del estudio va al vault de Obsidian si está configurado
+    (30 Aprendizajes/Estudios); sin vault, a NOTAS.md junto al material."""
     dest = (base or ESTUDIO) / slug(nombre)
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "ESTUDIO.json").write_text(json.dumps({
         "juego": nombre, "ruta": escaneo.get("path"), "motor": escaneo.get("engine", {}).get("label"),
         "fecha": time.strftime("%Y-%m-%d"), "aviso": AVISO}, ensure_ascii=False, indent=2), encoding="utf-8")
+    if vault_dir:
+        from . import vault  # noqa: PLC0415
+        vault.nota_estudio(vault_dir, nombre, escaneo.get("engine", {}).get("label", ""), str(dest))
+        return dest
     notas_f = dest / "NOTAS.md"
     if not notas_f.is_file():
         notas_f.write_text(f"# {nombre}: cómo está hecho\n\n> {AVISO}\n\n"
@@ -239,13 +245,20 @@ EXTRACTORES = {"love2d": extraer_love, "rpgmaker-mvmz": extraer_rpgmaker, "elect
                "godot": extraer_godot, "unity-mono": extraer_dotnet, "xna-fna": extraer_dotnet, "dotnet": extraer_dotnet}
 
 
-def extraer(objetivo: str, run=subprocess.run, escaneo: dict | None = None, base: Path | None = None) -> dict:
+def extraer(objetivo: str, run=subprocess.run, escaneo: dict | None = None, base: Path | None = None,
+            vault_dir: Path | None = None) -> dict:
     esc = escaneo or escanear(objetivo, run=run)
     carpeta = Path(esc["path"])
     motor = esc.get("engine", {}).get("key", "native")
-    dest = preparar(esc.get("name") or carpeta.name, esc, base)
+    nombre = esc.get("name") or carpeta.name
+    dest = preparar(nombre, esc, base, vault_dir)
+    if vault_dir:
+        limpio = re.sub(r'[\\/:*?"<>|]', "", nombre).strip() or "Juego"
+        notas_f = vault_dir / "30 Aprendizajes" / "Estudios" / f"Estudio - {limpio}.md"
+    else:
+        notas_f = dest / "NOTAS.md"
     res = {"juego": esc.get("name"), "motor": esc.get("engine", {}).get("label"), "estudio": str(dest),
-           "notas": str(dest / "NOTAS.md"), "aviso": AVISO, "guia": esc.get("guia"),
+           "notas": str(notas_f), "aviso": AVISO, "guia": esc.get("guia"),
            "anti_cheat": esc.get("anti_cheat", [])}
     fn = EXTRACTORES.get(motor)
     if fn is None:
