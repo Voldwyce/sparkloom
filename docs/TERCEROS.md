@@ -11,6 +11,9 @@ Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo q
 | MPFB2 / MakeHuman | extensión de tu Blender (clon en `externos/mpfb2`) | código GPL-3.0 (solo en Blender, no va en el juego); assets CC0 | cuerpos, ropa, pelo y pieles CC0 | `sparkloom herramienta mpfb`, `sparkloom personaje base` |
 | Universal Modder (rehan-remade) | `externos/universal-modder` (no en git) | MIT | — (solo estudio) | `sparkloom herramienta universal-modder`, `sparkloom estudiar` |
 | GDRE Tools | `externos/gdre` (no en git) | MIT | — (solo estudio) | `sparkloom herramienta gdre` |
+| StardewXnbHack 1.1.2 (Pathoschild) | `externos/stardewxnbhack` (no en git); se usa copiado en la carpeta de Stardew | MIT | — (solo estudio) | `sparkloom herramienta stardewxnbhack` |
+| UnityPy 1.25.4 (K0lb3) | paquete de Python en `.venv` | MIT | — (solo estudio) | `sparkloom herramienta unitypy` |
+| Il2CppDumper v6.7.46 (Perfare) | `externos/il2cppdumper` (no en git) | MIT | — (solo estudio) | `sparkloom herramienta il2cppdumper`, `sparkloom estudiar extraer` en Unity IL2CPP |
 | PixelStrata (Jason Mello) | ideas en `sparkloom-pixel` y `sparkloom-sonido` | Apache-2.0 | — | guía de PixelLab por MCP y de prompts de ElevenLabs, adaptadas con atribución |
 | godogen (htdt) | ideas en `sparkloom-juego` | MIT | — | vídeo de prueba al cerrar hitos; leer el código instalado |
 | game-dev-pipeline (holger1411) | ideas en `sparkloom-arranque`, `-juego`, `-jugar` | MIT | — | capturas objetivo, game feel, contrato de pruebas, bucle de visión |

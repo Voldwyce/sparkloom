@@ -290,6 +290,7 @@ def inventario(carpeta: Path, motor: str = "") -> dict:
     asm = ensamblado_principal(carpeta, motor)
     r = {"datos_texto": datos, "empaquetados": emp, "archivos_vistos": min(total, MAX_ARCHIVOS),
          "ensamblado": str(asm) if asm else None}
+    r["herramientas"] = herramientas_para(carpeta, motor, emp)
     if mods:
         r["mods_instalados"] = {"mods": len(mods), "archivos_texto": sum(mods.values()),
                                 "aviso": "son de terceros: no cuentan como datos del juego"}
@@ -444,7 +445,145 @@ def extraer_dotnet(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
     out = dest / "codigo"
     run([ilspy, "-p", "-o", str(out), str(asm)], check=True, capture_output=True, text=True, errors="replace")
     return {"metodo": "ilspycmd (C# decompilado como proyecto)", "origen": str(asm), "codigo": str(out),
-            "assets": "escenas y prefabs de Unity: AssetRipper (GUI) si hacen falta"}
+            "assets": "texturas, textos y audio de Unity: UnityPy (sparkloom herramienta unitypy)"}
+
+
+# ------------------------------------------------------------------ XNB, Unity e IL2CPP (todas MIT)
+# Versiones revisadas el 2026-12-09 en su GitHub oficial (licencia MIT, releases oficiales).
+XNBHACK_REPO, XNBHACK_TAG = "Pathoschild/StardewXnbHack", "1.1.2"
+IL2CPP_REPO, IL2CPP_TAG = "Perfare/Il2CppDumper", "v6.7.46"
+UNITYPY = "UnityPy==1.25.4"
+
+
+def _get_github(url: str) -> bytes:
+    return urllib.request.urlopen(urllib.request.Request(  # noqa: S310
+        url, headers={"User-Agent": "sparkloom", "Accept": "application/vnd.github+json"}), timeout=300).read()
+
+
+def _release_mit(repo: str, tag: str, elegir, dest: Path, get=None) -> dict:
+    """Baja un asset de una release oficial fijada, solo si el repo sigue siendo MIT, y lo descomprime en dest."""
+    get = get or _get_github
+    licencia = (json.loads(get(f"https://api.github.com/repos/{repo}")).get("license") or {}).get("spdx_id")
+    if licencia != "MIT":
+        raise HerramientaError(f"{repo} ya no dice MIT (dice {licencia}): no se instala sin revisarlo")
+    info = json.loads(get(f"https://api.github.com/repos/{repo}/releases/tags/{tag}"))
+    asset = elegir([a["name"] for a in info.get("assets", [])])
+    if not asset:
+        raise HerramientaError(f"La release {tag} de {repo} no trae un zip para este sistema")
+    url = next(a["browser_download_url"] for a in info["assets"] if a["name"] == asset)
+    if not url.startswith(f"https://github.com/{repo}/releases/download/"):
+        raise HerramientaError(f"El enlace de descarga no es el oficial de {repo}: {url}")
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    z = dest / asset
+    z.write_bytes(get(url))
+    with zipfile.ZipFile(z) as zz:
+        zz.extractall(dest)
+    z.unlink()
+    return {"repo": f"https://github.com/{repo}", "version": tag, "licencia": "MIT", "asset": asset, "en": str(dest)}
+
+
+def _so() -> str:
+    return "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
+
+
+def xnbhack_exe() -> Path | None:
+    base = EXTERNOS / "stardewxnbhack"
+    nombre = "StardewXnbHack.exe" if os.name == "nt" else "StardewXnbHack"
+    return next(iter(base.rglob(nombre)), None) if base.is_dir() else None
+
+
+def instalar_xnbhack(get=None) -> dict:
+    """StardewXnbHack (Pathoschild, MIT): desempaqueta el Content de Stardew Valley a PNG, TMX y JSON."""
+    so = {"windows": "for-windows", "macos": "for-macos", "linux": "for-linux"}[_so()]
+    res = _release_mit(XNBHACK_REPO, XNBHACK_TAG, lambda ns: next((n for n in ns if so in n.lower()), None),
+                       EXTERNOS / "stardewxnbhack", get)
+    res["exe"] = str(xnbhack_exe())
+    res["uso"] = ("solo Stardew Valley y con SMAPI: se copia a la carpeta del juego y escribe en "
+                  "'Content (unpacked)' de esa carpeta (nunca en el repo)")
+    return res
+
+
+def il2cppdumper_exe() -> Path | None:
+    base = EXTERNOS / "il2cppdumper"
+    for nombre in ("Il2CppDumper.exe", "Il2CppDumper.dll"):
+        hit = next(iter(base.rglob(nombre)), None) if base.is_dir() else None
+        if hit:
+            return hit
+    return None
+
+
+def instalar_il2cppdumper(get=None) -> dict:
+    """Il2CppDumper (Perfare, MIT): de GameAssembly.dll + global-metadata.dat saca dump.cs (clases, campos y métodos)
+    y DLL de muestra que ilspycmd lee. En Windows, la versión de .NET Framework (viene con Windows)."""
+    def elegir(ns):
+        if _so() == "windows":
+            return next((n for n in ns if n.lower().startswith("il2cppdumper-win-")), None)
+        return next((n for n in ns if n.lower().startswith("il2cppdumper-net6-v")), None)
+    res = _release_mit(IL2CPP_REPO, IL2CPP_TAG, elegir, EXTERNOS / "il2cppdumper", get)
+    res["exe"] = str(il2cppdumper_exe())
+    res["uso"] = "sparkloom estudiar extraer <juego IL2CPP> (Unity IL2CPP: dump.cs y DLL de muestra en estudio/)"
+    return res
+
+
+def unitypy_instalado() -> bool:
+    import importlib.util  # noqa: PLC0415
+    return importlib.util.find_spec("UnityPy") is not None
+
+
+def instalar_unitypy(run=subprocess.run) -> dict:
+    """UnityPy (K0lb3, MIT) en el Python de Sparkloom (.venv): lee .assets y bundles de Unity sin abrir el juego."""
+    uv = find_uv()
+    cmd = [uv, "pip", "install", "--python", sys.executable, UNITYPY] if uv else \
+        [sys.executable, "-m", "pip", "install", "-q", UNITYPY]
+    p = run(cmd, capture_output=True, text=True, errors="replace")
+    if p.returncode != 0:
+        raise HerramientaError(f"No se pudo instalar {UNITYPY}:\n{(p.stderr or p.stdout)[-1500:]}")
+    return {"paquete": UNITYPY, "repo": "https://github.com/K0lb3/UnityPy", "licencia": "MIT",
+            "python": sys.executable, "uso": "leer texturas, textos, audio y datos de .assets y bundles de Unity"}
+
+
+def herramientas_para(carpeta: Path, motor: str, empaquetados: list) -> list:
+    """Qué herramienta abre cada parte de este juego y si ya está instalada."""
+    exts = {e["extension"] for e in empaquetados}
+    out = []
+    if motor in ("unity-mono", "xna-fna", "dotnet"):
+        out.append({"herramienta": "ilspycmd (ILSpy, MIT)", "para": "código C#", "instalada": bool(
+            shutil.which("ilspycmd")), "como": "dotnet tool install -g ilspycmd"})
+    if motor == "unity-il2cpp":
+        out.append({"herramienta": "Il2CppDumper (MIT)", "para": "clases y métodos (GameAssembly + metadata)",
+                    "instalada": il2cppdumper_exe() is not None, "como": "sparkloom herramienta il2cppdumper"})
+    if motor.startswith("unity") or exts & {".assets", ".bundle", ".unity3d", ".ress"}:
+        out.append({"herramienta": "UnityPy (MIT)", "para": "assets y bundles de Unity (texturas, textos, audio)",
+                    "instalada": unitypy_instalado(), "como": "sparkloom herramienta unitypy"})
+    if ".xnb" in exts:
+        stardew = (carpeta / "Stardew Valley.dll").is_file()
+        out.append({"herramienta": "StardewXnbHack (MIT)", "para": "XNB de Stardew Valley (PNG, TMX, JSON)",
+                    "instalada": xnbhack_exe() is not None, "como": "sparkloom herramienta stardewxnbhack",
+                    **({} if stardew else {"aviso": "solo sirve para Stardew Valley"})})
+    return out
+
+
+def extraer_il2cpp(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
+    """Unity IL2CPP: Il2CppDumper saca dump.cs y DLL de muestra (sin cuerpos de métodos) en estudio/<juego>/."""
+    exe = il2cppdumper_exe()
+    if exe is None:
+        raise HerramientaError("Falta Il2CppDumper: sparkloom herramienta il2cppdumper")
+    ga = carpeta / "GameAssembly.dll"
+    meta = next(iter(carpeta.glob("*_Data/il2cpp_data/Metadata/global-metadata.dat")), None)
+    if not ga.is_file() or meta is None:
+        raise HerramientaError("No encuentro GameAssembly.dll y global-metadata.dat")
+    out = dest / "il2cpp"
+    out.mkdir(parents=True, exist_ok=True)
+    cmd = [str(exe), str(ga), str(meta), str(out)] if exe.suffix == ".exe" else ["dotnet", str(exe), str(ga),
+                                                                                 str(meta), str(out)]
+    p = run(cmd, capture_output=True, text=True, errors="replace", timeout=3600, input="\n")
+    if not (out / "dump.cs").is_file():
+        raise HerramientaError(f"Il2CppDumper no sacó dump.cs:\n{(p.stdout + p.stderr)[-1500:]}")
+    return {"metodo": "Il2CppDumper (MIT): firmas de clases y métodos, sin su código", "origen": str(ga),
+            "dump": str(out / "dump.cs"), "dll_muestra": str(out / "DummyDll"),
+            "siguiente": "ilspycmd sobre DummyDll/Assembly-CSharp.dll para navegar las clases"}
 
 
 # ------------------------------------------------------------------ REA (Reverse Engineer Anything, MIT)
@@ -468,7 +607,8 @@ def rea_analizar(objetivo: Path, dest: Path, run=subprocess.run) -> dict:
 
 
 EXTRACTORES = {"love2d": extraer_love, "rpgmaker-mvmz": extraer_rpgmaker, "electron": extraer_electron,
-               "godot": extraer_godot, "unity-mono": extraer_dotnet, "xna-fna": extraer_dotnet, "dotnet": extraer_dotnet}
+               "godot": extraer_godot, "unity-mono": extraer_dotnet, "xna-fna": extraer_dotnet, "dotnet": extraer_dotnet,
+               "unity-il2cpp": extraer_il2cpp}
 
 
 def extraer(objetivo: str, run=subprocess.run, escaneo: dict | None = None, base: Path | None = None,

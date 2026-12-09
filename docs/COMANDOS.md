@@ -39,7 +39,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 107 co
 | `gastos` |  | lo gastado en servicios de pago (registro/gastos.jsonl) |
 | `generar` |  | geometría procedural de un .blend (Buildify, hiedra, terreno…) → .glb |
 | `hdri` |  | entorno 360° HDR (cielo, luz y reflejos) con IA o desde tu panorama |
-| `herramienta` |  | instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot) |
+| `herramienta` |  | instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot), universal-modder y gdre (estudiar juegos), stardewxnbhack (XNB de Stardew), unitypy (assets de Unity), il2cppdumper (Unity IL2CPP) |
 | `i18n` |  | idiomas: extraer textos, ver qué falta, comprobar y exportar |
 | `icons` |  | iconos de inventario en lote, con marco y paleta común |
 | `install` | `godot` | copia assets al proyecto del juego en el formato de su motor (Godot: .tscn/.tres) |

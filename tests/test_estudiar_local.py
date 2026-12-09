@@ -108,3 +108,77 @@ def test_externos_del_checkout_principal_en_un_worktree(tmp_path):
     (wt / "externos").mkdir()   # si el worktree tiene la suya, manda la suya
     assert herramientas._externos(wt) == wt / "externos"
     assert herramientas._externos(principal) == principal / "externos"
+
+
+def _github_falso(repo: str, asset: str, contenido: dict, licencia: str = "MIT", url: str | None = None):
+    import io
+    import json
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nombre, datos in contenido.items():
+            z.writestr(nombre, datos)
+    url = url or f"https://github.com/{repo}/releases/download/x/{asset}"
+    pedidas = []
+
+    def get(u):
+        pedidas.append(u)
+        if u == f"https://api.github.com/repos/{repo}":
+            return json.dumps({"license": {"spdx_id": licencia}}).encode()
+        if "/releases/tags/" in u:
+            return json.dumps({"assets": [{"name": "otro-linux.zip", "browser_download_url": "x"},
+                                          {"name": asset, "browser_download_url": url}]}).encode()
+        return buf.getvalue()
+    return get, pedidas
+
+
+def test_instalar_xnbhack_e_il2cppdumper(tmp_path, monkeypatch):
+    monkeypatch.setattr(estudiar, "EXTERNOS", tmp_path)
+    monkeypatch.setattr(estudiar, "_so", lambda: "windows")
+    get, pedidas = _github_falso(estudiar.XNBHACK_REPO, "StardewXnbHack-1.1.2-for-Windows.zip",
+                                 {"StardewXnbHack/StardewXnbHack.exe": "x"})
+    import os
+    if os.name == "nt":
+        r = estudiar.instalar_xnbhack(get=get)
+        assert r["licencia"] == "MIT" and r["version"] == "1.1.2" and Path(r["exe"]).is_file()
+        assert f"/releases/tags/{estudiar.XNBHACK_TAG}" in pedidas[1]
+    get, _ = _github_falso(estudiar.IL2CPP_REPO, "Il2CppDumper-win-v6.7.46.zip", {"Il2CppDumper.exe": "x"})
+    r = estudiar.instalar_il2cppdumper(get=get)
+    assert r["asset"] == "Il2CppDumper-win-v6.7.46.zip" and estudiar.il2cppdumper_exe().name == "Il2CppDumper.exe"
+    j = tmp_path / "juego"
+    _archivo(j / "GameAssembly.dll")
+    _archivo(j / "UnityPlayer.dll")
+    _archivo(j / "J_Data" / "il2cpp_data" / "Metadata" / "global-metadata.dat")
+    hs = estudiar.inventario(j, "unity-il2cpp")["herramientas"]
+    assert next(h for h in hs if h["herramienta"].startswith("Il2CppDumper"))["instalada"]
+
+
+def test_instalar_se_niega_sin_mit_o_con_enlace_raro(tmp_path, monkeypatch):
+    monkeypatch.setattr(estudiar, "EXTERNOS", tmp_path)
+    monkeypatch.setattr(estudiar, "_so", lambda: "windows")
+    get, _ = _github_falso(estudiar.IL2CPP_REPO, "Il2CppDumper-win-v6.7.46.zip", {"a": "x"}, licencia="GPL-3.0")
+    with pytest.raises(HerramientaError, match="ya no dice MIT"):
+        estudiar.instalar_il2cppdumper(get=get)
+    get, _ = _github_falso(estudiar.IL2CPP_REPO, "Il2CppDumper-win-v6.7.46.zip", {"a": "x"},
+                           url="https://otro-sitio.example/Il2CppDumper.zip")
+    with pytest.raises(HerramientaError, match="no es el oficial"):
+        estudiar.instalar_il2cppdumper(get=get)
+    assert not (tmp_path / "il2cppdumper").exists()
+
+
+def test_instalar_unitypy_usa_la_version_fijada(monkeypatch):
+    llamadas = []
+
+    class P:
+        returncode, stdout, stderr = 0, "", ""
+    monkeypatch.setattr(estudiar, "find_uv", lambda: None)
+    r = estudiar.instalar_unitypy(run=lambda cmd, **k: llamadas.append(cmd) or P())
+    assert llamadas[0][-1] == estudiar.UNITYPY and r["licencia"] == "MIT"
+
+
+def test_xnb_de_otro_juego_avisa(tmp_path, monkeypatch):
+    j = tmp_path / "Otro"
+    _archivo(j / "MonoGame.Framework.dll")
+    _archivo(j / "Content" / "a.xnb")
+    hs = estudiar.inventario(j, "xna-fna")["herramientas"]
+    assert "solo sirve para Stardew" in next(h for h in hs if "Xnb" in h["herramienta"])["aviso"]

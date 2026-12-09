@@ -53,9 +53,11 @@ def cmd_herramienta(cfg, a):
             from . import personaje  # noqa: PLC0415
             res = personaje.instalar(cfg.get("blender", "exe"), [Path(p) for p in (a.paquete or [])],
                                      solo_paquetes=a.solo_paquetes)
-        elif a.nombre in ("universal-modder", "gdre"):
+        elif a.nombre in ("universal-modder", "gdre", "stardewxnbhack", "unitypy", "il2cppdumper"):
             from . import estudiar  # noqa: PLC0415
-            res = estudiar.instalar_um() if a.nombre == "universal-modder" else estudiar.instalar_gdre()
+            res = {"universal-modder": estudiar.instalar_um, "gdre": estudiar.instalar_gdre,
+                   "stardewxnbhack": estudiar.instalar_xnbhack, "unitypy": estudiar.instalar_unitypy,
+                   "il2cppdumper": estudiar.instalar_il2cppdumper}[a.nombre]()
         elif a.nombre == "nodos":
             res = herramientas.install_comfy_nodes(herramientas.comfy_custom_nodes(cfg), deps=not a.sin_deps)
             res["uso"] = "textura_api.json (sparkloom material en mosaico) y audio_voice_api.json (voces Qwen3-TTS)"
@@ -146,10 +148,10 @@ def add_parsers(sp):
     s.add_argument("juego", nargs="?", help="nombre aproximado (Steam/Epic/Xbox) o carpeta del juego; notas: texto a buscar")
     s.set_defaults(fn=cmd_estudiar)
 
-    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot)")
+    s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot), universal-modder y gdre (estudiar juegos), stardewxnbhack (XNB de Stardew), unitypy (assets de Unity), il2cppdumper (Unity IL2CPP)")
     s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko",
                                       "earshot", "opuscar", "terrain3d", "mpfb",
-                                      "universal-modder", "gdre"])
+                                      "universal-modder", "gdre", "stardewxnbhack", "unitypy", "il2cppdumper"])
     s.add_argument("--paquete", nargs="*", help="mpfb: zips de paquetes de assets de MakeHuman (CC0) a instalar")
     s.add_argument("--solo-paquetes", action="store_true", help="mpfb: no reinstalar la extensión")
     s.add_argument("--escuchar", action="store_true", help="earshot: añade los modelos de escucha (CPU, ~2 GB)")

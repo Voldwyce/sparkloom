@@ -618,6 +618,10 @@ def cmd_doctor(cfg, a):
     rep["universal_modder"] = ("OK (sparkloom estudiar)" if _est.um_instalado()
                                else "opcional: sparkloom herramienta universal-modder (estudiar juegos ajenos)")
     rep["gdre"] = "OK" if _est.gdre_exe() else "opcional: sparkloom herramienta gdre (estudiar juegos de Godot)"
+    rep["estudiar_xnb_unity_il2cpp"] = {
+        "stardewxnbhack": "OK" if _est.xnbhack_exe() else "opcional: sparkloom herramienta stardewxnbhack",
+        "unitypy": "OK" if _est.unitypy_instalado() else "opcional: sparkloom herramienta unitypy",
+        "il2cppdumper": "OK" if _est.il2cppdumper_exe() else "opcional: sparkloom herramienta il2cppdumper"}
     rep["mpfb"] = ("OK (sparkloom personaje base)" if (herramientas.EXTERNOS / "mpfb2").is_dir()
                    else "opcional: sparkloom herramienta mpfb (personajes MakeHuman con ropa intercambiable)")
     rep["antigravity"] = ("OK (sparkloom nanobanana)" if _nb.agy_exe()
