@@ -80,13 +80,221 @@ def _um(args: list[str], run=subprocess.run, timeout: int = 600) -> str:
 
 
 def escanear(objetivo: str, run=subprocess.run) -> dict:
-    """Motor, anti-cheat, partidas guardadas y ruta de trabajo de un juego instalado (nombre aproximado o carpeta)."""
-    r = json.loads(_um(["scan", objetivo, "--json"], run=run))
+    """Motor, anti-cheat, datos legibles, empaquetados y ensamblado de un juego instalado (nombre aproximado o carpeta).
+    Universal Modder es opcional: si está, añade sus guías, partidas guardadas y rutas de modding; si no está o falla,
+    Sparkloom detecta el motor por su cuenta. El inventario de archivos es siempre propio."""
+    r, aviso = None, None
+    try:
+        r = json.loads(_um(["scan", objetivo, "--json"], run=run))
+    except (HerramientaError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        aviso = f"sin Universal Modder ({str(e)[:200]}): detección propia, sin guías ni partidas guardadas"
+    carpeta = Path(r["path"]) if r and r.get("path") else resolver(objetivo)
+    if r is None:
+        if carpeta is None:
+            raise HerramientaError(f"No encuentro el juego «{objetivo}»: pasa la carpeta donde está instalado "
+                                   f"(busqué en {', '.join(str(b) for b in carpetas_de_juegos()) or 'ninguna'})")
+        r = {"name": carpeta.name, "path": str(carpeta), "engine": detectar_motor(carpeta),
+             "anti_cheat": detectar_anticheat(carpeta), "warnings": [aviso], "fuente": "sparkloom"}
+    elif carpeta is not None and carpeta.is_dir() and r.get("engine", {}).get("key", "native") == "native":
+        propio = detectar_motor(carpeta)
+        if propio["key"] != "native":
+            r["engine"] = propio
+    if carpeta is not None and carpeta.is_dir():
+        r.update(inventario(carpeta, r.get("engine", {}).get("key", "native")))
     if r.get("playbook"):
         r["guia"] = str(um_carpeta() / r["playbook"])
     r["solo_lectura"] = bool(r.get("anti_cheat"))
     if r["solo_lectura"]:
         r.setdefault("warnings", []).append("tiene anti-cheat: solo se leen archivos; nada de inyectar ni leer memoria")
+    return r
+
+
+# ------------------------------------------------------------------ detección propia (sin Universal Modder)
+MOTORES = {"unity-mono": "Unity (Mono)", "unity-il2cpp": "Unity (IL2CPP)", "xna-fna": "XNA/FNA/MonoGame (.NET)",
+           "godot": "Godot", "love2d": "LÖVE", "rpgmaker-mvmz": "RPG Maker MV/MZ", "electron": "Electron",
+           "unreal": "Unreal Engine", "renpy": "Ren'Py", "gamemaker": "GameMaker", "dotnet": ".NET",
+           "native": "nativo o desconocido"}
+TEXTO = {".xml", ".json", ".csv", ".tsv", ".txt", ".ini", ".cfg", ".yaml", ".yml", ".lua", ".js", ".toml", ".tmx",
+         ".tsx", ".ldtk", ".ink", ".po", ".rpy", ".gd", ".tres", ".tscn"}
+EMPAQUETADOS = {".xnb": ("XNB de XNA/MonoGame", "StardewXnbHack (Stardew, MIT) o xnbcli"),
+                ".assets": ("Unity (assets)", "UnityPy (MIT) o AssetRipper"),
+                ".bundle": ("Unity (AssetBundle)", "UnityPy (MIT) o AssetRipper"),
+                ".unity3d": ("Unity (web/paquete)", "UnityPy (MIT) o AssetRipper"),
+                ".ress": ("Unity (recursos de texturas y audio)", "UnityPy (MIT) o AssetRipper"),
+                ".pak": ("paquete .pak (Unreal u otros)", "FModel o repak"),
+                ".pck": ("Godot", "GDRE Tools: sparkloom herramienta gdre"),
+                ".rpa": ("Ren'Py", "unrpa"), ".asar": ("Electron", "npx @electron/asar extract"),
+                ".wad": ("paquete .wad", "según el juego")}
+IGNORAR = {"monobleedingedge", "_redist", "redist", "__installer", "directx", "vcredist", "_commonredist",
+           "dotnet", "il2cpp_data", "smapi-internal"}
+MAX_ARCHIVOS = 80000
+
+
+def carpetas_de_juegos() -> list[Path]:
+    """Dónde suelen estar los juegos: bibliotecas de Steam (libraryfolders.vdf), GOG, Epic y carpetas Games."""
+    bases: list[Path] = []
+    for steam in (Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Steam",
+                  Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Steam",
+                  Path.home() / ".steam" / "steam", Path.home() / ".local" / "share" / "Steam"):
+        vdf = steam / "steamapps" / "libraryfolders.vdf"
+        libs = [steam]
+        if vdf.is_file():
+            libs += [Path(p.replace("\\\\", "\\")) for p in
+                     re.findall(r'"path"\s+"([^"]+)"', vdf.read_text(encoding="utf-8", errors="replace"))]
+        bases += [lib / "steamapps" / "common" for lib in libs]
+    for unidad in ("C:/", "D:/", "E:/"):
+        bases += [Path(unidad) / x for x in ("GOG Games", "Games", "Juegos", "Program Files/Epic Games",
+                                            "Program Files (x86)/GOG Galaxy/Games", "XboxGames")]
+    vistas, salida = set(), []
+    for b in bases:
+        k = str(b).lower().replace("\\", "/")
+        if k not in vistas and b.is_dir():
+            vistas.add(k)
+            salida.append(b)
+    return salida
+
+
+def _clave(texto: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", texto.lower())
+
+
+def resolver(objetivo: str, bases: list[Path] | None = None) -> Path | None:
+    """La carpeta del juego: una ruta (carpeta o su .exe) o un nombre aproximado en las carpetas de juegos."""
+    p = Path(objetivo.strip().strip('"'))
+    if p.is_dir():
+        return p
+    if p.is_file():
+        return p.parent
+    buscado = _clave(objetivo)
+    if not buscado:
+        return None
+    candidatas = []
+    for base in bases if bases is not None else carpetas_de_juegos():
+        try:
+            candidatas += [d for d in base.iterdir() if d.is_dir()]
+        except OSError:
+            continue
+    for d in candidatas:
+        if _clave(d.name) == buscado:
+            return d
+    parecidas = [d for d in candidatas if buscado in _clave(d.name) or _clave(d.name) in buscado and _clave(d.name)]
+    return min(parecidas, key=lambda d: abs(len(_clave(d.name)) - len(buscado))) if parecidas else None
+
+
+def _datos_unity(carpeta: Path) -> Path | None:
+    for d in carpeta.glob("*_Data"):
+        if d.is_dir() and ((d / "globalgamemanagers").exists() or (d / "data.unity3d").exists()
+                           or (d / "Managed").is_dir() or (d / "il2cpp_data").is_dir()):
+            return d
+    return None
+
+
+def detectar_motor(carpeta: Path) -> dict:
+    """Motor por las huellas que deja en la carpeta (solo mira nombres de archivo, no abre nada del juego)."""
+    def hay(*patrones: str) -> list[str]:
+        return [str(f.relative_to(carpeta)) for pat in patrones for f in list(carpeta.glob(pat))[:1]]
+
+    datos = _datos_unity(carpeta)
+    if datos or hay("UnityPlayer.dll"):
+        if hay("GameAssembly.dll") or (datos and (datos / "il2cpp_data").is_dir()):
+            key, ev = "unity-il2cpp", hay("GameAssembly.dll", "*_Data/il2cpp_data/Metadata/global-metadata.dat")
+        else:
+            key, ev = "unity-mono", hay("*_Data/Managed/Assembly-CSharp.dll", "UnityPlayer.dll")
+        r = {"key": key, "evidence": ev}
+        if datos:
+            r["data_dir"] = datos.name
+        return {**r, "label": MOTORES[key]}
+    reglas = [("xna-fna", ("MonoGame.Framework.dll", "FNA.dll", "Microsoft.Xna.Framework*.dll")),
+              ("rpgmaker-mvmz", ("www/js/rpg_core.js", "js/rmmz_core.js", "js/rpg_core.js")),
+              ("renpy", ("renpy", "game/*.rpa", "game/*.rpyc")),
+              ("electron", ("resources/app.asar", "resources/app/package.json")),
+              ("unreal", ("Engine/Binaries", "*/Content/Paks/*.pak")),
+              ("godot", ("*.pck",)),
+              ("love2d", ("*.love", "love.dll")),
+              ("gamemaker", ("data.win",)),
+              ("dotnet", ("*.runtimeconfig.json",))]
+    for key, patrones in reglas:
+        ev = hay(*patrones)
+        if ev:
+            return {"key": key, "label": MOTORES[key], "evidence": ev}
+    return {"key": "native", "label": MOTORES["native"], "evidence": []}
+
+
+def detectar_anticheat(carpeta: Path) -> list[str]:
+    nombres = {"easyanticheat": "EasyAntiCheat", "battleye": "BattlEye", "vanguard": "Vanguard", "xigncode": "XIGNCODE"}
+    hallados = set()
+    for f in list(carpeta.iterdir())[:500] if carpeta.is_dir() else []:
+        n = f.name.lower()
+        for k, v in nombres.items():
+            if k in n or (k == "battleye" and n.endswith("_be.exe")):
+                hallados.add(v)
+    return sorted(hallados)
+
+
+def ensamblado_principal(carpeta: Path, motor: str = "") -> Path | None:
+    """El ensamblado con el código del juego: Assembly-CSharp.dll (Unity Mono), GameAssembly.dll (IL2CPP) o, en
+    .NET moderno (XNA/MonoGame/FNA), el .dll que se llama como el .exe (el .exe solo es el lanzador)."""
+    if motor == "unity-il2cpp" or (not motor and (carpeta / "GameAssembly.dll").is_file()):
+        f = carpeta / "GameAssembly.dll"
+        return f if f.is_file() else None
+    acs = next(iter(carpeta.glob("*_Data/Managed/Assembly-CSharp.dll")), None) or \
+        next(iter(carpeta.rglob("Assembly-CSharp.dll")), None)
+    if acs:
+        return acs
+    exes = sorted([e for e in carpeta.glob("*.exe")
+                   if not re.search(r"crash|unins|setup|redist|launcher|smapi|moddingapi|loader", e.name, re.I)],
+                  key=lambda e: (_clave(e.stem) != _clave(carpeta.name), -e.stat().st_size))  # el que se llama como el juego
+    for e in exes:
+        par = e.with_suffix(".dll")
+        if par.is_file():
+            return par
+    juego = sorted([f for f in carpeta.glob("*.dll") if "game" in f.name.lower()], key=lambda f: -f.stat().st_size)
+    return (juego or exes or [None])[0]
+
+
+def inventario(carpeta: Path, motor: str = "") -> dict:
+    """Qué se puede leer ya (datos en texto, por carpeta) y qué está empaquetado (y con qué se abre), sin abrir nada."""
+    texto: dict[str, list] = {}
+    paquetes: dict[str, list] = {}
+    mods: dict[str, int] = {}
+    total, truncado = 0, False
+    for raiz, dirs, archivos in os.walk(carpeta):
+        dirs[:] = [d for d in dirs if d.lower() not in IGNORAR and not d.lower().endswith("_donotship")]
+        rel = Path(raiz).relative_to(carpeta)
+        grupo = str(Path(*rel.parts[:3])) if rel.parts else "."
+        de_mod = bool(rel.parts) and rel.parts[0].lower() in ("mods", "workshop")   # de terceros: aparte
+        for a in archivos:
+            total += 1
+            if total > MAX_ARCHIVOS:
+                truncado = True
+                break
+            ext = Path(a).suffix.lower()
+            if ext in TEXTO and not a.lower().endswith((".deps.json", ".runtimeconfig.json")):
+                if de_mod:
+                    mod = str(Path(*rel.parts[:2]))
+                    mods[mod] = mods.get(mod, 0) + 1
+                    continue
+                e = texto.setdefault(grupo, [0, set(), a])
+                e[0] += 1
+                e[1].add(ext)
+            elif ext in EMPAQUETADOS or (ext == "" and a.startswith(("sharedassets", "level", "resources"))
+                                         and "_Data" in raiz):
+                clave = ext or ".assets"
+                paquetes.setdefault(clave, [0, grupo])[0] += 1
+        if truncado:
+            break
+    datos = sorted(({"carpeta": g, "archivos": n, "tipos": sorted(t), "ejemplo": ej} for g, (n, t, ej) in texto.items()),
+                   key=lambda d: -d["archivos"])[:15]
+    emp = [{"tipo": EMPAQUETADOS[k][0], "extension": k, "archivos": n, "ejemplo_carpeta": g,
+            "herramienta": EMPAQUETADOS[k][1]} for k, (n, g) in sorted(paquetes.items(), key=lambda x: -x[1][0])]
+    asm = ensamblado_principal(carpeta, motor)
+    r = {"datos_texto": datos, "empaquetados": emp, "archivos_vistos": min(total, MAX_ARCHIVOS),
+         "ensamblado": str(asm) if asm else None}
+    if mods:
+        r["mods_instalados"] = {"mods": len(mods), "archivos_texto": sum(mods.values()),
+                                "aviso": "son de terceros: no cuentan como datos del juego"}
+    if truncado:
+        r["inventario_truncado"] = True
     return r
 
 
@@ -230,14 +438,12 @@ def extraer_dotnet(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
     ilspy = shutil.which("ilspycmd")
     if not ilspy:
         raise HerramientaError("Falta ilspycmd: instala el SDK de .NET y `dotnet tool install -g ilspycmd`")
-    dlls = list(carpeta.rglob("Assembly-CSharp.dll")) or \
-        sorted([f for f in carpeta.glob("*.exe")] + [f for f in carpeta.glob("*.dll") if "game" in f.name.lower()],
-               key=lambda f: -f.stat().st_size)[:1]
-    if not dlls:
-        raise HerramientaError("No encuentro el ensamblado del juego (Assembly-CSharp.dll o el .exe)")
+    asm = ensamblado_principal(carpeta)
+    if asm is None or asm.name == "GameAssembly.dll":
+        raise HerramientaError("No encuentro el ensamblado .NET del juego (Assembly-CSharp.dll o el .dll del .exe)")
     out = dest / "codigo"
-    run([ilspy, "-p", "-o", str(out), str(dlls[0])], check=True, capture_output=True, text=True, errors="replace")
-    return {"metodo": "ilspycmd (C# decompilado como proyecto)", "origen": str(dlls[0]), "codigo": str(out),
+    run([ilspy, "-p", "-o", str(out), str(asm)], check=True, capture_output=True, text=True, errors="replace")
+    return {"metodo": "ilspycmd (C# decompilado como proyecto)", "origen": str(asm), "codigo": str(out),
             "assets": "escenas y prefabs de Unity: AssetRipper (GUI) si hacen falta"}
 
 

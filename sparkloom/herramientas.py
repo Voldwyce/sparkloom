@@ -18,7 +18,26 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-EXTERNOS = REPO / "externos"
+
+
+def _externos(repo: Path = REPO) -> Path:
+    """externos/ está fuera de git: en un worktree (p. ej. .claude/worktrees/<x>) no existe y se usa la del checkout
+    principal, que se saca del archivo .git del worktree (gitdir: <principal>/.git/worktrees/<x>)."""
+    propio = repo / "externos"
+    git = repo / ".git"
+    if propio.is_dir() or not git.is_file():
+        return propio
+    m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8", errors="replace").strip())
+    if m:
+        principal = Path(m.group(1).strip())
+        if not principal.is_absolute():
+            principal = (repo / principal).resolve()
+        if principal.parent.name == "worktrees" and (principal.parents[2] / "externos").is_dir():
+            return principal.parents[2] / "externos"
+    return propio
+
+
+EXTERNOS = _externos()
 
 QR_VERSION = "1.1.0"
 QR_URL = "https://github.com/ksami/QRemeshify/releases/download/{v}/QRemeshify-{v}-{os}.zip"
