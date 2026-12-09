@@ -140,3 +140,16 @@ def test_paquete(tmp_path):
     sillas = biblioteca.buscar(cfg, "chair")
     assert len(sillas) == 1 and sillas[0]["archivos"] == ["chair.glb"] and sillas[0]["licencia"] == "CC0"
     assert biblioteca.buscar(cfg, "door", tipo="sonido")
+
+
+def test_ambientcg_resolucion_sin_formato():
+    assert fuentes.resolucion_ambientcg("2K") == "2K-PNG"
+    assert fuentes.resolucion_ambientcg("4k") == "4K-PNG"
+    assert fuentes.resolucion_ambientcg("2K-JPG") == "2K-JPG"
+    assert fuentes.resolucion_ambientcg("") == "1K-PNG"
+
+
+def test_ambientcg_resolucion_que_no_existe_avisa(srv):
+    cfg, base = srv
+    with pytest.raises(fuentes.FuenteError, match="no tiene 8K-PNG"):
+        fuentes.ambientcg_importar(cfg, "Wood051", "8K", base=base + "/acg")

@@ -301,6 +301,27 @@ def _carpeta_material(cfg, ref: str) -> Path:
     return biblioteca.carpeta(cfg, f).resolve()
 
 
+def _veta(carpeta: Path) -> str | None:
+    """Dirección de las vetas del mapa de color de un material de biblioteca ("x", "y" o None)."""
+    from . import materials  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+    exts = (".png", ".jpg", ".jpeg", ".tif", ".tiff")
+    claves = ("_color", "basecolor", "base_color", "albedo", "_diff", "diffuse")
+    fs = sorted((f for f in carpeta.rglob("*") if f.suffix.lower() in exts and any(k in f.name.lower() for k in claves)),
+                key=lambda f: len(f.name))
+    return materials.direccion_veta(Image.open(fs[0])) if fs else None
+
+
+def _salida_material(cfg, src: Path) -> Path:
+    """Junto al modelo, salvo que sea de la biblioteca: esa carpeta no se toca (va a out/<perfil>/<modelo>/)."""
+    from . import biblioteca  # noqa: PLC0415
+    try:
+        src.relative_to(biblioteca.raiz(cfg).resolve())
+    except (ValueError, OSError):
+        return src.with_name(src.stem + "_mat.glb")
+    return (cfg.out_dir / src.stem / f"{src.stem}_mat.glb").resolve()
+
+
 def cmd_materiales(cfg, a):
     from . import blender  # noqa: PLC0415
     exe = cfg.get("blender", "exe")
@@ -318,14 +339,19 @@ def cmd_materiales(cfg, a):
         if "@" in ref:
             ref, e = ref.rsplit("@", 1)
             escala = float(e)
-        zonas.append({"slot": slot.strip(), "carpeta": str(_carpeta_material(cfg, ref.strip())), "escala": escala})
+        carpeta = _carpeta_material(cfg, ref.strip())
+        zonas.append({"slot": slot.strip(), "carpeta": str(carpeta), "escala": escala,
+                      "veta": _veta(carpeta) if a.veta == "auto" else (None if a.veta == "no" else a.veta)})
     if not zonas:
         raise SystemExit("Dime qué cambiar: --zona Tapa=Wood049@0.5 (mira los nombres con --ver)")
-    out = Path(a.out).resolve() if a.out else src.with_name(src.stem + "_mat.glb")
+    out = Path(a.out).resolve() if a.out else _salida_material(cfg, src)
     res = blender.run(exe, "materiales_biblioteca.py", {"input": str(src), "out": str(out), "res": a.res,
                                                        "uv_nuevo": a.uv_nuevo, "zonas": zonas})
     if "error" in res:
         raise SystemExit(res["error"])
+    d = res.get("px_por_metro")
+    if d and d < 1024:
+        res["aviso"] = f"{d} píxeles por metro: de cerca se verá blando; prueba --res {min(8192, a.res * 2)}"
     r = blender.run(exe, "vistas_cerca.py", {"input": str(out), "out_dir": str(out.parent / "preview"),
                                              "name": out.stem, "size": 512})
     res["vistas"] = r.get("vistas_cerca", [])
@@ -506,7 +532,10 @@ def add_parsers(sp):
     s.add_argument("--ver", action="store_true", help="lista los materiales (zonas) del modelo")
     s.add_argument("--res", type=int, default=2048)
     s.add_argument("--uv-nuevo", action="store_true", help="rehace las UV (si las del generador son malas)")
-    s.add_argument("--out")
+    s.add_argument("--veta", default="auto", choices=["auto", "x", "y", "no"],
+                   help="vetas de la textura (madera): auto las detecta y las pone a lo largo de cada pieza "
+                        "(patas en vertical, tablero a lo largo); no = proyección en caja sin orientar")
+    s.add_argument("--out", help="GLB de salida (por defecto junto al modelo; si es de la biblioteca, en out/)")
     s.set_defaults(fn=cmd_materiales)
 
     s = sp.add_parser("hdri", help="entorno 360° HDR (cielo, luz y reflejos) con IA o desde tu panorama")

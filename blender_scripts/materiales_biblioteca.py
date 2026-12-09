@@ -3,18 +3,23 @@ metal, piedra...) por un material PBR de biblioteca (ambientCG, Poly Haven, Mate
 lo hornea todo en una sola textura con las UV del modelo, lista para el motor.
 
 El material se proyecta en caja (sin depender de las UV, que en mallas generadas suelen ser malas) y a escala real
-(metros por repetición), así no se estira y casa entre assets.
+(metros por repetición), así no se estira y casa entre assets. Si la textura tiene veta (madera), cada pieza suelta
+se proyecta con la veta a lo largo de su eje largo: patas en vertical, tablero y cantos a lo largo.
 
 Args JSON: {"input": glb, "out": glb, "res": 2048, "uv_nuevo": false,
-            "zonas": [{"slot": "Material.001" | "0" | "*", "carpeta": ruta, "escala": 1.0, "tinte": [r,g,b]}]}"""
+            "zonas": [{"slot": "Material.001" | "0" | "*", "carpeta": ruta, "escala": 1.0, "tinte": [r,g,b],
+                       "veta": "x" | "y" | null (hacia dónde corre la veta en la imagen; null = caja)}]}"""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 import sparkloom_common as fc  # noqa: E402
+
+UV_VETA = "sparkloom_veta"
 
 CLAVES = {
     "color": ("_color", "basecolor", "base_color", "albedo", "_diff", "_col.", "_col_", "diffuse"),
@@ -60,14 +65,26 @@ def material_caja(nombre: str, zona: dict) -> bpy.types.Material:
     nt = mat.node_tree
     nodes, links = nt.nodes, nt.links
     bsdf = nodes.get("Principled BSDF")
-    coord = nodes.new("ShaderNodeTexCoord")
     mapping = nodes.new("ShaderNodeMapping")
-    e = 1.0 / max(float(zona.get("escala", 1.0)), 1e-3)
-    mapping.inputs["Scale"].default_value = (e, e, e)
-    links.new(coord.outputs["Object"], mapping.inputs["Vector"])
+    veta = zona.get("veta")
+    if veta:   # UV propias (uv_veta): ya van en metros y con la veta a lo largo de cada pieza
+        e = 1.0 / max(float(zona.get("escala", 1.0)), 1e-3)
+        uv = nodes.new("ShaderNodeUVMap")
+        uv.uv_map = UV_VETA
+        mapping.inputs["Scale"].default_value = (e, e, 1.0)
+        if veta == "y":   # la veta de la imagen va en vertical: se gira 90° para que siga la u
+            mapping.inputs["Rotation"].default_value = (0.0, 0.0, 1.5707963)
+        links.new(uv.outputs["UV"], mapping.inputs["Vector"])
+    else:
+        coord = nodes.new("ShaderNodeTexCoord")
+        e = 1.0 / max(float(zona.get("escala", 1.0)), 1e-3)
+        mapping.inputs["Scale"].default_value = (e, e, e)
+        links.new(coord.outputs["Object"], mapping.inputs["Vector"])
 
     def con_coord(n):
         links.new(mapping.outputs["Vector"], n.inputs["Vector"])
+        if veta:
+            n.projection = "FLAT"
         return n
     col = con_coord(_img(nodes, m["color"], True))
     salida_color = col.outputs["Color"]
@@ -113,6 +130,67 @@ def material_caja(nombre: str, zona: dict) -> bpy.types.Material:
         links.new(salida, nmap.inputs["Color"])
         links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
     return mat
+
+
+def uv_veta(o) -> int:
+    """Capa UV en metros (espacio del objeto) con la veta a lo largo de cada pieza suelta: cada cara se proyecta
+    sobre el plano de su eje dominante y la u sigue el eje más largo de su pieza que quepa en ese plano.
+    Devuelve el número de piezas."""
+    m = o.data
+    if m.uv_layers.get(UV_VETA):
+        m.uv_layers.remove(m.uv_layers[UV_VETA])
+    capa = m.uv_layers.new(name=UV_VETA, do_init=False)
+    bm = bmesh.new()
+    bm.from_mesh(m)
+    bm.faces.ensure_lookup_table()
+    uvl = bm.loops.layers.uv[UV_VETA]
+    vistas, piezas = set(), 0
+    for f0 in bm.faces:
+        if f0.index in vistas:
+            continue
+        piezas += 1
+        pila, pieza = [f0], []
+        vistas.add(f0.index)
+        while pila:   # caras unidas por aristas = una pieza (pata, tablero...)
+            f = pila.pop()
+            pieza.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in vistas:
+                        vistas.add(g.index)
+                        pila.append(g)
+        cos = [v.co for f in pieza for v in f.verts]
+        dims = [max(c[i] for c in cos) - min(c[i] for c in cos) for i in range(3)]
+        orden = sorted(range(3), key=lambda i: -dims[i])   # ejes de la pieza, de más largo a más corto
+        for f in pieza:
+            n = f.normal
+            eje_n = max(range(3), key=lambda i: abs(n[i]))
+            plano = [i for i in orden if i != eje_n]
+            u_eje, v_eje = plano[0], plano[1]
+            for lp in f.loops:
+                lp[uvl].uv = (lp.vert.co[u_eje], lp.vert.co[v_eje])
+    bm.to_mesh(m)
+    bm.free()
+    return piezas
+
+
+def densidad(objs, res: int) -> int:
+    """Píxeles por metro que tendrá la textura horneada con las UV del modelo (media por área)."""
+    area3d = area_uv = 0.0
+    for o in objs:
+        m = o.data
+        uv = m.uv_layers.active
+        if uv is None:
+            continue
+        sx = o.matrix_world.to_scale()
+        esc = abs(sx.x * sx.y * sx.z) ** (2.0 / 3.0)
+        for p in m.polygons:
+            area3d += p.area * esc
+            pts = [uv.data[i].uv for i in p.loop_indices]
+            area_uv += abs(sum(pts[i].x * pts[i - 1].y - pts[i - 1].x * pts[i].y for i in range(len(pts)))) / 2
+    if area3d <= 0 or area_uv <= 0:
+        return 0
+    return int(res * (area_uv / area3d) ** 0.5)
 
 
 def _slot_coincide(i: int, mat, sel: str) -> bool:
@@ -201,6 +279,9 @@ def run(a: dict) -> dict:
                     break
     if not cambiados:
         raise RuntimeError("ninguna zona coincide: mira los nombres con `sparkloom aplicar-material <modelo> --ver`")
+    if any(z.get("veta") for z in a["zonas"]):
+        for o in objs:
+            uv_veta(o)
     for o in objs:
         if a.get("uv_nuevo") or not o.data.uv_layers:
             bpy.ops.object.select_all(action="DESELECT")
@@ -210,6 +291,11 @@ def run(a: dict) -> dict:
             bpy.ops.mesh.select_all(action="SELECT")
             bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.02)
             bpy.ops.object.mode_set(mode="OBJECT")
+    for o in objs:   # se hornea con las UV del modelo, no con las de la veta
+        uvs = o.data.uv_layers
+        cuales = [u for u in uvs if u.name != UV_VETA]
+        if cuales:
+            uvs.active = cuales[0]
     nombre = os.path.splitext(os.path.basename(a["out"]))[0]
     imgs = hornear(objs, int(a.get("res", 2048)), nombre)
     final = material_final(nombre, imgs)
@@ -224,9 +310,13 @@ def run(a: dict) -> dict:
     for o in objs:
         o.data.materials.clear()
         o.data.materials.append(final)
+        if o.data.uv_layers.get(UV_VETA):   # solo servía para hornear
+            o.data.uv_layers.remove(o.data.uv_layers[UV_VETA])
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=a["out"], export_format="GLB", use_selection=True)
-    return {"glb": a["out"], "texturas": rutas, "zonas": cambiados}
+    return {"glb": a["out"], "texturas": rutas, "zonas": cambiados,
+            "veta": sorted({z.get("veta") or "caja" for z in a["zonas"]}),
+            "px_por_metro": densidad(objs, int(a.get("res", 2048)))}
 
 
 def ver(a: dict) -> dict:

@@ -156,6 +156,10 @@ cerca y no casan entre assets. Cámbialos por materiales PBR de biblioteca:
    (metros por repetición, igual en todos los assets del juego) y lo hornea con las UV del modelo en una textura
    (color, rugosidad, normal). Si el modelo sale de un generador con una sola zona, sepáralo antes en Blender por
    partes o usa `*` para todo.
+   La veta de la madera (o cualquier textura con dirección) se detecta sola y se pone a lo largo de cada pieza
+   suelta: patas en vertical, tablero y cantos a lo largo (`--veta x|y|no` para forzarla o quitarla).
+   Importa de ambientCG a 2K (`biblioteca importar <id> --fuente ambientcg --resolucion 2k`). El resultado dice
+   `px_por_metro`: ~1100 se ve nítido a medio metro; para objetos que se miran a un palmo (primera persona), `--res 4096`.
 4. Mira las vistas con Read; si se estira, cambia la escala o usa `--uv-nuevo`.
 Personajes y piezas únicas: mejor la textura de la IA (o retextura de Meshy con una imagen del material como estilo).
 

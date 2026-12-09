@@ -103,3 +103,16 @@ def godot_material(base: str, name: str, nearest: bool, metallic: float, uv_scal
         "uv1_triplanar = true\n"
         f"texture_filter = {filt}\n"
     )
+
+
+def direccion_veta(img: Image.Image, umbral: float = 1.3) -> str | None:
+    """Hacia dónde corren las vetas (madera, cepillado, fibras) en la textura: "x" (horizontales), "y" (verticales)
+    o None si no tiene dirección (piedra, baldosa). Una veta horizontal cambia poco a lo largo de x y mucho en y."""
+    a = _lum(np.asarray(img.convert("RGB").resize((512, 512)), dtype=np.float32) / 255.0)
+    gx = float(np.abs(np.diff(a, axis=1)).mean())
+    gy = float(np.abs(np.diff(a, axis=0)).mean())
+    if gy > gx * umbral:
+        return "x"
+    if gx > gy * umbral:
+        return "y"
+    return None

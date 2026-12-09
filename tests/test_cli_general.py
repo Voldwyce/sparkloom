@@ -96,3 +96,26 @@ def test_creador_de_personaje_arranca_vestido():
     assert cli_3d.conjunto_inicial(prendas) == ["largo", "traje", "botas"]
     tscn = cli_3d._escena_creador("res://k.json", "res://p.gd", "res://c.gd", "heroe", "res://l.gd", ["largo", "traje"])
     assert 'puestas_al_inicio = PackedStringArray("largo", "traje")' in tscn
+
+
+def test_veta_de_la_textura():
+    import numpy as np
+    from PIL import Image
+    from sparkloom import materials
+    y = np.arange(128)[:, None] * np.ones((1, 128))
+    rayas = (127 + 100 * np.sin(y / 2.0)).astype("uint8")      # bandas horizontales: la veta corre en x
+    assert materials.direccion_veta(Image.fromarray(rayas)) == "x"
+    assert materials.direccion_veta(Image.fromarray(rayas.T.copy())) == "y"
+    ruido = np.random.default_rng(1).integers(0, 255, (128, 128)).astype("uint8")
+    assert materials.direccion_veta(Image.fromarray(ruido)) is None
+
+
+def test_aplicar_material_no_escribe_en_la_biblioteca(tmp_path):
+    from sparkloom import cli_3d
+    from sparkloom.config import Config
+    cfg = Config({"biblioteca": {"ruta": str(tmp_path / "bib")}, "out_dir": str(tmp_path / "out"), "profile": "p"})
+    dentro = tmp_path / "bib" / "modelo3d" / "mesa" / "mesa.gltf"
+    dentro.parent.mkdir(parents=True)
+    assert cli_3d._salida_material(cfg, dentro.resolve()).is_relative_to((tmp_path / "out").resolve())
+    fuera = tmp_path / "juego" / "silla.glb"
+    assert cli_3d._salida_material(cfg, fuera) == fuera.with_name("silla_mat.glb")

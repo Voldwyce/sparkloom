@@ -343,7 +343,7 @@ def cmd_biblioteca(cfg, a):
     elif a.accion == "importar":
         f = a.fuente if a.fuente != "todas" else "polyhaven"
         if f == "ambientcg":
-            say(fuentes.ambientcg_importar(cfg, a.texto, a.resolucion if "-" in a.resolucion else "1K-PNG", proyecto=cfg.profile))
+            say(fuentes.ambientcg_importar(cfg, a.texto, a.resolucion, proyecto=cfg.profile))
         elif f == "polypizza":
             say(fuentes.polypizza_importar(cfg, a.texto, proyecto=cfg.profile))
         elif f == "sketchfab":
@@ -545,7 +545,7 @@ def add_parsers(sp):
     s.add_argument("--proyecto")
     s.add_argument("--dest")
     s.add_argument("--tipo-ph", default="models", choices=["models", "textures", "hdris"])
-    s.add_argument("--resolucion", default="1k")
+    s.add_argument("--resolucion", default="1k", help="1k, 2k, 4k... (ambientCG: también 2K-JPG)")
     s.set_defaults(fn=cmd_biblioteca)
 
     s = sp.add_parser("normales", help="mapas de normales, rugosidad y profundidad de un sprite/tile (o carpeta)")

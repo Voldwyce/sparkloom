@@ -402,3 +402,31 @@ def test_materiales_de_biblioteca(tmp_path):
     px = set(col.getdata())
     assert any(abs(r - 150) < 40 and abs(g - 90) < 40 and b < 90 for r, g, b in px), "falta la madera horneada"
     assert any(b > 150 and r < 80 for r, g, b in px), "falta el azul del cuerpo"
+
+
+def test_materiales_veta_a_lo_largo_de_cada_pieza(tmp_path):
+    """Una pata (alta y estrecha) y un tablero (largo y plano) separados: la u de la capa de veta sigue el eje largo
+    de cada pieza, así la madera va en vertical en la pata y a lo largo en el tablero."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mb", SCRIPTS / "materiales_biblioteca.py")
+    mb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mb)
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add(scale=(0.05, 0.05, 0.4), location=(0, 0, 0.4))     # pata
+    bpy.ops.mesh.primitive_cube_add(scale=(0.6, 0.35, 0.02), location=(0, 0, 0.82))   # tablero
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.join()
+    o = bpy.context.object
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    assert mb.uv_veta(o) == 2
+    uv = o.data.uv_layers[mb.UV_VETA]
+    for p in o.data.polygons:
+        if abs(p.normal.z) > 0.9:
+            continue   # tapas de la pata y caras de arriba/abajo
+        us = [uv.data[i].uv.x for i in p.loop_indices]
+        vs = [uv.data[i].uv.y for i in p.loop_indices]
+        zs = [o.data.vertices[v].co.z for v in p.vertices]
+        if p.center.z < 0.8:   # lado de la pata: u = altura
+            assert max(us) - min(us) == pytest.approx(max(zs) - min(zs), abs=1e-4)
+        elif abs(p.normal.y) > 0.9:   # canto largo del tablero: u = largo (1,2 m)
+            assert max(us) - min(us) == pytest.approx(1.2, abs=1e-3) and max(vs) - min(vs) < 0.05

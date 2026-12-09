@@ -85,6 +85,12 @@ def ambientcg_buscar(texto: str, tipo: str = "textura", limite: int = 12, base: 
     return out
 
 
+def resolucion_ambientcg(r: str) -> str:
+    """"2k", "2K", "2K-JPG" -> la etiqueta de descarga de ambientCG ("2K-PNG" si no dice formato)."""
+    r = (r or "1K").strip().upper()
+    return r if "-" in r else f"{r}-PNG"
+
+
 def ambientcg_importar(cfg, ident: str, resolucion: str = "1K-PNG", base: str = AMBIENTCG, proyecto: str = "") -> dict:
     q = urllib.parse.urlencode({"id": ident, "include": "downloadData,tagData"})
     d = _get(f"{base}/full_json?{q}")
@@ -95,7 +101,11 @@ def ambientcg_importar(cfg, ident: str, resolucion: str = "1K-PNG", base: str = 
                  for c in (f.get("downloadFiletypeCategories") or {}).values() for x in c.get("downloads", [])]
     if not descargas:
         raise FuenteError(f"{ident} no trae descargas")
-    elegido = next((x for x in descargas if x.get("attribute") == resolucion), None) or descargas[0]
+    resolucion = resolucion_ambientcg(resolucion)
+    elegido = next((x for x in descargas if x.get("attribute") == resolucion), None)
+    if elegido is None:
+        hay = sorted({x.get("attribute") for x in descargas if x.get("attribute")})
+        raise FuenteError(f"{ident} no tiene {resolucion}; hay: {', '.join(hay)}")
     tmp = _tmp(cfg, ident)
     url = elegido.get("fullDownloadPath") or elegido.get("downloadLink")
     arch = _bajar(url, tmp / (elegido.get("fileName") or f"{ident}.zip"))
