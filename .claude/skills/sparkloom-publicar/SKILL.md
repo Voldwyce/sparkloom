@@ -9,7 +9,7 @@ description: Lleva un juego hasta la tienda: verificar en el motor, idiomas, acc
 
 1. `sparkloom verify` (todo carga en el motor) y `sparkloom explore --steps 300` (sin errores ni atascos).
 2. Idiomas (abajo), `sparkloom a11y` sobre capturas (daltonismo; nada importante solo por color) y contraste de la interfaz.
-3. `sparkloom optimize --platform web|escritorio` (informe) y, si se pasa del presupuesto, `--apply`.
+3. `sparkloom peso --platform web|escritorio` (informe) y, si se pasa del presupuesto, `--apply`.
 4. `sparkloom build` (o `--dry-run` para ver los comandos). Godot necesita los presets de exportación creados una vez.
 5. `sparkloom store-art --title "Nombre" [--art arte.png]` → cápsulas de Steam (920×430, 462×174, 1232×706, 748×896, biblioteca 600×900, héroe 3840×1240, logo), portada de itch (630×500) y capturas a 1080p elegidas de los playtests. Revisa la hoja: el logo se debe leer en la cápsula pequeña.
 6. Tráiler (`sparkloom-jugar`) y `sparkloom presskit info.toml` (página de prensa con todo).

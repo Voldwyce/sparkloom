@@ -1,12 +1,21 @@
 {
   "name": "sparkloom",
-  "owner": { "name": "Voldwyce" },
-  "metadata": { "description": "Sparkloom: assets y herramientas de juego en local para Claude Code" },
+  "owner": {
+    "name": "Voldwyce"
+  },
+  "metadata": {
+    "description": "Sparkloom: assets y herramientas de juego en local para Claude Code"
+  },
   "plugins": [
     {
       "name": "sparkloom",
       "source": "./",
       "description": "Skills de Sparkloom (3D, pixel art, sonido, jugar y grabar, publicar, puente con Claude-Code-Game-Studios) para usarlas desde cualquier proyecto de juego."
+    },
+    {
+      "name": "sparkloom-extras",
+      "source": "./extras",
+      "description": "Skills poco frecuentes: sprite stacking, anymove, texturizar niveles (trompe) y SpriteCast."
     }
   ]
 }

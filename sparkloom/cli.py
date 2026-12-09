@@ -230,7 +230,7 @@ def cmd_qa(cfg, a):
     r = blender.run(cfg.get("blender", "exe"), "qa_asset.py",
                     {"input": str(src.resolve()), "perfil": a.perfil, "max_tris": a.max_tris})
     say({"modelo": str(src), "ok": r["ok"], "errores": r["qa"].get("errors", []), "avisos": r["qa"].get("warnings", []),
-         "siguiente": "si hay errores, arréglalos (skill blender-asset-qa) y repite; luego `sparkloom revisar` para mirarlo"})
+         "siguiente": "si hay errores, arréglalos (skill blender-asset-qa) y repite; luego `sparkloom vistas-cerca` para mirarlo"})
 
 
 def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:
@@ -614,7 +614,24 @@ def cmd_doctor(cfg, a):
         else "opcional: instala Node.js para optimizar modelos web (meshopt, LODs)",
         "ktx2": "OK" if shutil.which("ktx") or shutil.which("toktx")
         else "opcional: KTX-Software (comando ktx) para texturas KTX2 en web; sin él, WebP"}
+    from . import estudiar as _est, nanobanana as _nb  # noqa: PLC0415
+    rep["universal_modder"] = ("OK (sparkloom estudiar)" if _est.um_instalado()
+                               else "opcional: sparkloom herramienta universal-modder (estudiar juegos ajenos)")
+    rep["gdre"] = "OK" if _est.gdre_exe() else "opcional: sparkloom herramienta gdre (estudiar juegos de Godot)"
+    rep["mpfb"] = ("OK (sparkloom personaje base)" if (herramientas.EXTERNOS / "mpfb2").is_dir()
+                   else "opcional: sparkloom herramienta mpfb (personajes MakeHuman con ropa intercambiable)")
+    rep["antigravity"] = ("OK (sparkloom nanobanana)" if _nb.agy_exe()
+                          else "opcional: instala la CLI de Antigravity (agy) para Nano Banana 3 con tu cuenta")
     rep["listo"] = ok
+    if getattr(a, "falta", False):   # solo lo que falta, con la orden para ponerlo
+        def plano(d, pref=""):
+            for k, v in d.items():
+                if isinstance(v, dict):
+                    yield from plano(v, f"{pref}{k}.")
+                elif v is False or (isinstance(v, str) and v.lower().startswith(("no:", "opcional", "sin clave (", "ninguno"))):
+                    yield f"{pref}{k}", ("no exportado/configurado" if v is False else v)
+        say({"listo": ok, "falta": dict(plano(rep))})
+        return 0 if ok else 1
     say(rep)
     return 0 if ok else 1
 
@@ -919,7 +936,7 @@ def cmd_train_style(cfg, a):
     res = {"name": name, "trigger": trigger, **ds}
     if not ds["ok"]:
         res["aviso"] = (f"Solo hay {ds['images']} imágenes; hacen falta al menos {training.MIN_IMAGES} "
-                        "(aprueba más en `sparkloom review` o usa --images).")
+                        "(aprueba más en `sparkloom galeria` o usa --images).")
         say(res)
         return 1
     tk = cfg.get("training", "ai_toolkit")
@@ -1895,7 +1912,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp = p.add_subparsers(dest="cmd", required=True)
     kinds = list(presets.KINDS)
 
-    s = sp.add_parser("doctor", help="comprueba ComfyUI, workflows, Blender, Aseprite y Godot")
+    s = sp.add_parser("doctor", help="comprueba ComfyUI, workflows, Blender, Aseprite, Godot y las herramientas opcionales")
+    s.add_argument("--falta", "--todo", action="store_true", dest="falta",
+                   help="solo lo que falta o es opcional, con la orden para instalarlo")
     s.set_defaults(fn=cmd_doctor)
 
     s = sp.add_parser("concept", help="genera imágenes de concepto (texto -> imagen)")
@@ -1984,7 +2003,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fps", type=int, default=30)
     s.set_defaults(fn=cmd_animate)
 
-    s = sp.add_parser("character", help="malla -> limpia -> rig -> animaciones, de una vez")
+    s = sp.add_parser("character", aliases=["rigear"], help="malla -> limpia -> rig -> animaciones, de una vez (personaje de una pieza; con ropa y pelo intercambiables: `personaje`)")
     s.add_argument("mesh")
     s.add_argument("--kind", default="character", choices=["character", "creature"])
     s.add_argument("--preset", choices=list(presets.MESH_PRESETS))
@@ -2103,7 +2122,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name")
     s.set_defaults(fn=cmd_godot)
 
-    s = sp.add_parser("kit", help="kit modular a rejilla (paredes, suelos, puertas...) + MeshLibrary")
+    s = sp.add_parser("kit-modular", aliases=["kit"], help="kit modular a rejilla (paredes, suelos, puertas...) + MeshLibrary (piezas de escenario; los personajes con ropa intercambiable son `personaje kit`)")
     s.add_argument("desc", help='estilo del kit, p. ej. "abandoned wooden house, peeling wallpaper"')
     s.add_argument("--pieces", nargs="*", help=" | ".join(presets.KIT_PIECES))
     s.add_argument("--grid", type=float, default=2.0, help="tamaño de la rejilla en metros")
@@ -2116,7 +2135,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--name")
     s.set_defaults(fn=cmd_kit)
 
-    s = sp.add_parser("material", help="material PBR repetible (albedo, normal, rugosidad) + StandardMaterial3D")
+    s = sp.add_parser("material", help="material PBR repetible (albedo, normal, rugosidad) + StandardMaterial3D (para ponerlo en un modelo generado: `aplicar-material`)")
     s.add_argument("desc")
     s.add_argument("--image", help="usar esta imagen en vez de generarla")
     s.add_argument("--size", type=int, default=1024)
@@ -2137,7 +2156,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", action="store_true", help="lanza el entrenamiento (ai-toolkit)")
     s.set_defaults(fn=cmd_train_style)
 
-    s = sp.add_parser("review", help="galería para revisar desde el móvil (aprobar / rehacer)")
+    s = sp.add_parser("galeria", aliases=["review"], help="galería para revisar desde el móvil (aprobar / rehacer) (para mirar tú un modelo de cerca: `vistas-cerca`)")
     s.add_argument("--port", type=int)
     s.add_argument("--pending", action="store_true", help="muestra decisiones pendientes y sale")
     s.set_defaults(fn=cmd_review)
@@ -2287,7 +2306,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0)")
     s.set_defaults(fn=cmd_new)
 
-    s = sp.add_parser("revisar", help="vistas de cerca (1024 px) de un modelo ya hecho para revisar su textura a la distancia del jugador")
+    s = sp.add_parser("vistas-cerca", aliases=["revisar"], help="vistas de cerca (1024 px) de un modelo ya hecho para revisar su textura a la distancia del jugador (la galería del usuario es `galeria`)")
     s.add_argument("modelo", help="GLB/GLTF o carpeta del asset")
     s.add_argument("--nombre")
     s.add_argument("--out", help="carpeta de salida (por defecto, preview/ junto al modelo)")

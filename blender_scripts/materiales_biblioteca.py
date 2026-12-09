@@ -200,7 +200,7 @@ def run(a: dict) -> dict:
                     slot.material = nuevos[clave]
                     break
     if not cambiados:
-        raise RuntimeError("ninguna zona coincide: mira los nombres con `sparkloom materiales <modelo> --ver`")
+        raise RuntimeError("ninguna zona coincide: mira los nombres con `sparkloom aplicar-material <modelo> --ver`")
     for o in objs:
         if a.get("uv_nuevo") or not o.data.uv_layers:
             bpy.ops.object.select_all(action="DESELECT")

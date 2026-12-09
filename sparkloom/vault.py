@@ -154,14 +154,15 @@ def cli_notas(vault: Path) -> int:
 # ---------------------------------------------------------------- skills
 def skills_notas(vault: Path, repo: Path = REPO) -> int:
     filas = []
-    for f in sorted((repo / ".claude" / "skills").glob("*/SKILL.md")):
+    for f in sorted(list((repo / ".claude" / "skills").glob("*/SKILL.md"))
+                    + list((repo / "extras" / "skills").glob("*/SKILL.md"))):   # extras: plugin sparkloom-extras
         fm, cuerpo = frontmatter(f.read_text(encoding="utf-8"))
         nombre = fm.get("name", f.parent.name)
         titulos = [x.lstrip("#").strip() for x in cuerpo.splitlines() if x.startswith("## ")]
         propia = nombre.startswith("sparkloom")
         n = ["---", f"tags: [sparkloom/skill{'' if propia else ', skill/externa'}]", "generado: true",
              f"actualizado: {hoy()}", "---", f"# Skill {nombre}", "", f"> {md(fm.get('description'))}", "",
-             f"Archivo: `.claude/skills/{f.parent.name}/SKILL.md` en el repo de Sparkloom.", "",
+             f"Archivo: `{f.parent.parent.parent.name if f.parent.parent.parent.name == 'extras' else '.claude'}/skills/{f.parent.name}/SKILL.md` en el repo de Sparkloom.", "",
              "Índice: [[Skills de Sparkloom]].", ""]
         if titulos:
             n += ["## Apartados de la skill", "", *[f"- {t}" for t in titulos]]

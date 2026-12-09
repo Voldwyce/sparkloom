@@ -1,0 +1,75 @@
+"""La CLI entera: todos los comandos tienen función, los nombres viejos siguen valiendo, versión única,
+y las piezas de cli_motion y cli_render que no necesitan Blender ni navegador."""
+import argparse
+import json
+from pathlib import Path
+
+import pytest
+
+import sparkloom
+from sparkloom import cli, cli_motion, cli_render
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _subcomandos():
+    p = cli.build_parser()
+    acc = next(a for a in p._actions if isinstance(a, argparse._SubParsersAction))
+    return acc.choices
+
+
+def test_todos_los_comandos_tienen_funcion_y_ayuda():
+    for nombre, sub in _subcomandos().items():
+        assert callable(sub.get_default("fn")), nombre
+        assert sub.format_help()
+
+
+@pytest.mark.parametrize("viejo,nuevo", [("optimize", "peso"), ("optimizar", "rendimiento"),
+                                         ("materiales", "aplicar-material"), ("nivel", "texturizar-nivel"),
+                                         ("kit", "kit-modular"), ("review", "galeria"), ("revisar", "vistas-cerca")])
+def test_los_nombres_viejos_siguen_valiendo(viejo, nuevo):
+    subs = _subcomandos()
+    assert subs[viejo] is subs[nuevo]
+
+
+def test_version_unica():
+    plugin = json.loads((RAIZ / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    extras = json.loads((RAIZ / "extras" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    assert plugin["version"] == extras["version"] == sparkloom.__version__
+
+
+def test_skills_con_cabecera():
+    for f in list((RAIZ / ".claude" / "skills").glob("*/SKILL.md")) + list((RAIZ / "extras" / "skills").glob("*/SKILL.md")):
+        t = f.read_text(encoding="utf-8")
+        assert t.startswith("---") and "\nname:" in t and "\ndescription:" in t, f
+
+
+def test_motion_ideas_y_nuevo(tmp_path, capsys):
+    assert cli.main(["motion", "ideas", "logo", "--max", "2"]) == 0
+    ideas = json.loads(capsys.readouterr().out)
+    assert isinstance(ideas, list) and all(len(i["prompt"]) <= 401 for i in ideas)
+    assert cli.main(["motion", "nuevo", str(tmp_path / "anim"), "--nombre", "Prueba"]) == 0
+    assert (tmp_path / "anim" / "index.html").is_file()
+    assert cli_motion.cmd_motion is _subcomandos()["motion"].get_default("fn")
+
+
+def test_render_parametros_y_generador(tmp_path, monkeypatch):
+    b = tmp_path / "edificio.blend"
+    b.write_bytes(b"BLENDER")
+    assert cli_render._buscar_blend(f"{b}:Edificio") == (str(b), "Edificio")
+    monkeypatch.setattr(cli_render.addons, "blends_instalados",
+                        lambda: [{"nombre": "Buildify 1.0", "blend": "/x/buildify.blend", "grupos_nodos": ["building"]}])
+    assert cli_render._buscar_blend("buildify") == ("/x/buildify.blend", "building")
+    with pytest.raises(SystemExit, match="addons lista"):
+        cli_render._buscar_blend("noexiste")
+    p = cli_render._params(["pisos=4", "ancho=2.5", "nombre=torre"])
+    assert p["nombre"] == "torre" and float(p["pisos"]) == 4
+
+
+def test_lista_de_comandos_al_dia():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("lista_comandos", RAIZ / "scripts" / "lista_comandos.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert (RAIZ / "docs" / "COMANDOS.md").read_text(encoding="utf-8") == mod.texto(), \
+        "docs/COMANDOS.md está viejo: python scripts/lista_comandos.py"

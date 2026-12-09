@@ -1,4 +1,4 @@
-"""`sparkloom optimizar`: revisa el rendimiento de una escena 3D de Godot y aplica los arreglos seguros.
+"""`sparkloom rendimiento`: revisa el rendimiento de una escena 3D de Godot y aplica los arreglos seguros.
 
 Godot ya hace solo el frustum culling (no dibuja lo que está fuera de cámara) y el LOD de mallas al importar. Esto
 comprueba lo demás y lo arregla cuando no hay riesgo:

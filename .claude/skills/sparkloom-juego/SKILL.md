@@ -62,6 +62,13 @@ Una función o un bug **no** son una excusa para rediseñar el juego. Lo que el 
   **instalados** en el proyecto antes de escribir contra ellos, no lo que recuerdas.
 (Adaptado de godogen, MIT.)
 
+## 3b. Mods (Godot)
+
+Si el juego gana con contenido de la comunidad (cartas, enemigos, niveles, skins), decídelo pronto:
+`sparkloom mods instalar` pone Godot Mod Loader (CC0) y un mod de ejemplo. Para que sirva, el contenido del juego
+se define como **datos** (recursos o JSON en carpetas) y se registra por una función pública; así un mod añade
+contenido sin tocar el código. Prueba siempre con el mod de ejemplo activo en `playtest`.
+
 ## 4. Progresión y economía
 
 Antes de estimar cuánto se tarda en algo, comprueba que se puede llegar. Sigue juntos fuentes, sumideros, límites, desbloqueos y bonificaciones permanentes; compara principio, mitad y final con elecciones típicas del jugador, diciendo qué supones del azar. Un slider de ajuste expone parámetros: no demuestra que el juego esté equilibrado (`sparkloom sim` para simularlo).

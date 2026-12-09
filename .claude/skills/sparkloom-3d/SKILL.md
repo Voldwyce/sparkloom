@@ -135,7 +135,7 @@ Para que un juego 3D se vea de verdad bien, no basta con buenos modelos: luz, ci
 - **Luz horneada** (sombras suaves y rebotes sin coste en FPS) para escenas estáticas montadas con kits: `sparkloom lightmap escena.glb --hdri cielo.hdr --godot`. Blender/Cycles con eliminación de ruido (OIDN); el GLB sale con un segundo juego de UV. Web: `threeApplyLightmap(...)`. En Godot es mejor su LightmapGI (el GLB ya trae UV2); en Unity/Unreal, sus bakers con el canal de UV 1.
 - **Modelos web ligeros**: al instalar en un proyecto web, Sparkloom optimiza cada GLB con gltf-transform (meshopt + texturas **KTX2** si existe el comando `ktx` de KTX-Software, si no WebP) y crea **LODs** (`[web] lods = "0.5,0.2"`). Con KTX2, Sparkloom copia el transcodificador a `public/basis/`. Carga con `threeOptimizedLoader(renderer, {GLTFLoader, KTX2Loader, MeshoptDecoder})` y `threeLoadModelLOD(...)`. Godot y Unreal generan sus LOD solos.
 - **Fondos fotográficos con Gaussian splats**: `sparkloom splat foto.png --godot` (TripoSplat en ComfyUI) o `--from escena.spz`. Web con Spark (`npm i @sparkjsdev/spark`, `threeLoadSplat(...)`, WebGLRenderer). Spark no funciona con WebGPU: para escenas con splats usa la plantilla `three`, no `three-aaa`. Splats para fondos y decorados lejanos; lo que se toca y colisiona, con mallas.
-- **Rendimiento**: `sparkloom explore --perf --target-fps 60` mide los FPS en cada nivel de calidad en un navegador real y dice cuál usar. Si ni la calidad baja llega: lightmaps en vez de luces dinámicas, LODs, menos draw calls (`sparkloom optimize --apply`).
+- **Rendimiento**: `sparkloom explore --perf --target-fps 60` mide los FPS en cada nivel de calidad en un navegador real y dice cuál usar. Si ni la calidad baja llega: lightmaps en vez de luces dinámicas, LODs, menos draw calls (`sparkloom peso --apply`).
 - **Efectos en 3D**: `sparkloom vfx explosion --smooth --godot` también crea `<n>_particulas_3d.tscn` (GPUParticles3D con la hoja como flipbook, billboard aditivo); web: `threeFlipbook(...)` y `threeBurst(...)`. Humo, polvo y explosiones simulados sin intervención: `sparkloom vfx explosion --motor blender --smooth --godot`; fuego y auras en bucle: `sparkloom vfx fuego --motor blender --smooth --godot`. Con EmberGen (de pago, local): `sparkloom vfx explosion --watch <carpeta de exportación> --smooth --godot`. Para efectos complejos en three.js, three.quarks (MIT, editor visual).
 
 ## Reglas
@@ -151,8 +151,8 @@ En objetos, muebles, armas, vehículos y escenario, la madera, el metal o la pie
 cerca y no casan entre assets. Cámbialos por materiales PBR de biblioteca:
 1. Busca o importa el material: `sparkloom biblioteca buscar "<madera vieja>" --tipo textura` o desde ambientCG /
    Poly Haven (CC0); también vale uno propio de `sparkloom material`.
-2. `sparkloom materiales <modelo.glb> --ver` para ver sus zonas (materiales del modelo).
-3. `sparkloom materiales <modelo.glb> --zona Tapa=<id>@0.5 Patas=<id>@1 [--uv-nuevo]`: lo proyecta a escala real
+2. `sparkloom aplicar-material <modelo.glb> --ver` para ver sus zonas (materiales del modelo).
+3. `sparkloom aplicar-material <modelo.glb> --zona Tapa=<id>@0.5 Patas=<id>@1 [--uv-nuevo]`: lo proyecta a escala real
    (metros por repetición, igual en todos los assets del juego) y lo hornea con las UV del modelo en una textura
    (color, rugosidad, normal). Si el modelo sale de un generador con una sola zona, sepáralo antes en Blender por
    partes o usa `*` para todo.

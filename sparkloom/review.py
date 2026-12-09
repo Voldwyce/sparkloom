@@ -1,6 +1,6 @@
 """Revisión desde el móvil: galería local con Aprobar / Rehacer / Comentario.
 
-`python -m sparkloom review` arranca un servidor en tu red local; abre en el móvil la URL que
+`python -m sparkloom galeria` arranca un servidor en tu red local; abre en el móvil la URL que
 imprime (lleva un código para que nadie más de la red entre). Las decisiones se guardan en
 out/<perfil>/_review.json, que Claude lee para instalar lo aprobado y rehacer lo rechazado.
 """

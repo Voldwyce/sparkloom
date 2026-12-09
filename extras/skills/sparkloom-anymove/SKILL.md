@@ -39,7 +39,7 @@ anymove-pack). Síguelas paso a paso; esta skill solo dice qué cambia en Sparkl
 
 ## Entregar
 El paquete final (`anymove-pack`) es un GLB con todas las animaciones en bucle y movimiento de raíz. Las criaturas
-generadas son pesadas (55–60 mil triángulos, texturas 4K): pásalas por `sparkloom optimize` o `--web-model` antes de
+generadas son pesadas (55–60 mil triángulos, texturas 4K): pásalas por `sparkloom peso` o `--web-model` antes de
 un juego web, e instálalas con `sparkloom install`.
 
 Origen: [patch-gg/anymove](https://github.com/patch-gg/anymove), Apache 2.0, commit 8b42c48 (método de @CanItCode).

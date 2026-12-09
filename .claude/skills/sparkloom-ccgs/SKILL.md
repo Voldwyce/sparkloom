@@ -26,7 +26,7 @@ Requiere el comando `sparkloom` en el PATH (lo instala `scripts/setup.ps1` de Sp
 2. `sparkloom ccgs batch` → lote con las que están en `Needed` (usa su *Generation Prompt*, su *Naming* y sus dimensiones) y una lista `a_mano` con lo que no se genera solo (p. ej. voces sin reparto: hazlas con la skill `sparkloom-sonido`).
 3. Enséñale al usuario el resumen y confirma con AskUserQuestion: "Lanzar" / "Cambiar algo".
 4. `sparkloom batch <lote>` (largo: en segundo plano). Cada asset generado e instalado pasa a **In Progress** en la ficha y en el manifiesto, y queda su línea en `assets/provenance.yaml` (`origin: ai`, herramienta y modelos).
-5. Revisión: `sparkloom review` (URL para el móvil). Aprobados: `sparkloom ccgs status ASSET-NNN Done` (el usuario o el art-director pueden pasarlo luego a Approved). Rehacer: ajusta el prompt y repite ese asset con `batch --only <nombre> --force`.
+5. Revisión: `sparkloom galeria` (URL para el móvil). Aprobados: `sparkloom ccgs status ASSET-NNN Done` (el usuario o el art-director pueden pasarlo luego a Approved). Rehacer: ajusta el prompt y repite ese asset con `batch --only <nombre> --force`.
 
 ## 3. Resto del juego
 

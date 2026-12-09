@@ -1,4 +1,4 @@
-"""Vistas de cerca de un modelo ya hecho (GLB/GLTF/FBX/OBJ), sin volver a procesarlo: `sparkloom revisar`.
+"""Vistas de cerca de un modelo ya hecho (GLB/GLTF/FBX/OBJ), sin volver a procesarlo: `sparkloom vistas-cerca`.
 Args JSON: {"input": ruta, "out_dir": carpeta, "name": nombre, "size": 1024}"""
 import os
 import sys

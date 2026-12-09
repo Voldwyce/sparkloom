@@ -26,10 +26,10 @@ sombras reales. Sparkloom desvía cada vista al ComfyUI local: sin clave, sin co
 
 ## Cómo
 ```bash
-sparkloom nivel esbozo.glb --plan                                   # gratis: cuántas vistas planifica
-sparkloom nivel esbozo.glb --estilo "weathered limestone and ochre plaster walls, terracotta roofs" \
+sparkloom texturizar-nivel esbozo.glb --plan                                   # gratis: cuántas vistas planifica
+sparkloom texturizar-nivel esbozo.glb --estilo "weathered limestone and ochre plaster walls, terracotta roofs" \
     --vistas 60 --tejados 12 --aereas 8 --huecos 8 --atlas 4096
-sparkloom nivel esbozo.glb --seguir <id> --vistas 30                # solo lo que falta o quedó pobre
+sparkloom texturizar-nivel esbozo.glb --seguir <id> --vistas 30                # solo lo que falta o quedó pobre
 ```
 - **`--estilo` son materiales, nunca objetos.** Lo que nombres (una fuente, un puesto) acaba pintado en las paredes.
   Escríbelo en inglés: los modelos lo siguen mejor.

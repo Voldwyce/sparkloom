@@ -87,7 +87,7 @@ porqué sacado de la investigación. Pregunta solo lo que cambie el resultado.
    personaje propio convertido en kit. Cambiarlo después obliga a rehacer prendas y animaciones.
 6. **Presupuesto de rendimiento:** FPS objetivo (por ejemplo, 60 estables sin bajar de 50) y GPU mínima. Pregunta qué
    GPU tiene el usuario. De esto salen límites concretos: luces con sombra, resolución de espejos o reflejos,
-   iluminación horneada o en tiempo real, número de triángulos. En Godot 3D, `sparkloom optimizar` comprueba cada
+   iluminación horneada o en tiempo real, número de triángulos. En Godot 3D, `sparkloom rendimiento` comprueba cada
    escena contra ese presupuesto en cada hito (skill `sparkloom-jugar`, "Rendimiento").
 7. **Sonido:** música y voces de ElevenLabs o locales; efectos primero de biblioteca y earshot (gratis), y earshot
    también para revisar que cada sonido encaja (skill `sparkloom-sonido`).

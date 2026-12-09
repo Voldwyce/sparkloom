@@ -148,3 +148,27 @@ def test_optimizar_escena(tmp_path):
     r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")  # la escena guardada vuelve a cargar
     assert r["resumen"]["grupos_multimesh"] == 0
 
+
+
+def test_mods_cargador_y_mod_de_ejemplo(tmp_path):
+    """Godot Mod Loader instalado desde una copia local: autoloads los primeros y el mod de ejemplo se carga."""
+    import subprocess
+
+    from sparkloom import mods, newgame
+    fuente = Path("/tmp/ext/godot-mod-loader")
+    if not (fuente / "addons" / "mod_loader").is_dir():
+        pytest.skip("sin copia local de godot-mod-loader")
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    newgame.scaffold_godot(juego, "J", "2d")
+    r = mods.instalar(juego, "Prueba", fuente=fuente)
+    txt = (juego / "project.godot").read_text(encoding="utf-8")
+    assert txt.index("ModLoaderStore=") < txt.index("ModLoader=") and (juego / "mods-unpacked/Prueba-Ejemplo/manifest.json").is_file()
+    mods.poner_autoloads(juego)
+    assert (juego / "project.godot").read_text(encoding="utf-8").count("ModLoaderStore=") == 1
+    subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
+    p = subprocess.run([GODOT, "--headless", "--path", str(juego), "--quit-after", "30"], capture_output=True, text=True,
+                       timeout=300)
+    salida = p.stdout + p.stderr
+    assert "Prueba-Ejemplo" in salida and "cargado desde" in salida, salida[-2000:]
+    assert r["licencia"].startswith("CC0")

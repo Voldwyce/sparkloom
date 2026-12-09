@@ -107,7 +107,7 @@ bloques o modelo renderizado con la cámara del juego) y las siguientes, el dise
 - Sin `SPARKLOOM_NEG`: los prompts de SpriteCast ya dicen lo que no debe aparecer.
 
 ### `nivel_pintar_api.json` y `nivel_rellenar_api.json` (trompe: niveles enteros, opcionales)
-Los usa `sparkloom nivel` (skill `sparkloom-nivel`). Si no existen, usa `edit_api.json` y `inpaint_api.json`.
+Los usa `sparkloom texturizar-nivel` (skill `sparkloom-nivel`). Si no existen, usa `edit_api.json` y `inpaint_api.json`.
 - **nivel_pintar**: edición de una vista entera. Le llega el render gris del nivel (o con parte ya pintada) y una
   descripción de cómo debe quedar. **FLUX.2 klein 4B** (Apache 2.0) en modo edición: `SPARKLOOM_IMAGE`,
   `SPARKLOOM_PROMPT`, `SPARKLOOM_SIZE` (cuadrado, 1024) y `SPARKLOOM_SEED`.

@@ -57,7 +57,7 @@ referencias para Meshy): `sparkloom nanobanana "<prompt>" [--transparente] [--ca
 Antigravity con la cuenta de Google del usuario (sin coste aparte; hace falta `agy` instalado y con sesión). Si
 falla o se acaba la cuota, `--via api` (0,034 $ por imagen a 1K, pide `--si`). Local y gratis: `sparkloom concept`.
 Para Meshy nunca pixel art: una ilustración de frente.
-Para materiales (madera, metal, piedra) de props generados: `sparkloom materiales` con texturas de biblioteca
+Para materiales (madera, metal, piedra) de props generados: `sparkloom aplicar-material` con texturas de biblioteca
 (skill `sparkloom-3d`).
 
 **Audio:** música y voces de personajes se crean (ElevenLabs si es importante, local si no). Efectos comunes: biblioteca → generar.
@@ -83,7 +83,7 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Sprite, retrato, icono, tileset, cartas, animación **2D** | `sparkloom-pixel` |
 | Personaje 2D animado de calidad | `sparkloom-3d` (personaje + rig) y luego `sparkloom-pixel` (`sprites3d`) |
 | Personaje, monstruo o NPC 2D en 8 direcciones **sin modelo 3D**, sentado en tus muebles, o todo al mismo ángulo isométrico | `sparkloom-spritecast` (`sparkloom spritecast ...`, dibuja tu ComfyUI sobre un maniquí 3D) |
-| Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom nivel esbozo.glb --estilo ...`) |
+| Texturas de un nivel 3D entero (realista) desde su esbozo gris | `sparkloom-nivel` (`sparkloom texturizar-nivel esbozo.glb --estilo ...`) |
 | Animaciones de una criatura no humana (dragón, lobo, araña, demonio) | `sparkloom-anymove` (`sparkloom anymove ...`, experimental) |
 | Pixel art que gira en falso 3D (coche, árbol, edificio cenital) | `sparkloom apilar modelo.glb` (desde 3D) o la skill `sprite-stacking` (desde 4 vistas) |
 | Vídeo animado, motion graphic, explicativo, intro, títulos, vídeo para redes (TikTok/Reels/Shorts) | `sparkloom-motion` (`sparkloom motion ideas/nuevo/grabar`) |
@@ -126,6 +126,8 @@ Clasifica tú; solo pregunta si de verdad es ambiguo (p. ej. "un enemigo" en un 
 | Empezar un juego nuevo | `sparkloom new "Nombre" --engine <motor>` (plantilla CCGS + Sparkloom; `--template ninguna` para un esqueleto mínimo). Si no dice motor, pregúntalo con AskUserQuestion; si no sabe si quiere CCGS, recomiéndalo para juegos con diseño y fases, y el esqueleto para prototipos rápidos |
 | Usar en el juego algo ya generado | `sparkloom install <archivo>` (formato del motor del perfil) |
 | "¿Cómo lo cargo en mi código?" | lee `sparkloom_manifest.json` de la carpeta de assets y el ayudante de `_sparkloom/` (JS web, C# Unity, Python Unreal) y escribe el código de carga en el lenguaje del juego |
+
+Las skills `sparkloom-spritecast`, `sparkloom-nivel`, `sparkloom-anymove` y `sprite-stacking` van en el plugin aparte `sparkloom-extras` (para no cargar cada sesión): si no aparecen, léelas en `extras/skills/<nombre>/SKILL.md` del repo de Sparkloom, o actívalo con `/plugin install sparkloom-extras@sparkloom`.
 
 ## 3. Lo que falta, en UNA pregunta con opciones
 

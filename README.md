@@ -16,6 +16,21 @@ Jugar:  escenario de pasos ─► Godot juega solo ─► capturas + errores · 
 Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md + borrador de declaración de IA de Steam
 ```
 
+## Novedades 4.5: multimedia, personajes modulares, estudio de juegos y orden
+
+- **Todos los comandos** (107), generados del propio programa: [docs/COMANDOS.md](docs/COMANDOS.md). Lo que falta por instalar: `sparkloom doctor --falta`.
+- **Imágenes** con Nano Banana 3 (`sparkloom nanobanana`, con tu cuenta de Google por Antigravity, o API de pago).
+- **Personajes con ropa y pelo intercambiables** (`sparkloom personaje base|kit|vestir|tarjeta`) y creador de personajes para Godot.
+- **Materiales reales** en modelos generados (`sparkloom aplicar-material`), **rendimiento** de escenas (`sparkloom rendimiento`) y control de calidad con números (`sparkloom qa`).
+- **Sonido**: earshot hace efectos gratis y escucha por Claude (`sparkloom oido`).
+- **Vídeo como código** (`sparkloom motion`, con los estilos de Lemo-Opuscar) y **renders** (`sparkloom render`).
+- **Estudiar cómo están hechos otros juegos** sin copiar nada (`sparkloom estudiar`, Universal Modder, GDRE Tools, REA).
+- **Mods en tus juegos de Godot** (`sparkloom mods instalar`, Godot Mod Loader).
+- **Asistente de arranque** (skill `sparkloom-arranque`): investigar, capturas objetivo, decidir y planear antes de producir.
+- **Memoria en Obsidian**: notas, estudios y planes van al vault; el repositorio es solo la herramienta.
+- **Nombres más claros** (los antiguos siguen valiendo): `peso` (antes `optimize`), `rendimiento` (`optimizar`), `aplicar-material` (`materiales`), `texturizar-nivel` (`nivel`), `kit-modular` (`kit`), `galeria` (`review`), `vistas-cerca` (`revisar`).
+- Terceros, versiones y licencias: [docs/TERCEROS.md](docs/TERCEROS.md).
+
 ## Novedades 4.4: más bibliotecas gratis y retarget
 
 - `sparkloom biblioteca web "<texto>" --tipo modelo3d|textura|hdri|sonido` busca a la vez en Poly Haven, ambientCG,
@@ -104,7 +119,7 @@ Sparkloom no reinventa lo que ya existe y es bueno: lo integra. Todo local y con
 5. `sparkloom doctor`
 6. `sparkloom --profile <juego> selftest` → prueba de punta a punta; arregla lo que marque y abre `assets/sparkloom/_demo/sparkloom_demo.tscn` en Godot (F6).
 
-En Linux o macOS: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` y enlaza `bin/sparkloom` en tu PATH.
+En Linux o macOS: `python3 -m venv .venv && .venv/bin/pip install -e .` (deja el comando `sparkloom` en ese entorno). En Windows también vale `.venv\Scripts\pip install -e .` si no quieres depender de `bin\sparkloom.cmd`.
 
 O abre Claude Code en la carpeta y dile *"configura sparkloom"*.
 
@@ -148,7 +163,7 @@ sparkloom verify                                             # ¿carga todo en e
 sparkloom play start ; sparkloom play do '{"key":"D"}'           # Claude juega mirando la pantalla
 sparkloom explore --steps 300 ; sparkloom sim "<cmd {seed}>"     # buscar fallos y equilibrar
 sparkloom i18n extract --langs en fr ; sparkloom i18n export     # idiomas
-sparkloom a11y ; sparkloom optimize --platform web               # accesibilidad y tamaño
+sparkloom a11y ; sparkloom peso --platform web               # accesibilidad y tamaño
 sparkloom build ; sparkloom store-art --title "Mi juego"         # builds e imágenes de tienda
 sparkloom record ; sparkloom trailer --format 16x9 9x16          # tráiler
 sparkloom presskit info.toml ; sparkloom publish-check           # prensa, licencias, declaración de IA
@@ -324,7 +339,8 @@ Otros motores: ver *Motores y frameworks* arriba.
 ## Estructura
 
 ```
-sparkloom/              CLI y lógica (ComfyUI, pixel art, tilesets, cartas, lotes, Godot)
+sparkloom/              CLI y lógica. Comandos por tema: cli.py (núcleo), cli_3d, cli_2d, cli_juego, cli_sonido,
+                    cli_publicar, cli_herramientas, cli_pago, cli_render, cli_motion (cli_comun: lo compartido)
 blender_scripts/    se ejecutan dentro de Blender (malla, piezas, colisiones, sprites, normales, animaciones)
 aseprite_scripts/   Lua para Aseprite en modo batch
 godot_files/        shaders PSX, MeshLibrary y playtest que Sparkloom copia a tu proyecto de Godot
@@ -334,9 +350,11 @@ lotes/              listas de assets para generar en lote (las tuyas no se suben
 workflows/          tus workflows de ComfyUI exportados en formato API
 palettes/           paletas .hex (añade las de lospec.com)
 .claude/skills/     skills de Claude Code (también se instalan como plugin: .claude-plugin/)
+extras/             plugin aparte `sparkloom-extras` con las skills poco frecuentes
+scripts/            instalación, lista de comandos y el hook que pide permiso antes de gastar por MCP
 bin/                comando `sparkloom` para usarlo desde cualquier carpeta
-notas/              notas de campo (base/ en git; las tuyas, no)
-.mcp.json           servidores MCP de Blender y Aseprite
+notas/              notas de campo generales (base/); las tuyas van al vault de Obsidian
+.mcp.json           servidores MCP de Blender, Aseprite y PixelLab
 tests/              python -m pytest -q
 out/                resultados (no se sube a git)
 ```

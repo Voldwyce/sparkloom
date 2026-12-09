@@ -1,4 +1,4 @@
-## Análisis y arreglos seguros de rendimiento de una escena 3D (lo lanza `sparkloom optimizar`, sin ventana).
+## Análisis y arreglos seguros de rendimiento de una escena 3D (lo lanza `sparkloom rendimiento`, sin ventana).
 ## godot --headless --path <proyecto> -s sparkloom_optimizar.gd -- <escena.tscn> <salida.json> [aplicar] [minimo_multimesh]
 ## Solo toca nodos de la propia escena (no los de escenas instanciadas dentro) y guarda una copia .bak antes.
 extends SceneTree

@@ -5,7 +5,7 @@ description: Crea en local el sonido de un juego (efectos con variaciones, ambie
 
 # Sparkloom Sonido
 
-Todo local con `sparkloom` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`), la forma de onda (`_ondas.png`, ábrela con Read) y, si está instalada, la escucha de earshot (abajo). La última palabra es del usuario en `sparkloom review` (tiene reproductor).
+Todo local con `sparkloom` (ComfyUI + ffmpeg). Cada comando devuelve JSON con medidas y avisos. **No puedes oír**: te guías por las medidas (`avisos`, `costura_bucle`, `bpm_aprox`), la forma de onda (`_ondas.png`, ábrela con Read) y, si está instalada, la escucha de earshot (abajo). La última palabra es del usuario en `sparkloom galeria` (tiene reproductor).
 
 ## Orden para un efecto
 
@@ -57,7 +57,7 @@ Formatos: OGG; en web también M4A (Safari); en Unreal, WAV. Los bucles van marc
 - `avisos` vacío y `rms_db` cerca del objetivo (efectos -18, música -20, ambientes -24 dB) = bien medido.
 - Bucles: `costura_bucle` < 3 no se nota el salto. Si es mayor, repite con otra semilla o más `--seconds`.
 - Música: comprueba `bpm_aprox` contra lo pedido.
-- Al terminar, arranca `sparkloom review` y dale la URL al usuario para escucharlo. Los "rehacer", con su comentario traducido a prompt.
+- Al terminar, arranca `sparkloom galeria` y dale la URL al usuario para escucharlo. Los "rehacer", con su comentario traducido a prompt.
 
 ## Licencias (díselo si va a vender el juego)
 

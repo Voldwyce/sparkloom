@@ -43,7 +43,7 @@ Cuando toca pulir el aspecto:
    tras cada tanda o que sigas hasta el final.
 2. Fija 4–8 vistas con nombre (cámara y momento) que correspondan a `art/target/*.png`, siempre las mismas.
 3. Cada vuelta: captura las vistas → un **subagente nuevo de solo lectura** compara a ciegas captura y objetivo, puntúa
-   y da defectos medibles (M1..Mn) → arreglas → compruebas FPS (`sparkloom optimizar` / `playtest`) → commit.
+   y da defectos medibles (M1..Mn) → arreglas → compruebas FPS (`sparkloom rendimiento` / `playtest`) → commit.
    El crítico nunca es quien arregla.
 4. Dentro del presupuesto no pares a preguntar ni bajes el listón; al final, hoja de capturas junto a los objetivos,
    puntuaciones por vuelta y prueba del usuario jugando (el aspecto lo juzga el bucle; la sensación, el usuario).
@@ -52,7 +52,7 @@ Estado en `docs/vision/ESTADO.md` (vuelta k/N, puntuaciones, defectos abiertos) 
 
 ## Rendimiento (Godot 3D)
 
-`sparkloom optimizar <escena.tscn>` dice qué cuesta: mallas, superficies (≈ llamadas de dibujo), triángulos, luces
+`sparkloom rendimiento <escena.tscn>` dice qué cuesta: mallas, superficies (≈ llamadas de dibujo), triángulos, luces
 con sombra, objetos repetidos y pequeños, oclusores, texturas enormes y modelos importados sin LOD.
 `--aplicar` arregla lo seguro (deja `<escena>.bak`): repetidos → MultiMesh, pequeños → dejan de dibujarse a 40–90 m
 con fundido, LOD encendido en los .import. `--fsr` activa FSR al 77 % (más FPS, algo menos nítido: pregunta).

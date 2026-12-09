@@ -18,6 +18,7 @@ Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo q
 | REA (morluto) | `npx rea-agents@7.0.0` y su MCP | MIT | — (solo estudio) | `sparkloom estudiar extraer` en juegos web/Electron; Ghidra (gratis) para nativos |
 | MCP de PixelLab | `.mcp.json` | servicio de pago | según tu plan de PixelLab | tilesets, objetos, UI, mapas, efectos |
 | Nano Banana 3 (Google) | `sparkloom nanobanana` | servicio (Antigravity con tu cuenta o API de pago) | las condiciones de Google para lo generado | `agy` sin ventana o API de Gemini |
+| Godot Mod Loader (GodotModding) | `addons/mod_loader` del juego (clon en `externos/`) | CC0 1.0 | sin restricciones | `sparkloom mods instalar` (commit `2fbf7b0`) |
 | Jolt Physics | dentro de Godot 4.4+ | MIT | sin restricciones | esqueletos 3D nuevos de `sparkloom new` |
 
 Versiones fijadas:

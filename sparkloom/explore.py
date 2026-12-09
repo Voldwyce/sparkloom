@@ -78,7 +78,7 @@ def performance(fps: list[dict], target: float = 55) -> dict | None:
     if r.get("recomendada") is not None:
         out["calidad_recomendada"] = r["recomendada"]
         if all(n["fps"] < target for n in lv):
-            out["aviso"] = ("ni en calidad baja llega al objetivo: reduce draw calls (sparkloom optimize), "
+            out["aviso"] = ("ni en calidad baja llega al objetivo: reduce draw calls (sparkloom peso), "
                             "usa LODs y lightmaps en vez de luces en tiempo real")
     elif lv and lv[0]["fps"] < target:
         out["aviso"] = "no llega a los FPS objetivo y el juego no expone setQuality para bajar la calidad"

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sparkloom"
+description = "Taller local para crear juegos, renders y vídeos con Claude Code"
+requires-python = ">=3.11"
+dynamic = ["version"]
+dependencies = ["numpy>=1.26", "pillow>=10", "scipy>=1.11", "pyyaml>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyflakes"]
+web = ["playwright"]
+
+[project.scripts]
+sparkloom = "sparkloom.cli:main"
+
+# Solo instalación editable (pip install -e .): Sparkloom usa las carpetas del repositorio
+# (blender_scripts, godot_files, workflows, recetas...) tal como están.
+[tool.setuptools]
+packages = ["sparkloom"]
+
+[tool.setuptools.dynamic]
+version = { attr = "sparkloom.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
