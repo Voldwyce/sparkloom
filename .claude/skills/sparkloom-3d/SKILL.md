@@ -145,6 +145,20 @@ Para que un juego 3D se vea de verdad bien, no basta con buenos modelos: luz, ci
 - Respuestas cortas en español con la imagen de revisión. No borres variantes descartadas.
 - Para muchos assets a la vez, usa la skill `sparkloom-lote`.
 
+## Materiales reales en vez de la textura de la IA
+
+En objetos, muebles, armas, vehículos y escenario, la madera, el metal o la piedra que pinta la IA se ven sucios de
+cerca y no casan entre assets. Cámbialos por materiales PBR de biblioteca:
+1. Busca o importa el material: `sparkloom biblioteca buscar "<madera vieja>" --tipo textura` o desde ambientCG /
+   Poly Haven (CC0); también vale uno propio de `sparkloom material`.
+2. `sparkloom materiales <modelo.glb> --ver` para ver sus zonas (materiales del modelo).
+3. `sparkloom materiales <modelo.glb> --zona Tapa=<id>@0.5 Patas=<id>@1 [--uv-nuevo]`: lo proyecta a escala real
+   (metros por repetición, igual en todos los assets del juego) y lo hornea con las UV del modelo en una textura
+   (color, rugosidad, normal). Si el modelo sale de un generador con una sola zona, sepáralo antes en Blender por
+   partes o usa `*` para todo.
+4. Mira las vistas con Read; si se estira, cambia la escala o usa `--uv-nuevo`.
+Personajes y piezas únicas: mejor la textura de la IA (o retextura de Meshy con una imagen del material como estilo).
+
 ## Personajes modulares (ropa y pelo intercambiables, creador de personajes)
 
 Un esqueleto común, el cuerpo partido por zonas (cabeza, torso, brazos, manos, piernas, pies) y cada prenda en su
@@ -185,7 +199,11 @@ Regla en `sparkloom` §1c: solo para lo único e importante; lo genérico se bus
 - Imagen(es) → 3D: `sparkloom meshy imagen frente.png [lado.png espalda.png] --pose a-pose --poligonos 20000`
   (personajes: `--pose a-pose`; la primera imagen de frente). Las vistas salen de tu ComfyUI (`views`).
 - Retexturizar una malla local: `sparkloom meshy retextura modelo.glb --prompt "..."` o `--referencia img.png`.
-- Rig y animaciones de Meshy: `sparkloom meshy rig modelo.glb --altura 1.7` → `sparkloom meshy animar --tarea <id> --acciones 1,2`.
+- Rig y animaciones de Meshy: `sparkloom meshy rig modelo.glb --altura 1.7` → `sparkloom meshy animar --tarea <id> --acciones 1,2`
+  (hasta 10 acciones de su librería en un solo archivo, un clip por acción).
+- Una acción que su librería no tiene: `sparkloom meshy movimiento --prompt "a tired soldier sits down on a crate"
+  --duracion 3` (2–10 s, solo bípedos) y aplícala con `sparkloom meshy animar --tarea <rig> --movimiento <id>` en los 3
+  días siguientes. Primero la librería (más barata y probada); esto, para lo que no existe.
 - Todo se para sin `--si`: pregunta antes con el coste que da la orden. El resultado va a la biblioteca y luego
   pasa por `sparkloom process` como cualquier modelo local.
 

@@ -105,6 +105,51 @@ Para personajes principales en pixel art (regla de `sparkloom` §1c):
 - Personajes por direcciones (API v2): `sparkloom pixellab v2 --endpoint create-character-with-8-directions --cuerpo params.json`
 - Añade `--limpiar --lado 64 --normales` para dejarlo listo para el motor.
 
+### PixelLab por su MCP (todo lo que no es personaje)
+
+El proyecto conecta el servidor MCP oficial de PixelLab (`.mcp.json`, clave en `PIXELLAB_API_KEY`); sus herramientas
+salen como `mcp__pixellab__*`. Úsalo para lo que `sparkloom pixellab` no cubre. Antes de una tanda:
+`sparkloom pixellab saldo` (o `get_balance`) y pregunta al usuario el gasto si pasa de ~20 generaciones; al acabar,
+vuelve a mirar el saldo y apunta lo gastado con `sparkloom gastos` (lo que va por MCP no se apunta solo).
+
+| Asset | Herramienta | Notas |
+|---|---|---|
+| Animal | `create_character` con `body_type="quadruped"` y `template` | bear, cat, dog, horse, lion |
+| Sprite propio → 8 direcciones | `create_character` v3 + `reference_image_url` | la referencia **mirando a cámara (sur)** o se etiquetan mal |
+| Terreno cenital | `create_topdown_tileset` | dos terrenos por juego; encadena con `lower_base_tile_id` |
+| Plataformas | `create_sidescroller_tileset` | encadenar otra superficie sobre el mismo cuerpo pide `mode="pro"` |
+| Isométrico | `create_isometric_tile` | `thin tile` / `thick tile` / `block` |
+| Objeto, una vista | `create_map_object` | transparente hasta 200×200; `background_image` para que case con el mapa |
+| Objeto que gira | `create_8_direction_object` | 10–25 generaciones; `style_object_id` para una familia |
+| Panel o marco de UI | `create_ui_asset` | ~10 generaciones; `palette` / `style_image_base64` |
+| Mapa o sala entera | `create_map`, `create_room` | luego `place_map_object` y `view_map` |
+| Fuente | `create_font` | |
+| Retrato que habla | `create_portrait_character`, `create_talking_gif` | con las voces de ElevenLabs |
+| Hechizo, golpe, explosión | `vfx_workbench` | gratis: tú haces de artista |
+| Retoque exacto | `pixelart_workbench`, `reduce_colors`, `correct_pixelart` | gratis |
+| Convertir una imagen | `image_to_pixelart`, `unzoom_image` | |
+
+Las dudas de la herramienta: `search_help`, `search_knowledge`. Todo es asíncrono: lanza, espera con `wait_for_jobs`
+(gratis, sin sondear) y baja con `get_*`. Si una animación llega solo en algunas direcciones, completa el resto con el
+mismo `animation_group_id` y el mismo `animation_name`.
+
+Plantillas de animación humanoide (1 generación por dirección, más barato que el texto libre): `breathing-idle`,
+`walking-6-frames`, `walking-8-frames`, `running-6-frames`, `running-8-frames`, `jumping-1`, `two-footed-jump`,
+`lead-jab`, `cross-punch`, `high-kick`, `fireball`, `throw-object`, `taking-punch` (= daño), `falling-back-death`,
+`getting-up`, `running-slide` (= dash), `crouching`, `picking-up`. No existen `hurt`, `dashing`, `casting`,
+`shooting`: usa la más cercana. Los cuadrúpedos tienen otras (`get_character` las lista).
+
+Coherencia entre assets:
+- Una sola vista para personajes, objetos y tilesets. Los tilesets cenitales estándar siempre salen en
+  `high top-down`; si los personajes son `low top-down`, usa tilesets `mode="pro"` con `view="low top-down"`.
+- Un solo tamaño de sprite. Las animaciones agrandan el lienzo (un personaje de 96 px anima a ~132): las colisiones
+  se miden en el fotograma de reposo, y todo pasa por `sparkloom limpiar --lado`.
+- Primero el personaje ancla y el resto a juego con él (`style_character_id` en pro, `style_image` en pro_flash,
+  `style_object_id`, `style_image_base64`). La paleta solo la aceptan los modos pro y las herramientas sin modo estándar.
+- Ahorro: tilesets estándar y plantillas mientras se prototipa; pro solo en la pasada final de lo que más se ve. Anima
+  solo las direcciones que usa el juego (plataformas: `east` y espejo en el motor).
+(Tabla y reglas adaptadas de PixelStrata, Apache-2.0, y de la documentación de PixelLab.)
+
 `sparkloom limpiar <pngs|carpetas> --lado 64 --colores 24 [--paleta X] [--contorno] [--normales] [--aseprite]`:
 paleta común, fuera huérfanos, misma caja para todos los fotogramas (conserva el bote, quita el baile),
 hoja + SpriteFrames de Godot, normales por fotograma para luces 2D y `.aseprite` con etiquetas.

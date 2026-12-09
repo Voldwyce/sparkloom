@@ -78,6 +78,19 @@ Para música y voces importantes (regla en `sparkloom` §1c). Lo común, en loca
 - Voz: `sparkloom eleven voz "texto" --voz <id>`
 - Sin `--si` no gasta: pregunta antes. Revisa que el plan del usuario cubra el uso comercial de la música.
 
+Cómo pedirlo (sirve también para `sfx` local y earshot):
+- Efectos: describe **el sonido**, no la historia. Mal: "el jugador salta". Bien: "salto corto y elástico de 8 bits,
+  tono que sube, 0,3 s". Mal: "muere un enemigo". Bien: "chapoteo retro con un pitido que baja, seco, sin reverb".
+- Mismas palabras de estilo en todo el juego (`8-bit`, `chiptune`, `16-bit SNES-style`, `orchestral foley`, `lo-fi`,
+  `dry`/`no reverb`): guárdalas en el perfil y ponlas en cada prompt.
+- Sonidos frecuentes (pasos, golpes): 2–3 variantes y que el motor elija al azar (`--godot` ya monta el randomizer).
+- Música: género + tempo + ánimo + instrumentos + estructura ("chiptune boss battle, 150 bpm, urgent, square leads and
+  noise drums, seamless loop"). Para el juego, instrumental; 30–90 s en bucle bastan para una porción jugable.
+- Voces: una voz por personaje y fija; una frase por archivo; la puntuación marca la entrega ("No… otra vez no!").
+- Volumen de referencia: música −16 a −14 LUFS, efectos con picos ~−3 dBFS, diálogo ~−16 LUFS. El reparto final,
+  en los buses de audio del motor.
+(Adaptado de PixelStrata, Apache-2.0.)
+
 ## Efectos ya hechos (Freesound)
 
 Antes de generar un efecto común: `sparkloom biblioteca web "door creak" --tipo sonido` → `importar <id> --fuente freesound`.

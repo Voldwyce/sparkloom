@@ -157,6 +157,22 @@ def enable_plugin(dest: Path, engine: str | None = None, gamedev_skills: bool = 
     return f
 
 
+THREEJS_SKILLS = "majidmanzarpour/threejs-game-skills"   # MIT: director + 9 especialistas para juegos Three.js
+
+
+def skills_threejs(dest: Path, run=subprocess.run) -> bool:
+    """Instala en el proyecto (no global) las skills de juegos Three.js. Sin Node o sin red, no pasa nada."""
+    npx = shutil.which("npx") or shutil.which("npx.cmd")
+    if not npx:
+        return False
+    try:
+        r = run([npx, "--yes", "skills", "add", THREEJS_SKILLS, "--skill", "*", "-a", "claude-code", "-y"],
+                cwd=dest, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
 # ------------------------------------------------------------------ esqueletos sin plantilla
 def scaffold_godot(dest: Path, title: str, dim: str = "3d") -> list[str]:
     node = "Node3D" if dim == "3d" else "Node2D"

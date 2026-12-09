@@ -36,6 +36,20 @@ Juegos 3D web: `sparkloom explore --perf --target-fps 60` mide los FPS en cada n
 
 `sparkloom sim "<comando con {seed}>" --runs 500 [--param dificultad=1,2,3]`: el comando ejecuta la lógica del juego sin gráficos y escribe al final una línea JSON con lo que se mide (`{"gana": true, "turnos": 14}`). Si el juego no tiene ese punto de entrada, escríbelo (un script de simulación que use las mismas reglas/datos del juego). Lee medias, p5/p95 y tasas, y propone cambios concretos de números.
 
+## Bucle de visión (que el juego se parezca a las capturas objetivo)
+
+Cuando toca pulir el aspecto:
+1. Pregunta una vez el presupuesto de vueltas (3 por defecto; cada vuelta cuesta tiempo y tokens) y si quiere revisar
+   tras cada tanda o que sigas hasta el final.
+2. Fija 4–8 vistas con nombre (cámara y momento) que correspondan a `art/target/*.png`, siempre las mismas.
+3. Cada vuelta: captura las vistas → un **subagente nuevo de solo lectura** compara a ciegas captura y objetivo, puntúa
+   y da defectos medibles (M1..Mn) → arreglas → compruebas FPS (`sparkloom optimizar` / `playtest`) → commit.
+   El crítico nunca es quien arregla.
+4. Dentro del presupuesto no pares a preguntar ni bajes el listón; al final, hoja de capturas junto a los objetivos,
+   puntuaciones por vuelta y prueba del usuario jugando (el aspecto lo juzga el bucle; la sensación, el usuario).
+Estado en `docs/vision/ESTADO.md` (vuelta k/N, puntuaciones, defectos abiertos) para que sobreviva a sesiones nuevas.
+(Adaptado de game-dev-pipeline, MIT.)
+
 ## Rendimiento (Godot 3D)
 
 `sparkloom optimizar <escena.tscn>` dice qué cuesta: mallas, superficies (≈ llamadas de dibujo), triángulos, luces

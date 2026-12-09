@@ -1781,6 +1781,11 @@ def cmd_new(cfg, a):
                  f"{newgame.enable_plugin(dest, eng.id, not a.sin_skills_externas).name}: Sparkloom"
                  + ("" if a.sin_skills_externas else " y awesome-gamedev-agent-skills (guías de código por motor)"))
     web = eng.id == "web"
+    if web and fw in ("three", "three-aaa") and not a.sin_skills_externas:
+        steps.append("skills de Three.js (threejs-game-skills, MIT): " +
+                     ("instaladas en el proyecto; empieza por threejs-game-director" if newgame.skills_threejs(dest)
+                      else "no se pudieron instalar (falta Node o red): npx skills add "
+                           f"{newgame.THREEJS_SKILLS} --skill '*' -a claude-code -y"))
     link = link_project(dest, slug, a.engine or ("web" if template else None), force=a.force,
                         web_start="npm run dev" if web else "", web_url="http://localhost:5173" if web else "")
     nxt = [f"cd {dest}", "claude   (acepta el plugin de Sparkloom cuando lo pregunte)"]

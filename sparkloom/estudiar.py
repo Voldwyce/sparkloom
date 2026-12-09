@@ -241,6 +241,26 @@ def extraer_dotnet(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
             "assets": "escenas y prefabs de Unity: AssetRipper (GUI) si hacen falta"}
 
 
+# ------------------------------------------------------------------ REA (Reverse Engineer Anything, MIT)
+REA = "rea-agents@7.0.0"   # versión revisada; su MCP se registra una vez con `npx rea-agents setup`
+
+
+def rea_analizar(objetivo: Path, dest: Path, run=subprocess.run) -> dict:
+    """Análisis de solo lectura de un juego web, Electron o JavaScript con REA: estructura, módulos y pruebas
+    (Evidence) con su origen. Para nativos (Ghidra) y lo demás, se usa su MCP desde la sesión."""
+    npx = shutil.which("npx") or shutil.which("npx.cmd")
+    if not npx:
+        raise HerramientaError("Hace falta Node.js 22+ (npx) para REA")
+    p = run([npx, "-y", REA, "analyze-javascript-application", str(objetivo), "--json"], capture_output=True,
+            text=True, encoding="utf-8", errors="replace", timeout=1800)
+    if p.returncode != 0:
+        raise HerramientaError(f"REA falló: {(p.stderr or p.stdout)[-1500:]}")
+    dest.mkdir(parents=True, exist_ok=True)
+    f = dest / "rea_analisis.json"
+    f.write_text(p.stdout, encoding="utf-8")
+    return {"metodo": "REA analyze-javascript-application (MIT)", "analisis": str(f)}
+
+
 EXTRACTORES = {"love2d": extraer_love, "rpgmaker-mvmz": extraer_rpgmaker, "electron": extraer_electron,
                "godot": extraer_godot, "unity-mono": extraer_dotnet, "xna-fna": extraer_dotnet, "dotnet": extraer_dotnet}
 
@@ -261,6 +281,13 @@ def extraer(objetivo: str, run=subprocess.run, escaneo: dict | None = None, base
            "notas": str(notas_f), "aviso": AVISO, "guia": esc.get("guia"),
            "anti_cheat": esc.get("anti_cheat", [])}
     fn = EXTRACTORES.get(motor)
+    if fn is extraer_electron or motor in ("html", "web", "html5"):
+        try:   # además del código, el análisis de REA cuando se puede (no es imprescindible)
+            res["rea"] = rea_analizar(carpeta, dest, run=run)
+        except (HerramientaError, OSError, subprocess.TimeoutExpired) as e:
+            res["rea"] = {"aviso": f"sin análisis de REA: {e}"[:300]}
+        if fn is None:
+            return res
     if fn is None:
         rutas = [r["route"] for r in esc.get("routes", [])]
         res["manual"] = ("Este motor no tiene extracción automática en Sparkloom. Herramientas según su guía: "

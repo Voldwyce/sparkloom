@@ -33,6 +33,11 @@ description: Estudia cómo está hecho otro juego (motor, código, datos, sistem
    - Unreal: FModel para assets y datos; UE4SS para ver objetos en vivo (solo juegos sin anti-cheat).
    - GameMaker: UndertaleModTool. Ren'Py: unrpyc. Nativo: Ghidra.
    Son programas con ventana: explica al usuario qué pulsar o, si se puede, hazlo con computer use.
+   - **REA** (Reverse Engineer Anything, MIT): en juegos web, Electron y JavaScript, `extraer` añade su análisis
+     (`rea_analisis.json`, con la prueba de dónde sale cada dato). Para nativos, .NET o un juego en marcha, su MCP
+     hace de puente con Ghidra: el usuario lo registra una vez con `npx rea-agents setup` (elige **Ghidra**, gratis;
+     Hopper e IDA son de pago) y luego le preguntas a REA desde la sesión. Bájalo solo de npm (`rea-agents`),
+     de github.com/morluto/rea o de rea.tools: hay copias falsas. Lo que diga REA sin prueba adjunta, es una hipótesis.
 5. Efectos visuales ("cómo hace esa niebla, ese contorno, ese brillo"): **RenderDoc** (MIT). El usuario abre el juego
    con RenderDoc, captura un fotograma y te pasa la captura o capturas de pantalla de los pases de render; se lee qué
    shaders, texturas intermedias y post-procesos usa.

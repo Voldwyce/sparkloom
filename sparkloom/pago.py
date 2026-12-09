@@ -32,6 +32,7 @@ SERVICIOS = {
     "pixellab": {"env": "PIXELLAB_API_KEY", "url": "https://api.pixellab.ai/v1", "auth": "bearer",
                  "url_v2": "https://api.pixellab.ai/v2"},
     "elevenlabs": {"env": "ELEVENLABS_API_KEY", "url": "https://api.elevenlabs.io", "auth": "xi"},
+    "gemini": {"env": "GEMINI_API_KEY", "url": "https://generativelanguage.googleapis.com/v1beta", "auth": "goog"},
 }
 
 
@@ -130,7 +131,9 @@ class Http:
 
     def _headers(self, extra: dict | None = None) -> dict:
         k = clave(self.servicio)
-        h = {"xi-api-key": k} if SERVICIOS[self.servicio]["auth"] == "xi" else {"Authorization": f"Bearer {k}"}
+        auth = SERVICIOS[self.servicio]["auth"]
+        h = {"xi-api-key": k} if auth == "xi" else {"x-goog-api-key": k} if auth == "goog" else \
+            {"Authorization": f"Bearer {k}"}
         h["User-Agent"] = "sparkloom"
         return {**h, **(extra or {})}
 
@@ -279,10 +282,21 @@ class Meshy:
             cuerpo["height_meters"] = altura
         return self._crear("/rigging", cuerpo)
 
-    def animar(self, rig_tarea: str, acciones: list[int]) -> str:
-        cuerpo = {"rig_task_id": rig_tarea}
-        cuerpo["action_ids" if len(acciones) > 1 else "action_id"] = acciones if len(acciones) > 1 else acciones[0]
+    def animar(self, rig_tarea: str, acciones: list[int], movimiento: str | None = None) -> str:
+        """Acciones de la librería de Meshy (1-10 en un archivo) o un movimiento generado con texto (movimiento:
+        id de la tarea de text-to-motion; solo bípedos y en los 3 días siguientes)."""
+        cuerpo: dict = {"rig_task_id": rig_tarea}
+        if movimiento:
+            cuerpo["motion_task_id"] = movimiento
+        else:
+            cuerpo["action_ids" if len(acciones) > 1 else "action_id"] = acciones if len(acciones) > 1 else acciones[0]
         return self._crear("/animations", cuerpo)
+
+    def movimiento(self, prompt: str, duracion: float = 3.0, modo: str = "prime") -> str:
+        """Movimiento nuevo desde texto (text-to-motion): un clip de esqueleto de 2 a 10 s, para cuando la librería
+        de acciones no tiene lo que hace falta. prime devuelve FBX; swift, BVH."""
+        duracion = min(10.0, max(2.0, round(duracion * 2) / 2))
+        return self._crear("/text-to-motion", {"prompt": prompt[:400], "mode": modo, "duration": duracion})
 
     def bajar(self, tarea: dict, dest: Path, nombre: str) -> list[Path]:
         """Baja todos los .glb/.fbx/.png que devuelva la tarea (los enlaces caducan)."""

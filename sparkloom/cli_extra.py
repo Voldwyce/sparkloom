@@ -1253,6 +1253,51 @@ def cmd_estudiar(cfg, a):
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
+def _carpeta_material(cfg, ref: str) -> Path:
+    """Una carpeta con los mapas, o el id de una textura de la biblioteca (ambientCG, Poly Haven, propia)."""
+    p = Path(ref)
+    if p.is_dir():
+        return p.resolve()
+    from . import biblioteca  # noqa: PLC0415
+    f = next((x for x in biblioteca.cargar(cfg) if x["id"] == ref), None)
+    if not f:
+        raise SystemExit(f"'{ref}' no es una carpeta ni un id de la biblioteca: búscalo con "
+                         f"`sparkloom biblioteca buscar <texto> --tipo textura` o impórtalo de ambientCG/Poly Haven")
+    return biblioteca.carpeta(cfg, f).resolve()
+
+
+def cmd_materiales(cfg, a):
+    from . import blender  # noqa: PLC0415
+    exe = cfg.get("blender", "exe")
+    src = Path(a.modelo).resolve()
+    if a.ver:
+        print(json.dumps(blender.run(exe, "materiales_biblioteca.py", {"input": str(src), "ver": True}),
+                         ensure_ascii=False, indent=2))
+        return
+    zonas = []
+    for z in a.zona or []:
+        if "=" not in z:
+            raise SystemExit(f"--zona '{z}': usa <material o número o *>=<id o carpeta>[@metros]")
+        slot, ref = z.split("=", 1)
+        escala = 1.0
+        if "@" in ref:
+            ref, e = ref.rsplit("@", 1)
+            escala = float(e)
+        zonas.append({"slot": slot.strip(), "carpeta": str(_carpeta_material(cfg, ref.strip())), "escala": escala})
+    if not zonas:
+        raise SystemExit("Dime qué cambiar: --zona Tapa=Wood049@0.5 (mira los nombres con --ver)")
+    out = Path(a.out).resolve() if a.out else src.with_name(src.stem + "_mat.glb")
+    res = blender.run(exe, "materiales_biblioteca.py", {"input": str(src), "out": str(out), "res": a.res,
+                                                       "uv_nuevo": a.uv_nuevo, "zonas": zonas})
+    if "error" in res:
+        raise SystemExit(res["error"])
+    r = blender.run(exe, "vistas_cerca.py", {"input": str(out), "out_dir": str(out.parent / "preview"),
+                                             "name": out.stem, "size": 512})
+    res["vistas"] = r.get("vistas_cerca", [])
+    res["siguiente"] = "mira las vistas con Read; si se estira, cambia la escala (@metros) o usa --uv-nuevo"
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
 def cmd_spritecast(cfg, a):
     """Lanza un script de SpriteCast dibujando con el ComfyUI local."""
     from . import spritecast  # noqa: PLC0415
@@ -1551,6 +1596,15 @@ def add_parsers(sp):
     s.add_argument("accion", choices=["lista", "escanear", "extraer", "notas"])
     s.add_argument("juego", nargs="?", help="nombre aproximado (Steam/Epic/Xbox) o carpeta del juego; notas: texto a buscar")
     s.set_defaults(fn=cmd_estudiar)
+
+    s = sp.add_parser("materiales", help="cambia la textura de la IA por materiales PBR reales de biblioteca (madera, metal, piedra...) en las zonas que digas y lo hornea")
+    s.add_argument("modelo", help="GLB/FBX")
+    s.add_argument("--zona", nargs="*", help="<material|número|*>=<id de biblioteca o carpeta>[@metros por repetición]")
+    s.add_argument("--ver", action="store_true", help="lista los materiales (zonas) del modelo")
+    s.add_argument("--res", type=int, default=2048)
+    s.add_argument("--uv-nuevo", action="store_true", help="rehace las UV (si las del generador son malas)")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_materiales)
 
     s = sp.add_parser("herramienta", help="instala o compila herramientas gratis: qremeshify (retopología), aseprite, spritecast (sprites sobre maniquí 3D), trompe, anymove, nodos (nodos de ComfyUI de Sparkloom), rokoko (retarget), earshot (efectos en CPU y oídos para Claude), opuscar (estilos de película para motion), terrain3d (terreno para Godot)")
     s.add_argument("nombre", choices=["qremeshify", "aseprite", "spritecast", "trompe", "anymove", "nodos", "rokoko",

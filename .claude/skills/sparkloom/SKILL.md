@@ -52,6 +52,14 @@ Regla general (Sparkloom 4.2). Decide tú; pregunta solo antes de gastar.
 5. Generar: local si es relleno; de pago si se ve de cerca o es importante.
 Lo reutilizado se **adapta al estilo** del juego (paleta, pixelado, materiales, escala) antes de usarlo.
 
+**Imágenes 2D sueltas** (capturas objetivo, conceptos, iconos, sprites con fondo transparente, piezas de UI,
+referencias para Meshy): `sparkloom nanobanana "<prompt>" [--transparente] [--capas] [--n 3]` usa Nano Banana 3 por
+Antigravity con la cuenta de Google del usuario (sin coste aparte; hace falta `agy` instalado y con sesión). Si
+falla o se acaba la cuota, `--via api` (0,034 $ por imagen a 1K, pide `--si`). Local y gratis: `sparkloom concept`.
+Para Meshy nunca pixel art: una ilustración de frente.
+Para materiales (madera, metal, piedra) de props generados: `sparkloom materiales` con texturas de biblioteca
+(skill `sparkloom-3d`).
+
 **Audio:** música y voces de personajes se crean (ElevenLabs si es importante, local si no). Efectos comunes: biblioteca → generar.
 
 **Créditos:** antes de un lote de pago, `sparkloom creditos`.

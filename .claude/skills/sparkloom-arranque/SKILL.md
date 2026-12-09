@@ -53,6 +53,15 @@ Objetivo: saber qué existe, qué funciona y qué critica la gente, **antes** de
    - el hueco que puede ocupar este juego.
 5. Enseña la lámina y el resumen. **Espera su aprobación.**
 
+## 2b. Capturas objetivo (antes de cualquier asset)
+
+Claude solo acierta con un aspecto que puede ver. Con la investigación aprobada, haz 2–4 **capturas falsas del juego
+terminado** (la misma cámara, interfaz y escala que tendrá), con `sparkloom nanobanana` (Nano Banana 3) o
+`sparkloom concept` en local, y guárdalas en `art/target/`. Enséñalas: el usuario elige y corrige hasta aprobarlas.
+Desde ahí, son la vara de medir: ningún asset generado ni pulido visual antes de tener capturas aprobadas (o, si el
+usuario no las quiere, 1–3 juegos de referencia con nombre). El código de prueba con cajas grises sí puede empezar.
+(Adaptado de game-dev-pipeline, MIT.)
+
 ## 3. Decisiones
 
 Rondas de preguntas con la herramienta de preguntas. Cada pregunta da opciones, una marcada como recomendada y con el

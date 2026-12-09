@@ -100,7 +100,8 @@ class Falso(BaseHTTPRequestHandler):
         p = self.path
         body = self._cuerpo()
         Falso.log.append(("POST", p, body))
-        if p in ("/meshy/image-to-3d", "/meshy/multi-image-to-3d", "/meshy/rigging", "/meshy/retexture"):
+        if p in ("/meshy/image-to-3d", "/meshy/multi-image-to-3d", "/meshy/rigging", "/meshy/retexture",
+                 "/meshy/text-to-motion", "/meshy/animations"):
             return self._json(202, {"result": "t-" + p.rsplit("/", 1)[1]})
         if p == "/pl/generate-image-pixflux":
             return self._json(200, {"image": {"type": "base64", "base64": PNG64}, "usage": {"type": "usd", "usd": 0.01}})
@@ -454,3 +455,14 @@ def test_meshy_rechaza_pixel_art(tmp_path):
     ilus = (rng.random((512, 512, 3)) * 255).astype(np.uint8)
     Image.fromarray(ilus).save(tmp_path / "i.png")
     assert parece_pixel_art(tmp_path / "i.png") is None
+
+
+def test_meshy_movimiento_desde_texto(servidor):
+    cfg, base, tmp = servidor
+    m = pago.Meshy(cfg, espera=0.01)
+    assert m.movimiento("a tired soldier sits down on a crate", duracion=12.3) == "t-text-to-motion"
+    body = [l for l in Falso.log if l[1].endswith("text-to-motion")][0][2]
+    assert body == {"prompt": "a tired soldier sits down on a crate", "mode": "prime", "duration": 10.0}
+    m.animar("rig-1", [], movimiento="t-text-to-motion")
+    body = [l for l in Falso.log if l[1].endswith("animations")][0][2]
+    assert body == {"rig_task_id": "rig-1", "motion_task_id": "t-text-to-motion"}

@@ -85,6 +85,28 @@ def parece_pixel_art(f: Path) -> str | None:
     return None
 
 
+def cmd_nanobanana(cfg, a):
+    from . import nanobanana as nb  # noqa: PLC0415
+    nombre = a.nombre or nb._slug(a.prompt)
+    d = Path(a.out) if a.out else cfg.out_dir / "imagenes" / nombre
+    refs = [Path(r) for r in a.referencia or []]
+    try:
+        if a.via == "api":
+            coste = f"~{nb.COSTE_1K * a.n:.2f} $" if a.tamano == "1K" else "según Google (más que a 1K)"
+            pago.aprobar("gemini", f"{a.n} imagen(es) con Nano Banana 3 por API", coste, a.si)
+            res = nb.con_api(cfg, a.prompt, d, nombre, n=a.n, transparente=a.transparente, aspecto=a.aspecto,
+                             tamano=a.tamano, referencias=refs)
+        else:
+            res = nb.con_antigravity(a.prompt, d, nombre, n=a.n, transparente=a.transparente, capas=a.capas,
+                                     aspecto=a.aspecto, referencias=refs)
+    except (nb.NanoBananaError, pago.PagoError) as e:
+        raise SystemExit(str(e)) from e
+    res["avisos"] = nb.revisar(res["archivos"], a.transparente)
+    res["siguiente"] = ("míralas con Read; para pixel art pásalas por `sparkloom pixelize`/`limpiar`; como entrada de "
+                        "Meshy, una ilustración de frente (no pixel art); a la biblioteca con `sparkloom biblioteca añadir`")
+    say(res)
+
+
 def cmd_meshy(cfg, a):
     m = pago.Meshy(cfg)
     if a.accion == "saldo":
@@ -117,8 +139,17 @@ def cmd_meshy(cfg, a):
                     tipo="quadruped" if a.cuadrupedo else "biped")
     elif a.accion == "animar":
         acc = [int(x) for x in (a.acciones or "").split(",") if x]
-        pago.aprobar("meshy", f"{len(acc)} animaciones", f"~{creditos.COSTE['meshy']['animacion'] * len(acc)} créditos", a.si)
-        tid = m.animar(a.tarea, acc)
+        if not acc and not a.movimiento:
+            raise SystemExit("animar: --acciones <ids de la librería> o --movimiento <tarea de `meshy movimiento`>")
+        n = 1 if a.movimiento else len(acc)
+        pago.aprobar("meshy", f"{n} animaciones", f"~{creditos.COSTE['meshy']['animacion'] * n} créditos", a.si)
+        tid = m.animar(a.tarea, acc, movimiento=a.movimiento)
+    elif a.accion == "movimiento":
+        if not a.prompt:
+            raise SystemExit('movimiento: --prompt "lo que hace" (en inglés, hasta 400 caracteres)')
+        pago.aprobar("meshy", f"movimiento desde texto ({a.duracion} s)",
+                     "créditos según Meshy (se apuntan al acabar; ver `meshy saldo`)", a.si)
+        tid = m.movimiento(a.prompt, a.duracion, a.modo_movimiento)
     else:
         raise SystemExit(f"acción desconocida {a.accion}")
     print(f"Meshy: tarea {tid} lanzada, esperando…", file=sys.stderr)
@@ -404,8 +435,22 @@ def add_parsers(sp):
     s.add_argument("--ultimos", type=int, default=30)
     s.set_defaults(fn=cmd_gastos)
 
-    s = sp.add_parser("meshy", help="Meshy por API: imagen→3D, retextura, rig, animar, saldo (pide --si para gastar)")
-    s.add_argument("accion", choices=["saldo", "imagen", "retextura", "rig", "animar"])
+    s = sp.add_parser("nanobanana", help="imágenes con Nano Banana 3 (Google): por Antigravity con tu cuenta (por defecto) o por API (pago, --si)")
+    s.add_argument("prompt", help="qué imagen (mejor en inglés)")
+    s.add_argument("--via", choices=["antigravity", "api"], default="antigravity")
+    s.add_argument("--n", type=int, default=1, help="cuántas imágenes")
+    s.add_argument("--transparente", action="store_true", help="fondo transparente (sprites, iconos, objetos)")
+    s.add_argument("--capas", action="store_true", help="antigravity: además, separada en capas")
+    s.add_argument("--aspecto", default="1:1", help="1:1, 16:9, 9:16, 4:3, 3:2...")
+    s.add_argument("--tamano", default="1K", choices=["1K", "2K", "4K"], help="api: resolución (1K = 0,034 $)")
+    s.add_argument("--referencia", nargs="*", help="imágenes de referencia de estilo o diseño")
+    s.add_argument("--nombre")
+    s.add_argument("--out")
+    s.add_argument("--si", action="store_true", help="api: el usuario ya aprobó el gasto")
+    s.set_defaults(fn=cmd_nanobanana)
+
+    s = sp.add_parser("meshy", help="Meshy por API: imagen→3D, retextura, rig, animar, movimiento (animación desde texto), saldo (pide --si para gastar)")
+    s.add_argument("accion", choices=["saldo", "imagen", "retextura", "rig", "animar", "movimiento"])
     s.add_argument("entrada", nargs="*", help="imagen(es) (1-4 vistas, la primera de frente) o .glb")
     s.add_argument("--nombre")
     s.add_argument("--sin-textura", action="store_true")
@@ -425,7 +470,10 @@ def add_parsers(sp):
     s.add_argument("--tarea", help="rig/animar: id de la tarea anterior")
     s.add_argument("--altura", type=float, help="rig: altura en metros")
     s.add_argument("--cuadrupedo", action="store_true")
-    s.add_argument("--acciones", help="animar: ids de la librería de Meshy separados por comas")
+    s.add_argument("--acciones", help="animar: ids de la librería de Meshy separados por comas (1-10, un solo archivo)")
+    s.add_argument("--movimiento", help="animar: id de una tarea de `meshy movimiento` (en vez de --acciones)")
+    s.add_argument("--duracion", type=float, default=3.0, help="movimiento: 2-10 s, en pasos de 0,5")
+    s.add_argument("--modo-movimiento", choices=["prime", "swift"], default="prime", help="movimiento: prime (FBX) o swift (BVH)")
     _comunes(s)
     s.set_defaults(fn=cmd_meshy)
 

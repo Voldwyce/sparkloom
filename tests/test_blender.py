@@ -369,3 +369,36 @@ def test_personaje_kit_y_vestir(tmp_path):
     bpy.ops.import_scene.gltf(filepath=str(out / "muneco_camiseta.glb"))
     cam = [o for o in bpy.data.objects if o.type == "MESH"][0]
     assert cam.find_armature() is not None and "spine_01" in [g.name for g in cam.vertex_groups]
+
+
+def test_materiales_de_biblioteca(tmp_path):
+    """Una caja con dos materiales: el de la tapa pasa a madera de biblioteca (estilo ambientCG) y todo se hornea
+    a una sola textura con las UV del modelo."""
+    from PIL import Image as PImage
+    mad = tmp_path / "Wood049_1K-PNG"
+    mad.mkdir()
+    PImage.new("RGB", (64, 64), (150, 90, 40)).save(mad / "Wood049_1K-PNG_Color.png")
+    PImage.new("RGB", (64, 64), (128, 128, 255)).save(mad / "Wood049_1K-PNG_NormalGL.png")
+    PImage.new("L", (64, 64), 200).save(mad / "Wood049_1K-PNG_Roughness.png")
+    bpy.ops.wm.read_homefile(use_empty=True)
+    bpy.ops.mesh.primitive_cube_add()
+    o = bpy.context.object
+    for nombre, color in (("Cuerpo", (0.1, 0.1, 0.8, 1)), ("Tapa", (0.9, 0.9, 0.9, 1))):
+        m = bpy.data.materials.new(nombre)
+        m.use_nodes = True
+        m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = color
+        o.data.materials.append(m)
+    o.data.polygons[0].material_index = 1
+    src = tmp_path / "caja.glb"
+    bpy.ops.export_scene.gltf(filepath=str(src))
+    res = run_script("materiales_biblioteca.py", {"input": str(src), "ver": True}, tmp_path)
+    assert {z["material"] for z in res["zonas"]} == {"Cuerpo", "Tapa"}
+    out = tmp_path / "out" / "caja_mat.glb"
+    res = run_script("materiales_biblioteca.py", {"input": str(src), "out": str(out), "res": 128,
+                                                  "zonas": [{"slot": "Tapa", "carpeta": str(mad), "escala": 0.5}]}, tmp_path)
+    assert "error" not in res, res
+    assert out.is_file() and res["zonas"][0]["ahora"] == "Wood049_1K-PNG"
+    col = PImage.open(res["texturas"]["color"]).convert("RGB")
+    px = set(col.getdata())
+    assert any(abs(r - 150) < 40 and abs(g - 90) < 40 and b < 90 for r, g, b in px), "falta la madera horneada"
+    assert any(b > 150 and r < 80 for r, g, b in px), "falta el azul del cuerpo"

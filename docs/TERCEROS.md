@@ -11,6 +11,13 @@ Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo q
 | MPFB2 / MakeHuman | extensión de tu Blender (clon en `externos/mpfb2`) | código GPL-3.0 (solo en Blender, no va en el juego); assets CC0 | cuerpos, ropa, pelo y pieles CC0 | `sparkloom herramienta mpfb`, `sparkloom personaje base` |
 | Universal Modder (rehan-remade) | `externos/universal-modder` (no en git) | MIT | — (solo estudio) | `sparkloom herramienta universal-modder`, `sparkloom estudiar` |
 | GDRE Tools | `externos/gdre` (no en git) | MIT | — (solo estudio) | `sparkloom herramienta gdre` |
+| PixelStrata (Jason Mello) | ideas en `sparkloom-pixel` y `sparkloom-sonido` | Apache-2.0 | — | guía de PixelLab por MCP y de prompts de ElevenLabs, adaptadas con atribución |
+| godogen (htdt) | ideas en `sparkloom-juego` | MIT | — | vídeo de prueba al cerrar hitos; leer el código instalado |
+| game-dev-pipeline (holger1411) | ideas en `sparkloom-arranque`, `-juego`, `-jugar` | MIT | — | capturas objetivo, game feel, contrato de pruebas, bucle de visión |
+| threejs-game-skills (Majid Manzarpour) | skills del proyecto en juegos Three.js | MIT | — | `sparkloom new --engine web` con Three.js las instala (`npx skills add`) |
+| REA (morluto) | `npx rea-agents@7.0.0` y su MCP | MIT | — (solo estudio) | `sparkloom estudiar extraer` en juegos web/Electron; Ghidra (gratis) para nativos |
+| MCP de PixelLab | `.mcp.json` | servicio de pago | según tu plan de PixelLab | tilesets, objetos, UI, mapas, efectos |
+| Nano Banana 3 (Google) | `sparkloom nanobanana` | servicio (Antigravity con tu cuenta o API de pago) | las condiciones de Google para lo generado | `agy` sin ventana o API de Gemini |
 | Jolt Physics | dentro de Godot 4.4+ | MIT | sin restricciones | esqueletos 3D nuevos de `sparkloom new` |
 
 Versiones fijadas:

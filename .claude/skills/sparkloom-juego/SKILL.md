@@ -31,7 +31,22 @@ Una función o un bug **no** son una excusa para rediseñar el juego. Lo que el 
 3. **Porción jugable pequeña primero**: input real, reglas, presentación y reinicio conectados, antes de producir contenido en masa. Prueba la suposición más arriesgada (si el arte o el sonido son el centro de la experiencia, con un asset representativo). Una maqueta gris demuestra su propósito, no que el juego divierta.
 4. **Producción**: reutiliza lo que sirva y genera con Sparkloom el resto (personajes, enemigos, objetos, escenarios, efectos, interfaz, sonido). Mantén identidad, paleta, escala, anclas y tiempos coherentes (`sparkloom-pixel`, `sparkloom-3d`, `sparkloom-sonido`). Código para geometría simple, partículas y UI dinámica; arte de producción para lo que el jugador mira. Nunca sustituyas arte de producción por marcadores solo porque es más cómodo.
 5. **Ajuste en vivo**: pasa a `tuning.json` los 5-10 valores que más definen cómo se juega (salto, gravedad, velocidad, daño, ritmo de aparición) con `sparkloom tune add`, y léelos en el código cada vez que se usen. El usuario los mueve con F2 mientras juega y guarda los que le gustan. Antes de tocar el balance, lee el archivo: ahí están sus valores.
-6. **Comprobar** (abajo) y arreglar lo que falle, repitiendo solo lo afectado.
+6. **Sensación (game feel)**, en este orden, con los números en `tuning.json`:
+   - latencia: de la pulsación a la reacción visible ≤ 100 ms (mejor en el mismo fotograma); el input se lee cada
+     fotograma y ninguna animación bloquea el control;
+   - curvas de respuesta: aceleración y frenada, coyote time ~80–120 ms, búfer de salto ~100 ms, salto variable;
+   - en cada golpe, recogida o aterrizaje: hitstop 40–120 ms, destello de 1–2 fotogramas, retroceso, partículas y
+     sonido con el tono al azar ±5–10 %;
+   - cámara con anticipación y temblor por "trauma" (`temblor = trauma²`, que baja ~1–2/s, con tope);
+   - sonido y efecto empiezan en el mismo fotograma.
+   Lo que se ve nunca tapa la siguiente decisión, y en opciones van "menos temblor / menos destellos". Para contenido
+   (niveles, oleadas, caminos de cámara), mejor un pequeño editor dentro del juego que iterar con prompts.
+7. **Contrato de pruebas**: el juego expone su estado en texto (`estado_a_texto()` o `window.__game`), deja avanzar
+   el tiempo de forma determinista (`avanzar(segundos)`, semilla fija) y tiene 3–5 invariantes que se comprueban en
+   cada cambio ("el jugador nunca sale del mapa", "la vida nunca baja de 0"). Así `playtest` y `explore` prueban
+   reglas, no solo píxeles.
+8. **Comprobar** (abajo) y arreglar lo que falle, repitiendo solo lo afectado.
+(6 y 7 adaptados de game-dev-pipeline, MIT.)
 
 ## 3. Definición de terminado
 
@@ -40,6 +55,12 @@ Una función o un bug **no** son una excusa para rediseñar el juego. Lo que el 
 - Un build que compila o una captura no son un playtest. Las métricas automáticas no demuestran que sea divertido, que suene bien ni que esté equilibrado: dilo así.
 - Informa por separado qué se compiló, qué se simuló, qué se jugó con input, qué se vio en capturas y qué **no** se pudo comprobar. Nunca afirmes una comprobación que no hiciste.
 - Si una herramienta de generación no está o falla, usa un sustituto coherente y di qué hueco queda. No repitas sin cambios una generación que falla.
+- **Vídeo de prueba al cerrar cada hito**: graba 15–20 s del juego en marcha haciendo lo que el hito promete
+  (`sparkloom record`), míralo con Read en sus `*_fotogramas.jpg` antes de decir que está hecho, y entrégalo con el
+  hito. Se juzga el juego funcionando, no que compile: lo que se ve mal en el vídeo es la siguiente tarea.
+- Con librerías o motores que cambian rápido (Bevy, addons recientes, APIs nuevas), lee el código o la documentación
+  **instalados** en el proyecto antes de escribir contra ellos, no lo que recuerdas.
+(Adaptado de godogen, MIT.)
 
 ## 4. Progresión y economía
 

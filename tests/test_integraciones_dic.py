@@ -220,3 +220,34 @@ def test_estudiar_con_vault(tmp_path):
     r = estudiar.extraer("rpg", escaneo=esc, base=tmp_path / "estudio", vault_dir=v)
     assert r["notas"].endswith("Estudio - Mi RPG.md") and Path(r["notas"]).is_file()
     assert not (tmp_path / "estudio" / "mi-rpg" / "NOTAS.md").exists()
+
+
+def test_skills_threejs_en_el_proyecto(tmp_path, monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(newgame.shutil, "which", lambda n: "/usr/bin/npx" if n == "npx" else None)
+
+    def run(cmd, **kw):
+        llamadas.append((cmd, kw.get("cwd")))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    assert newgame.skills_threejs(tmp_path, run=run)
+    cmd, cwd = llamadas[0]
+    assert cwd == tmp_path and newgame.THREEJS_SKILLS in cmd and "-g" not in cmd   # en el proyecto, no global
+    monkeypatch.setattr(newgame.shutil, "which", lambda n: None)
+    assert not newgame.skills_threejs(tmp_path, run=run)
+
+
+def test_rea_en_juegos_web(tmp_path, monkeypatch):
+    from sparkloom import estudiar
+    monkeypatch.setattr(estudiar.shutil, "which", lambda n: "/usr/bin/npx" if n == "npx" else None)
+    juego = tmp_path / "web"
+    juego.mkdir()
+    (juego / "index.html").write_text("<script src=game.js></script>", encoding="utf-8")
+    llamadas = []
+
+    def run(cmd, **kw):
+        llamadas.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, '{"modules": 3}', "")
+    esc = {"name": "Web", "path": str(juego), "engine": {"key": "html", "label": "HTML5"}}
+    r = estudiar.extraer("web", escaneo=esc, base=tmp_path / "estudio", run=run)
+    assert estudiar.REA in llamadas[0] and "analyze-javascript-application" in llamadas[0]
+    assert '"modules": 3' in Path(r["rea"]["analisis"]).read_text(encoding="utf-8")
