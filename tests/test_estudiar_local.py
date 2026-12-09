@@ -1,4 +1,5 @@
 """estudiar escanear sin Universal Modder: motor, datos en texto, empaquetados y ensamblado detectados por Sparkloom."""
+import json
 from pathlib import Path
 
 import pytest
@@ -37,7 +38,7 @@ def test_unity_mono_sin_universal_modder(tmp_path, monkeypatch):
     j = _rimworld(tmp_path)
     r = estudiar.escanear(str(j))
     assert r["engine"]["key"] == "unity-mono" and r["engine"]["data_dir"] == "RimWorldWin64_Data"
-    assert r["fuente"] == "sparkloom" and "sin Universal Modder" in r["warnings"][0] and not r["solo_lectura"]
+    assert r["fuente"] == "sparkloom" and "sin Universal Modder" in r["warnings"][0] and r["solo_lectura"]
     assert r["datos_texto"][0]["carpeta"] == str(Path("Data/Core/Defs")) and r["datos_texto"][0]["archivos"] == 3
     assert not any("MonoBleedingEdge" in d["carpeta"] for d in r["datos_texto"])
     assert r["empaquetados"][0]["extension"] == ".assets" and "UnityPy" in r["empaquetados"][0]["herramienta"]
@@ -182,3 +183,109 @@ def test_xnb_de_otro_juego_avisa(tmp_path, monkeypatch):
     _archivo(j / "Content" / "a.xnb")
     hs = estudiar.inventario(j, "xna-fna")["herramientas"]
     assert "solo sirve para Stardew" in next(h for h in hs if "Xnb" in h["herramienta"])["aviso"]
+
+
+def _pe(f: Path, clr: bool) -> Path:
+    """Un PE32+ mínimo, con o sin directorio CLR (código .NET)."""
+    d = bytearray(1024)
+    d[0:2] = b"MZ"
+    d[0x3C:0x40] = (0x80).to_bytes(4, "little")
+    d[0x80:0x84] = b"PE\0\0"
+    d[0x98:0x9A] = (0x20B).to_bytes(2, "little")
+    if clr:
+        d[0x178:0x180] = (0x2000).to_bytes(4, "little") + (0x48).to_bytes(4, "little")
+    return _archivo(f, bytes(d))
+
+
+def test_lanzador_nativo_de_net_cuenta_como_managed(tmp_path, monkeypatch):
+    j = tmp_path / "Stardew Valley"
+    _pe(j / "Stardew Valley.exe", clr=False)   # el lanzador (apphost) es nativo
+    _pe(j / "Stardew Valley.dll", clr=True)    # el código está aquí
+    _pe(j / "createdump.exe", clr=False)
+    _pe(j / "Herramienta.exe", clr=True)       # .NET Framework: el .exe ya es managed
+    assert estudiar.es_managed(j / "Stardew Valley.dll") and not estudiar.es_managed(j / "Stardew Valley.exe")
+    de_um = {"stardew valley.exe": {"arch": "x64", "managed": False}, "createdump.exe": {"managed": False}}
+    ex = estudiar.ejecutables(j, de_um)
+    assert ex["stardew valley.exe"] == {"arch": "x64", "managed": True, "lanzador_nativo": True,
+                                        "ensamblado": "Stardew Valley.dll"}
+    assert ex["createdump.exe"]["managed"] is False and ex["herramienta.exe"]["managed"] is True
+    assert de_um["stardew valley.exe"]["managed"] is False   # no cambia lo que dio Universal Modder
+
+
+def test_escanear_siempre_es_de_solo_lectura(tmp_path, monkeypatch):
+    _sin_um(monkeypatch)
+    assert estudiar.escanear(str(_rimworld(tmp_path)))["solo_lectura"] is True
+    monkeypatch.setattr(estudiar, "_um", lambda args, run=None, timeout=600: json.dumps(
+        {"path": str(tmp_path / "RimWorld"), "engine": {"key": "unity-mono"}, "anti_cheat": ["EasyAntiCheat"]}))
+    r = estudiar.escanear("RimWorld")
+    assert r["solo_lectura"] is True and any("anti-cheat" in w for w in r["warnings"])
+
+
+def test_stardewxnbhack_desde_copia_temporal_sin_tocar_el_juego(tmp_path, monkeypatch):
+    juego = tmp_path / "Stardew Valley"
+    _archivo(juego / "Stardew Valley.dll")
+    _archivo(juego / "Stardew Valley.runtimeconfig.json", b"{}")
+    _archivo(juego / "smapi-internal" / "SMAPI.Toolkit.dll")
+    _archivo(juego / "Content" / "Data" / "Crops.xnb")
+    _archivo(juego / "Content" / "Maps" / "Farm.xnb")
+    antes = sorted(str(p.relative_to(juego)) for p in juego.rglob("*"))
+    xnb = _archivo(tmp_path / "externos" / "stardewxnbhack" / "StardewXnbHack.exe")
+    monkeypatch.setattr(estudiar, "xnbhack_exe", lambda: xnb)
+    vistas = {}
+
+    def run(cmd, cwd=None, **k):   # como StardewXnbHack: toma su carpeta como la del juego y escribe ahí
+        base = Path(cwd)
+        vistas["base"] = base
+        assert Path(cmd[0]).parent == base and (base / "Stardew Valley.dll").is_file()
+        assert (base / "smapi-internal" / "SMAPI.Toolkit.dll").is_file()
+        for x in (base / "Content").rglob("*.xnb"):
+            _archivo(base / "Content (unpacked)" / x.relative_to(base / "Content").with_suffix(".json"), b"{}")
+
+        class P:
+            stdout, stderr, returncode = "Done!", "", 0
+        return P()
+    r = estudiar.desempaquetar_stardew(juego, tmp_path / "salida", run=run, temporal=tmp_path)
+    assert r["archivos"] == 2 and r["xnb"] == 2 and (tmp_path / "salida" / "Data" / "Crops.json").is_file()
+    assert sorted(str(p.relative_to(juego)) for p in juego.rglob("*")) == antes   # el juego, intacto
+    assert not vistas["base"].exists()                                            # la temporal, borrada
+    with pytest.raises(HerramientaError, match="ya tiene archivos"):
+        estudiar.desempaquetar_stardew(juego, tmp_path / "salida", run=run, temporal=tmp_path)
+    with pytest.raises(HerramientaError, match="no pueden estar dentro del juego"):
+        estudiar.desempaquetar_stardew(juego, tmp_path / "otra", run=run, temporal=juego)
+    assert sorted(str(p.relative_to(juego)) for p in juego.rglob("*")) == antes
+
+
+def test_resS_y_resource_de_unity(tmp_path):
+    j = tmp_path / "J"
+    _archivo(j / "UnityPlayer.dll")
+    _archivo(j / "J_Data" / "globalgamemanagers")
+    _archivo(j / "J_Data" / "sharedassets0.assets.resS")
+    _archivo(j / "J_Data" / "sharedassets0.resource")
+    _archivo(j / "J_Data" / "resources.resource")
+    emp = {e["extension"]: e for e in estudiar.inventario(j, "unity-mono")["empaquetados"]}
+    assert ".resS" in emp and ".ress" not in emp and emp[".resource"]["archivos"] == 2
+    assert all("AssetRipper" not in e["herramienta"] for e in emp.values())
+
+
+def test_il2cppdumper_sin_tecla_y_con_salida_propia(tmp_path, monkeypatch):
+    monkeypatch.setattr(estudiar, "EXTERNOS", tmp_path / "externos")
+    exe = _archivo(tmp_path / "externos" / "il2cppdumper" / "Il2CppDumper.exe")
+    (exe.parent / "config.json").write_text('﻿{"DumpMethod": true, "RequireAnyKey": true}', encoding="utf-8")
+    j = tmp_path / "juego"
+    _archivo(j / "GameAssembly.dll")
+    _archivo(j / "J_Data" / "il2cpp_data" / "Metadata" / "global-metadata.dat")
+    visto = {}
+
+    def run(cmd, cwd=None, **k):
+        visto.update(cmd=cmd, cwd=cwd)
+        assert Path(cmd[3]).is_dir() and Path(cmd[3]).is_absolute()   # la salida ya existe
+        _archivo(Path(cmd[3]) / "dump.cs", b"// x")
+
+        class P:
+            stdout = stderr = ""
+        return P()
+    r = estudiar.extraer_il2cpp(j, tmp_path / "estudio" / "j", run=run)
+    assert Path(r["dump"]).is_file() and visto["cwd"] == visto["cmd"][3]
+    cfg = json.loads((exe.parent / "config.json").read_text(encoding="utf-8"))
+    assert cfg == {"DumpMethod": True, "RequireAnyKey": False}
+    assert sorted(p.name for p in exe.parent.iterdir()) == ["Il2CppDumper.exe", "config.json"]   # nada más ahí

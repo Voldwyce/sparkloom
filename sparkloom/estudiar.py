@@ -101,12 +101,57 @@ def escanear(objetivo: str, run=subprocess.run) -> dict:
             r["engine"] = propio
     if carpeta is not None and carpeta.is_dir():
         r.update(inventario(carpeta, r.get("engine", {}).get("key", "native")))
+        r["executables"] = ejecutables(carpeta, r.get("executables"))
     if r.get("playbook"):
         r["guia"] = str(um_carpeta() / r["playbook"])
-    r["solo_lectura"] = bool(r.get("anti_cheat"))
-    if r["solo_lectura"]:
+    # estudiar nunca escribe, ejecuta ni inyecta nada en la carpeta del juego: siempre es de solo lectura
+    r["solo_lectura"] = True
+    if r.get("anti_cheat"):
         r.setdefault("warnings", []).append("tiene anti-cheat: solo se leen archivos; nada de inyectar ni leer memoria")
     return r
+
+
+def es_managed(f: Path) -> bool:
+    """Si un .exe/.dll lleva código .NET: la cabecera PE tiene el directorio CLR (el 15.º) con datos."""
+    try:
+        with f.open("rb") as h:
+            d = h.read(4096)
+        pe = int.from_bytes(d[0x3C:0x40], "little")
+        if d[:2] != b"MZ" or d[pe:pe + 4] != b"PE\0\0":
+            return False
+        opt = pe + 24
+        magic = int.from_bytes(d[opt:opt + 2], "little")
+        dirs = opt + (96 if magic == 0x10B else 112)   # PE32 o PE32+
+        clr = dirs + 14 * 8
+        return int.from_bytes(d[clr:clr + 4], "little") != 0 and int.from_bytes(d[clr + 4:clr + 8], "little") != 0
+    except (OSError, ValueError):
+        return False
+
+
+def ejecutables(carpeta: Path, de_um: dict | None = None) -> dict:
+    """Los .exe de la carpeta del juego con si llevan código .NET. En .NET moderno (Stardew, MonoGame) el .exe es un
+    lanzador nativo y el código está en el .dll que se llama igual: entonces cuenta como managed, con ese ensamblado."""
+    out = {k: dict(v) for k, v in (de_um or {}).items()}
+    for e in carpeta.glob("*.exe"):
+        out.setdefault(e.name.lower(), {})
+    for clave, info in out.items():
+        exe = carpeta / clave
+        if not exe.is_file():
+            hit = next((x for x in carpeta.glob("*.exe") if x.name.lower() == clave.lower()), None)
+            if hit is None:
+                continue
+            exe = hit
+        if es_managed(exe):
+            info["managed"] = True
+            continue
+        par = exe.with_suffix(".dll")
+        if par.is_file():   # con las mayúsculas reales (las claves de Universal Modder van en minúsculas)
+            par = next((x for x in par.parent.glob("*.dll") if x.name.lower() == par.name.lower()), par)
+        if par.is_file() and es_managed(par):
+            info.update({"managed": True, "lanzador_nativo": True, "ensamblado": par.name})
+        else:
+            info.setdefault("managed", False)
+    return out
 
 
 # ------------------------------------------------------------------ detección propia (sin Universal Modder)
@@ -117,10 +162,11 @@ MOTORES = {"unity-mono": "Unity (Mono)", "unity-il2cpp": "Unity (IL2CPP)", "xna-
 TEXTO = {".xml", ".json", ".csv", ".tsv", ".txt", ".ini", ".cfg", ".yaml", ".yml", ".lua", ".js", ".toml", ".tmx",
          ".tsx", ".ldtk", ".ink", ".po", ".rpy", ".gd", ".tres", ".tscn"}
 EMPAQUETADOS = {".xnb": ("XNB de XNA/MonoGame", "StardewXnbHack (Stardew, MIT) o xnbcli"),
-                ".assets": ("Unity (assets)", "UnityPy (MIT) o AssetRipper"),
-                ".bundle": ("Unity (AssetBundle)", "UnityPy (MIT) o AssetRipper"),
-                ".unity3d": ("Unity (web/paquete)", "UnityPy (MIT) o AssetRipper"),
-                ".ress": ("Unity (recursos de texturas y audio)", "UnityPy (MIT) o AssetRipper"),
+                ".assets": ("Unity (assets)", "UnityPy (MIT)"),
+                ".bundle": ("Unity (AssetBundle)", "UnityPy (MIT)"),
+                ".unity3d": ("Unity (web/paquete)", "UnityPy (MIT)"),
+                ".ress": ("Unity (texturas en streaming)", "UnityPy (MIT)"),
+                ".resource": ("Unity (audio y vídeo en streaming)", "UnityPy (MIT)"),
                 ".pak": ("paquete .pak (Unreal u otros)", "FModel o repak"),
                 ".pck": ("Godot", "GDRE Tools: sparkloom herramienta gdre"),
                 ".rpa": ("Ren'Py", "unrpa"), ".asar": ("Electron", "npx @electron/asar extract"),
@@ -128,6 +174,7 @@ EMPAQUETADOS = {".xnb": ("XNB de XNA/MonoGame", "StardewXnbHack (Stardew, MIT) o
 IGNORAR = {"monobleedingedge", "_redist", "redist", "__installer", "directx", "vcredist", "_commonredist",
            "dotnet", "il2cpp_data", "smapi-internal"}
 MAX_ARCHIVOS = 80000
+EXT_REAL = {".ress": ".resS"}   # se comparan en minúsculas; se enseñan como las escribe el motor
 
 
 def carpetas_de_juegos() -> list[Path]:
@@ -285,7 +332,7 @@ def inventario(carpeta: Path, motor: str = "") -> dict:
             break
     datos = sorted(({"carpeta": g, "archivos": n, "tipos": sorted(t), "ejemplo": ej} for g, (n, t, ej) in texto.items()),
                    key=lambda d: -d["archivos"])[:15]
-    emp = [{"tipo": EMPAQUETADOS[k][0], "extension": k, "archivos": n, "ejemplo_carpeta": g,
+    emp = [{"tipo": EMPAQUETADOS[k][0], "extension": EXT_REAL.get(k, k), "archivos": n, "ejemplo_carpeta": g,
             "herramienta": EMPAQUETADOS[k][1]} for k, (n, g) in sorted(paquetes.items(), key=lambda x: -x[1][0])]
     asm = ensamblado_principal(carpeta, motor)
     r = {"datos_texto": datos, "empaquetados": emp, "archivos_vistos": min(total, MAX_ARCHIVOS),
@@ -500,9 +547,89 @@ def instalar_xnbhack(get=None) -> dict:
     res = _release_mit(XNBHACK_REPO, XNBHACK_TAG, lambda ns: next((n for n in ns if so in n.lower()), None),
                        EXTERNOS / "stardewxnbhack", get)
     res["exe"] = str(xnbhack_exe())
-    res["uso"] = ("solo Stardew Valley y con SMAPI: se copia a la carpeta del juego y escribe en "
-                  "'Content (unpacked)' de esa carpeta (nunca en el repo)")
+    res["uso"] = ("solo Stardew Valley: sparkloom estudiar extraer \"Stardew Valley\" lo lanza desde una copia "
+                  "temporal y deja PNG/TMX/JSON en estudio/ (no toca la instalación del juego)")
     return res
+
+
+def desempaquetar_stardew(carpeta: Path, salida: Path, run=subprocess.run, temporal: Path | None = None) -> dict:
+    """XNB de Stardew a PNG/TMX/JSON con StardewXnbHack SIN tocar la instalación: se monta una copia mínima del juego
+    en una carpeta temporal (sus DLL con el .NET que trae, smapi-internal y una COPIA de Content) y se lanza ahí;
+    StardewXnbHack toma su propia carpeta como la del juego y escribe 'Content (unpacked)' en ella. Del juego solo se
+    lee. El resultado se mueve a `salida` y la carpeta temporal se borra."""
+    import tempfile  # noqa: PLC0415
+    exe = xnbhack_exe()
+    if exe is None:
+        raise HerramientaError("Falta StardewXnbHack: sparkloom herramienta stardewxnbhack")
+    if not (carpeta / "Stardew Valley.dll").is_file() or not (carpeta / "Content").is_dir():
+        raise HerramientaError("Eso no es la carpeta de Stardew Valley (falta Stardew Valley.dll o Content)")
+    salida = Path(salida)
+    if salida.exists() and any(salida.iterdir()):
+        raise HerramientaError(f"{salida} ya tiene archivos: elige una carpeta vacía")
+    raiz = Path(temporal or tempfile.gettempdir()).resolve()
+    if carpeta.resolve() in (raiz, *raiz.parents) or salida.resolve().is_relative_to(carpeta.resolve()):
+        raise HerramientaError("La carpeta temporal y la de salida no pueden estar dentro del juego")
+    base = Path(tempfile.mkdtemp(prefix="sparkloom_xnb_", dir=temporal))
+    try:
+        for f in carpeta.iterdir():
+            if f.is_file() and f.suffix.lower() in (".dll", ".json"):
+                shutil.copy2(f, base / f.name)
+        if (carpeta / "smapi-internal").is_dir():
+            shutil.copytree(carpeta / "smapi-internal", base / "smapi-internal")
+        shutil.copytree(carpeta / "Content", base / "Content")
+        shutil.copy2(exe, base / exe.name)
+        hecho = base / "Content (unpacked)"
+        total = sum(1 for _ in (base / "Content").rglob("*.xnb"))
+        if os.name == "nt" and run is subprocess.run:
+            salida_txt = _xnbhack_en_consola(base / exe.name, hecho, total)
+        else:
+            p = run([str(base / exe.name)], cwd=str(base), capture_output=True, text=True, errors="replace",
+                    input="\n", timeout=3600)
+            salida_txt = (p.stdout or "") + (p.stderr or "")
+        archivos = _contar(hecho)
+        if not archivos:
+            raise HerramientaError(f"StardewXnbHack no desempaquetó nada:\n{salida_txt[:2500]}")
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        if salida.exists():
+            salida.rmdir()
+        shutil.move(str(hecho), str(salida))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    r = {"metodo": "StardewXnbHack (MIT) desde una copia temporal, sin tocar la instalación",
+         "contenido": str(salida), "archivos": archivos, "xnb": total}
+    if archivos < total:
+        r["aviso"] = f"desempaquetó {archivos} de {total} XNB"
+    return r
+
+
+def _contar(carpeta: Path) -> int:
+    return sum(1 for x in carpeta.rglob("*") if x.is_file()) if carpeta.is_dir() else 0
+
+
+def _xnbhack_en_consola(exe: Path, hecho: Path, total: int, limite: int = 3600) -> str:
+    """En Windows, StardewXnbHack necesita una consola de verdad (su barra de progreso mueve el cursor y al final
+    espera una tecla): se lanza en una consola propia y oculta, se mira cómo crece la carpeta de salida y, cuando
+    están todos los XNB y deja de crecer, se cierra (ya solo esperaba la tecla)."""
+    import time  # noqa: PLC0415
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0   # SW_HIDE
+    proc = subprocess.Popen([str(exe)], cwd=str(exe.parent), creationflags=subprocess.CREATE_NEW_CONSOLE,
+                            startupinfo=si)
+    fin, antes, quieto = time.time() + limite, -1, 0
+    try:
+        while time.time() < fin and proc.poll() is None:
+            n = _contar(hecho)
+            quieto = quieto + 1 if n == antes and n > 0 else 0
+            if quieto >= (3 if n >= total else 60):   # todo hecho, o sin avanzar un minuto (se colgó o falló)
+                break
+            antes = n
+            time.sleep(1)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    return "" if _contar(hecho) else "no escribió nada (lánzalo a mano en una copia para ver el error)"
 
 
 def il2cppdumper_exe() -> Path | None:
@@ -514,6 +641,17 @@ def il2cppdumper_exe() -> Path | None:
     return None
 
 
+def _il2cpp_sin_tecla() -> None:
+    """Il2CppDumper espera una tecla al final si RequireAnyKey está activo (y sin consola se cae): se desactiva."""
+    exe = il2cppdumper_exe()
+    cfg = exe.parent / "config.json" if exe else None
+    if cfg and cfg.is_file():
+        d = json.loads(cfg.read_text(encoding="utf-8-sig"))
+        if d.get("RequireAnyKey", True):
+            d["RequireAnyKey"] = False
+            cfg.write_text(json.dumps(d, indent=2), encoding="utf-8")
+
+
 def instalar_il2cppdumper(get=None) -> dict:
     """Il2CppDumper (Perfare, MIT): de GameAssembly.dll + global-metadata.dat saca dump.cs (clases, campos y métodos)
     y DLL de muestra que ilspycmd lee. En Windows, la versión de .NET Framework (viene con Windows)."""
@@ -522,6 +660,7 @@ def instalar_il2cppdumper(get=None) -> dict:
             return next((n for n in ns if n.lower().startswith("il2cppdumper-win-")), None)
         return next((n for n in ns if n.lower().startswith("il2cppdumper-net6-v")), None)
     res = _release_mit(IL2CPP_REPO, IL2CPP_TAG, elegir, EXTERNOS / "il2cppdumper", get)
+    _il2cpp_sin_tecla()
     res["exe"] = str(il2cppdumper_exe())
     res["uso"] = "sparkloom estudiar extraer <juego IL2CPP> (Unity IL2CPP: dump.cs y DLL de muestra en estudio/)"
     return res
@@ -554,7 +693,7 @@ def herramientas_para(carpeta: Path, motor: str, empaquetados: list) -> list:
     if motor == "unity-il2cpp":
         out.append({"herramienta": "Il2CppDumper (MIT)", "para": "clases y métodos (GameAssembly + metadata)",
                     "instalada": il2cppdumper_exe() is not None, "como": "sparkloom herramienta il2cppdumper"})
-    if motor.startswith("unity") or exts & {".assets", ".bundle", ".unity3d", ".ress"}:
+    if motor.startswith("unity") or exts & {".assets", ".bundle", ".unity3d", ".resS", ".resource"}:
         out.append({"herramienta": "UnityPy (MIT)", "para": "assets y bundles de Unity (texturas, textos, audio)",
                     "instalada": unitypy_instalado(), "como": "sparkloom herramienta unitypy"})
     if ".xnb" in exts:
@@ -574,11 +713,12 @@ def extraer_il2cpp(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
     meta = next(iter(carpeta.glob("*_Data/il2cpp_data/Metadata/global-metadata.dat")), None)
     if not ga.is_file() or meta is None:
         raise HerramientaError("No encuentro GameAssembly.dll y global-metadata.dat")
-    out = dest / "il2cpp"
+    out = (dest / "il2cpp").resolve()   # siempre una carpeta que existe: si no, escribe junto a su .exe
     out.mkdir(parents=True, exist_ok=True)
+    _il2cpp_sin_tecla()
     cmd = [str(exe), str(ga), str(meta), str(out)] if exe.suffix == ".exe" else ["dotnet", str(exe), str(ga),
                                                                                  str(meta), str(out)]
-    p = run(cmd, capture_output=True, text=True, errors="replace", timeout=3600, input="\n")
+    p = run(cmd, capture_output=True, text=True, errors="replace", timeout=3600, input="\n", cwd=str(out))
     if not (out / "dump.cs").is_file():
         raise HerramientaError(f"Il2CppDumper no sacó dump.cs:\n{(p.stdout + p.stderr)[-1500:]}")
     return {"metodo": "Il2CppDumper (MIT): firmas de clases y métodos, sin su código", "origen": str(ga),
@@ -640,8 +780,16 @@ def extraer(objetivo: str, run=subprocess.run, escaneo: dict | None = None, base
                          + (rutas[0] if rutas else "Ghidra/RenderDoc"))
         return res
     try:
-        res.update(fn(carpeta, dest, run=run) if fn in (extraer_electron, extraer_godot, extraer_dotnet)
-                   else fn(carpeta, dest))
+        res.update(fn(carpeta, dest, run=run) if fn in (extraer_electron, extraer_godot, extraer_dotnet,
+                                                         extraer_il2cpp) else fn(carpeta, dest))
     except HerramientaError as e:
         res["error"] = str(e)
+    if motor == "xna-fna" and (carpeta / "Stardew Valley.dll").is_file():
+        if xnbhack_exe() is None:
+            res["contenido"] = {"aviso": "los XNB se abren con: sparkloom herramienta stardewxnbhack"}
+        else:   # desde una copia temporal: la instalación del juego no se toca
+            try:
+                res["contenido"] = desempaquetar_stardew(carpeta, dest / "contenido", run=run)
+            except (HerramientaError, OSError, subprocess.TimeoutExpired) as e:
+                res["contenido"] = {"error": str(e)[:1500]}
     return res
