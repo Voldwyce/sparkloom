@@ -178,6 +178,9 @@ def run_apply(a):
     pm.select_only(*[o for o in objs if o.type == "MESH"])
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(a["output"]), export_format="GLB",
                               use_selection=True, export_apply=True, export_yup=True)
+    for o in objs:   # la malla de colisión envuelve el modelo: en las vistas lo taparía con una caja blanca
+        if o.type == "MESH" and "colonly" in o.name:
+            o.hide_render = True
     prev = pm.previews(scene, meshes(objs), a["preview_dir"], a["name"]) if a.get("preview_dir") else []
     return {"output": os.path.abspath(a["output"]), "replaced": replaced, "previews": prev}
 

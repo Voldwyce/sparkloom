@@ -73,3 +73,17 @@ def test_lista_de_comandos_al_dia():
     spec.loader.exec_module(mod)
     assert (RAIZ / "docs" / "COMANDOS.md").read_text(encoding="utf-8") == mod.texto(), \
         "docs/COMANDOS.md está viejo: python scripts/lista_comandos.py"
+
+
+def test_doctor_falta_separa_lo_imprescindible_y_no_cuenta_lo_informativo():
+    from sparkloom.cli import doctor_falta
+    rep = {"perfil": "ninguno", "comfyui": "NO: no conecta", "qremeshify": "OK (retopología en quads gratis)",
+           "blender_addons": {"addons_necesarios": "ninguno", "quad_remesher_operador": False,
+                              "qremeshify_extension": False},
+           "workflows": {"hdri": "opcional, no exportado", "concept": "OK"},
+           "3d_alto_nivel": {"splat": False}, "listo": False}
+    r = doctor_falta(rep)
+    assert r["imprescindible"] == {"comfyui": "NO: no conecta"}
+    assert set(r["opcional"]) == {"blender_addons.quad_remesher_operador", "workflows.hdri", "3d_alto_nivel.splat"}
+    rep["qremeshify"] = "opcional: sparkloom herramienta qremeshify"
+    assert "blender_addons.qremeshify_extension" in doctor_falta(rep)["opcional"]

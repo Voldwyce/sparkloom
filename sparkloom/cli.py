@@ -624,16 +624,37 @@ def cmd_doctor(cfg, a):
                           else "opcional: instala la CLI de Antigravity (agy) para Nano Banana 3 con tu cuenta")
     rep["listo"] = ok
     if getattr(a, "falta", False):   # solo lo que falta, con la orden para ponerlo
-        def plano(d, pref=""):
-            for k, v in d.items():
-                if isinstance(v, dict):
-                    yield from plano(v, f"{pref}{k}.")
-                elif v is False or (isinstance(v, str) and v.lower().startswith(("no:", "opcional", "sin clave (", "ninguno"))):
-                    yield f"{pref}{k}", ("no exportado/configurado" if v is False else v)
-        say({"listo": ok, "falta": dict(plano(rep))})
+        say({"listo": ok, **doctor_falta(rep)})
         return 0 if ok else 1
     say(rep)
     return 0 if ok else 1
+
+
+# Claves del informe que no son «cosas que faltan» aunque su valor lo parezca.
+_DOCTOR_INFORMATIVO = {"listo", "perfil", "addons_necesarios"}
+
+
+def doctor_falta(rep: dict) -> dict:
+    """Del informe de `doctor`, solo lo que falta: lo imprescindible (NO: ...) separado de lo opcional."""
+    qr_ok = str(rep.get("qremeshify", "")).startswith("OK")   # se carga desde externos/, no como extensión
+
+    def plano(d, pref=""):
+        for k, v in d.items():
+            if k in _DOCTOR_INFORMATIVO:
+                continue
+            if isinstance(v, dict):
+                yield from plano(v, f"{pref}{k}.")
+            elif v is False:
+                if k == "qremeshify_extension" and qr_ok:
+                    continue
+                yield f"{pref}{k}", ("opcional, de pago (no hace falta: se usa QRemeshify)"
+                                     if k == "quad_remesher_operador" else "opcional, no exportado/configurado")
+            elif isinstance(v, str) and v.lower().startswith(("no:", "opcional", "sin clave (", "ninguno")):
+                yield f"{pref}{k}", v
+
+    todo = dict(plano(rep))
+    return {"imprescindible": {k: v for k, v in todo.items() if v.lower().startswith("no:")},
+            "opcional": {k: v for k, v in todo.items() if not v.lower().startswith("no:")}}
 
 
 def cmd_concept(cfg, a):
@@ -2370,6 +2391,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None):
     from . import pago as _pago  # noqa: PLC0415
+    for flujo in (sys.stdout, sys.stderr):   # en Windows, al redirigir, la salida sale en cp1252 y rompe las tildes
+        if hasattr(flujo, "reconfigure") and (flujo.encoding or "").lower().replace("-", "") != "utf8":
+            flujo.reconfigure(encoding="utf-8", errors="replace")
     a = build_parser().parse_args(argv)
     cfg = load(a.config, a.profile)
     global SEP, NAMING
