@@ -127,7 +127,20 @@ def cmd_splat(cfg, a):
     cli.say(out)
 
 
-def _escena_creador(res_kit: str, res_pj: str, res_creador: str, nombre: str, res_luz: str) -> str:
+def conjunto_inicial(prendas: list) -> list:
+    """Una prenda por ranura (un cuerpo entero quita torso y piernas): el creador arranca con el personaje vestido."""
+    por_ranura = {}
+    for p in prendas:
+        por_ranura.setdefault(p["ranura"], p["id"])
+    if "cuerpo_entero" in por_ranura:
+        por_ranura.pop("torso", None)
+        por_ranura.pop("piernas", None)
+    return list(por_ranura.values())
+
+
+def _escena_creador(res_kit: str, res_pj: str, res_creador: str, nombre: str, res_luz: str,
+                    puestas: list | None = None) -> str:
+    inicio = ", ".join(f'"{x}"' for x in puestas or [])
     return f"""[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="{res_pj}" id="1"]
@@ -145,6 +158,7 @@ background_color = Color(0.16, 0.17, 0.2, 1)
 [node name="Personaje" type="Node3D" parent="."]
 script = ExtResource("1")
 kit_path = "{res_kit}"
+puestas_al_inicio = PackedStringArray({inicio})
 
 [node name="Camara" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.995, 0.0998, 0, -0.0998, 0.995, 0.5, 1.15, 2.6)
@@ -188,7 +202,8 @@ def instalar_personaje(cfg, kit_f: Path) -> dict | None:
     cr = godot_helper(cfg, "sparkloom_creador.gd")
     rel = lambda f: "res://" + Path(f).resolve().relative_to(root.resolve()).as_posix()  # noqa: E731
     escena = dest / f"{kit['nombre']}_creador.tscn"
-    escena.write_text(_escena_creador(rel(dest / kit_f.name), rel(pj), rel(cr), kit["nombre"], rel(luz)), encoding="utf-8")
+    escena.write_text(_escena_creador(rel(dest / kit_f.name), rel(pj), rel(cr), kit["nombre"], rel(luz),
+                                      conjunto_inicial(kit.get("prendas", []))), encoding="utf-8")
     return {"carpeta": str(dest), "creador": str(escena), "script": pj}
 
 

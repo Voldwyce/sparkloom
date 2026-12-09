@@ -163,6 +163,10 @@ Personajes y piezas únicas: mejor la textura de la IA (o retextura de Meshy con
 
 Un esqueleto común, el cuerpo partido por zonas (cabeza, torso, brazos, manos, piernas, pies) y cada prenda en su
 GLB. En el juego se cambian piezas sin tocar animaciones; cada prenda oculta las zonas que tapa (no se clava la piel).
+Con ropa de MakeHuman el cuerpo va además partido en regiones (`cuerpo_<zona>_rNN`: la piel exacta que tapa cada
+prenda, clave `oculta` del kit), así que se pueden combinar prendas que comparten zona. Coste: más mallas de cuerpo
+(unas 20 con 6 prendas); para muchos personajes en pantalla, usa `<nombre>_vestido.glb` o pocos conjuntos por kit.
+Límite conocido: tela contra tela no se resuelve (los calcetines de `shoes01/02` asoman por el bajo de un vaquero).
 1. Cuerpo base:
    - Humano: `sparkloom personaje base --nombre heroe --genero 0..1 --musculo 0..1 --peso ... [--pelo long01] [--ropa ...] --godot`
      (MPFB2/MakeHuman, **CC0**). Una vez: `sparkloom herramienta mpfb` y, para ropa, pelo y pieles, su paquete

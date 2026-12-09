@@ -93,7 +93,7 @@ func poner(id: String) -> bool:
 		nodos.append(mi)
 	escena.free()
 	_suavizar_recorte(nodos)
-	_puestas[ranura] ={"id": id, "nodos": nodos, "tapa": item.get("tapa", [])}
+	_puestas[ranura] = {"id": id, "nodos": nodos, "tapa": item.get("tapa", []), "oculta": item.get("oculta", [])}
 	if _tintes.has(ranura):
 		_aplicar_tinte(nodos, _tintes[ranura])
 	_actualizar_zonas()
@@ -223,10 +223,18 @@ func zonas_ocultas() -> PackedStringArray:
 	return out
 
 
+## El cuerpo va partido en mallas: cuerpo_<zona> y, con ropa de MakeHuman, cuerpo_<zona>_rNN (la piel exacta que
+## tapa cada prenda). Una prenda oculta zonas enteras ("tapa") o mallas sueltas ("oculta").
 func _actualizar_zonas() -> void:
-	var ocultas := zonas_ocultas()
+	var zonas := zonas_ocultas()
+	var mallas := {}
+	for r in _puestas:
+		for n in _puestas[r].get("oculta", []):
+			mallas[n] = true
 	for mi in _mallas_cuerpo():
-		mi.visible = not ocultas.has(String(mi.name).trim_prefix("cuerpo_"))
+		var nombre := String(mi.name)
+		var resto := nombre.trim_prefix("cuerpo_")
+		mi.visible = not (mallas.has(nombre) or zonas.has(resto) or zonas.has(resto.get_slice("_r", 0)))
 
 
 func _mallas_cuerpo() -> Array:

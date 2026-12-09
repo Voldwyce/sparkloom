@@ -5,7 +5,7 @@ rodillas arriba) y <nombre>_vestido.glb (todo junto, para `sparkloom render` o m
 La luz principal sigue a la cámara (como SparkloomLuzPersonaje en Godot): todas las vistas quedan igual de bien
 iluminadas, también la de espaldas.
 Args JSON: {"kit": ruta del _kit.json, "out_dir": carpeta, "size": 768,
-            "puestas": [ids] (opcional: solo esas prendas; por defecto todas), "tintes": {ranura|"piel": "#rrggbb"},
+            "puestas": [ids] (opcional: solo esas prendas; por defecto una por ranura), "tintes": {ranura|"piel": "#rrggbb"},
             "solo_retrato": false}"""
 import json
 import math
@@ -69,6 +69,18 @@ def tenir(objs, color):
             nt.links.new(mix.outputs[2], entrada)
 
 
+def conjunto_por_defecto(prendas: list) -> list:
+    """Un conjunto que se pueda llevar a la vez, como en el juego: una prenda por ranura, y un cuerpo entero quita
+    torso y piernas. (Con todas las prendas puestas a la vez, tres peinados y cuatro trajes se pisan.)"""
+    por_ranura = {}
+    for p in prendas:
+        por_ranura.setdefault(p["ranura"], p["id"])
+    if "cuerpo_entero" in por_ranura:
+        por_ranura.pop("torso", None)
+        por_ranura.pop("piernas", None)
+    return list(por_ranura.values())
+
+
 def importar(ruta):
     antes = set(bpy.data.objects)
     fc.import_any(ruta)
@@ -84,21 +96,26 @@ def run(a: dict) -> dict:
     tintes = a.get("tintes") or {}
     fc.reset_scene()
     base = importar(os.path.join(carpeta, kit["base"]))
-    tapadas = set()
+    tapadas, mallas_ocultas = set(), set()
+    if puestas is None:
+        puestas = conjunto_por_defecto(kit.get("prendas", []))
     for p in kit.get("prendas", []):
-        if puestas is not None and p["id"] not in puestas:
+        if p["id"] not in puestas:
             continue
         objs = importar(os.path.join(carpeta, p["archivo"]))
         tapadas.update(p.get("tapa", []))
+        mallas_ocultas.update(p.get("oculta", []))
         if p["ranura"] in tintes:
             tenir([o for o in objs if o.type == "MESH"], color_html(tintes[p["ranura"]]))
     if "piel" in tintes:
         tenir([o for o in base if o.type == "MESH" and o.name.startswith("cuerpo_")], color_html(tintes["piel"]))
     for o in formas_de_hueso():
         bpy.data.objects.remove(o, do_unlink=True)
-    for z in tapadas:
-        o = bpy.data.objects.get(f"cuerpo_{z}")
-        if o:
+    for o in list(bpy.data.objects):   # como SparkloomPersonaje._actualizar_zonas en Godot
+        if o.type != "MESH" or not o.name.startswith("cuerpo_"):
+            continue
+        resto = o.name[len("cuerpo_"):]
+        if o.name in mallas_ocultas or resto in tapadas or resto.split("_r")[0] in tapadas:
             bpy.data.objects.remove(o, do_unlink=True)
     sc = bpy.context.scene
     objs = [o for o in sc.objects if o.type == "MESH"]

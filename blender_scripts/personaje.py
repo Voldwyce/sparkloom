@@ -89,6 +89,7 @@ def partir_cuerpo(cuerpo) -> dict:
         o.data = malla
         o.name = f"cuerpo_{zona}"
         bpy.context.scene.collection.objects.link(o)
+        aplicar_normales(o)
         piezas[zona] = o
     bpy.data.objects.remove(cuerpo, do_unlink=True)
     return piezas
@@ -233,10 +234,24 @@ def remiendos(prenda, piezas: dict, zonas: list, alto: float, arm, grupo: str | 
         o = src.copy()
         o.data = malla
         o.name = f"remiendo_{zona}"
+        aplicar_normales(o)
         o.parent = arm
         bpy.context.scene.collection.objects.link(o)
         out.append(o)
     return out
+
+
+# Pistas del nombre para lo que las zonas no dejan claro: una minifalda no cubre el 75 % de las piernas, y un traje
+# de chaqueta y falda cubre el torso pero es de cuerpo entero. De más concreto a menos.
+PISTAS = (("cuerpo_entero", ("dress", "suit", "robe", "kimono", "uniform", "overall", "vestido", "mono", "traje")),
+          ("accesorio", ("sock", "stocking", "pantyhose", "legwarmer", "leg_warmer", "glasses", "earring", "necklace",
+                         "ring", "collar", "choker", "piercing", "nail", "beard", "moustache", "horns", "mask")),
+          ("calzado", ("shoe", "boot", "flats", "sandal", "sneaker", "zapato", "bota")),
+          ("manos", ("glove", "guante")),
+          ("piernas", ("skirt", "pants", "shorts", "jeans", "trouser", "legging", "thong", "panties", "falda",
+                       "pantalon")),
+          ("torso", ("shirt", "top", "sweater", "tunic", "camisole", "blouse", "jacket", "bodice", "camiseta",
+                     "camisa", "chaqueta")))
 
 
 def ranura(tipo: str, zonas: list, nombre: str) -> str:
@@ -245,6 +260,9 @@ def ranura(tipo: str, zonas: list, nombre: str) -> str:
         return "pelo"
     if any(k in n for k in ("hat", "helmet", "cap", "casco", "gorro", "sombrero")):
         return "cabeza"
+    for r, claves in PISTAS:
+        if any(k in n for k in claves):
+            return r
     z = set(zonas)
     if "torso" in z and "piernas" in z:
         return "cuerpo_entero"
@@ -260,8 +278,13 @@ def ranura(tipo: str, zonas: list, nombre: str) -> str:
 
 
 def altura(objs) -> float:
-    lo, hi = fc.world_bbox(objs)
-    return max(hi.z - lo.z, 1e-3)
+    """Alto real de las mallas, por sus vértices: la caja de Blender (bound_box) no cuenta las shape keys de MPFB y
+    daba un cuerpo de 0,74 m para uno de 1,59 m, con lo que todas las tolerancias salían a la mitad."""
+    zs = [(o.matrix_world @ v.co).z for o in objs if o.type == "MESH" for v in o.data.vertices]
+    if not zs:
+        lo, hi = fc.world_bbox(objs)
+        return max(hi.z - lo.z, 1e-3)
+    return max(max(zs) - min(zs), 1e-3)
 
 
 CORTE_ALFA = 0.35   # pelo, pestañas y encajes: lo que tenga menos alfa no se pinta
@@ -331,29 +354,112 @@ def exportar(objs, arm, ruta):
 def exportar_kit(arm, cuerpo, prendas: list, fijas: list, out_dir: str, nombre: str, licencia: str) -> dict:
     """prendas: [(obj, tipo)] cambiables · fijas: ojos, cejas... que van con el cuerpo."""
     os.makedirs(out_dir, exist_ok=True)
+    hornear_formas([cuerpo])       # antes de medir y de partir: la forma real del cuerpo, no la base de MakeHuman
+    guardar_normales(cuerpo)
     alto = altura([cuerpo])
     piezas = partir_cuerpo(cuerpo)
-    base = exportar(list(piezas.values()) + fijas, arm, os.path.join(out_dir, f"{nombre}_base.glb"))
     lista = []
     usados = set()
+    grupos = {}
     for o, tipo in prendas:
         zonas = tapa(o, piezas, alto)
         pid = fc_slug(o.name, usados)
         grupo = grupo_borrado(piezas, pid)
-        parches = remiendos(o, piezas, zonas, alto, arm, grupo)
-        lista.append({"id": pid, "ranura": ranura(tipo, zonas, o.name), "tapa": zonas,
+        if grupo:   # ropa de MakeHuman: trae la lista exacta de piel que tapa; se oculta por regiones, sin remiendos
+            grupos[pid] = grupo
+            parches = []
+        else:
+            parches = remiendos(o, piezas, zonas, alto, arm)
+        lista.append({"id": pid, "ranura": ranura(tipo, zonas, o.name), "tapa": [] if grupo else zonas,
                       "remiendos": [r.name for r in parches], "ajuste": "mpfb" if grupo else "rayos",
                       "archivo": os.path.basename(exportar([o, *parches], arm,
                                                            os.path.join(out_dir, f"{nombre}_{pid}.glb")))})
         for r in parches:
             bpy.data.objects.remove(r, do_unlink=True)
+    zonas_kit = sorted(piezas)
+    regiones, oculta = partir_regiones(piezas, grupos)
+    for it in lista:
+        if it["id"] in oculta:
+            it["oculta"] = oculta[it["id"]]
+    base = exportar(list(regiones.values()) + fijas, arm, os.path.join(out_dir, f"{nombre}_base.glb"))
     kit = {"nombre": nombre, "base": os.path.basename(base), "esqueleto": arm.name, "huesos": len(arm.data.bones),
-           "zonas": sorted(piezas), "prendas": lista, "altura_m": round(alto, 3), "licencia": licencia}
+           "zonas": zonas_kit, "mallas_cuerpo": sorted(o.name for o in regiones.values()), "prendas": lista,
+           "altura_m": round(alto, 3), "licencia": licencia}
     ruta = os.path.join(out_dir, f"{nombre}_kit.json")
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump(kit, f, ensure_ascii=False, indent=2)
     kit["kit"] = ruta
     return kit
+
+
+NORMAL = "sparkloom_normal"   # normal del cuerpo entero, guardada por vértice: al partirlo no se notan las costuras
+
+
+def guardar_normales(cuerpo) -> None:
+    m = cuerpo.data
+    if m.attributes.get(NORMAL):
+        m.attributes.remove(m.attributes[NORMAL])
+    att = m.attributes.new(NORMAL, "FLOAT_VECTOR", "POINT")
+    for v in m.vertices:
+        att.data[v.index].vector = v.normal
+
+
+def aplicar_normales(obj) -> None:
+    m = obj.data
+    att = m.attributes.get(NORMAL)
+    if att is None or not len(m.vertices):
+        return
+    ns = [tuple(d.vector) for d in att.data]
+    if any(n == (0.0, 0.0, 0.0) for n in ns):
+        return
+    m.normals_split_custom_set_from_vertices(ns)
+
+
+def partir_regiones(piezas: dict, grupos: dict) -> tuple:
+    """Parte cada zona del cuerpo en regiones según qué prendas de MakeHuman tapan cada cara (sus grupos
+    "Delete.<prenda>"). Una cara desaparece si alguna prenda puesta tapa alguno de sus vértices, igual que en MPFB:
+    así dos prendas que comparten zona (zapatos con calcetín y falda) ocultan cada una lo suyo y nunca asoma piel.
+    Devuelve ({nombre de malla: objeto}, {id de prenda: [mallas que oculta]}). La región que no tapa nadie se
+    llama cuerpo_<zona>; las demás, cuerpo_<zona>_rNN."""
+    regiones, oculta = {}, {pid: [] for pid in grupos}
+    for zona, src in piezas.items():
+        idx = {g.index: pid for pid, nombre in grupos.items() if (g := src.vertex_groups.get(nombre))}
+        por_v = [frozenset(idx[x.group] for x in v.groups if x.group in idx and x.weight > 0.5)
+                 for v in src.data.vertices]
+        claves = {}
+        for f in src.data.polygons:
+            claves.setdefault(frozenset().union(*(por_v[i] for i in f.vertices)), []).append(f.index)
+        n = 0
+        if len(claves) > 1:
+            src.name = f"_zona_{zona}"   # deja libre el nombre cuerpo_<zona> para la región que no tapa nadie
+        for clave in sorted(claves, key=lambda c: (len(c), sorted(c))):
+            dentro = set(claves[clave])
+            if len(claves) == 1:
+                o = src
+            else:
+                bm = bmesh.new()
+                bm.from_mesh(src.data)
+                bm.faces.ensure_lookup_table()
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in dentro], context="FACES")
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+                malla = src.data.copy()
+                bm.to_mesh(malla)
+                bm.free()
+                o = src.copy()
+                o.data = malla
+                bpy.context.scene.collection.objects.link(o)
+            if clave:
+                n += 1
+                o.name = f"cuerpo_{zona}_r{n:02d}"
+            else:
+                o.name = f"cuerpo_{zona}"
+            aplicar_normales(o)
+            regiones[o.name] = o
+            for pid in clave:
+                oculta[pid].append(o.name)
+        if len(claves) > 1:
+            bpy.data.objects.remove(src, do_unlink=True)
+    return regiones, oculta
 
 
 def grupo_borrado(piezas: dict, pid: str) -> str | None:
@@ -530,7 +636,7 @@ def modo_vestir(a: dict) -> dict:
     prenda.parent = arm
     mod = prenda.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
-    piezas = {p.name.replace("cuerpo_", ""): p for p in cuerpo_partes}
+    piezas, temporales = piezas_por_zona(cuerpo_partes)
     zonas = tapa(prenda, piezas, alto)
     bpy.data.objects.remove(cuerpo, do_unlink=True)
     out_dir = a["out_dir"]
@@ -538,6 +644,8 @@ def modo_vestir(a: dict) -> dict:
     nombre = a.get("nombre", "personaje")
     pid = fc_slug(prenda.name, set())
     parches = remiendos(prenda, piezas, zonas, alto, arm)
+    for o in temporales:
+        bpy.data.objects.remove(o, do_unlink=True)
     ruta = exportar([prenda, *parches], arm, os.path.join(out_dir, f"{nombre}_{pid}.glb"))
     item = {"id": pid, "ranura": a.get("ranura") or ranura("", zonas, prenda.name), "tapa": zonas,
             "remiendos": [r.name for r in parches], "archivo": os.path.basename(ruta)}
@@ -550,6 +658,33 @@ def modo_vestir(a: dict) -> dict:
             json.dump(kit, f, ensure_ascii=False, indent=2)
     return {"prenda": item, "glb": ruta, "kit": kit_f if os.path.isfile(kit_f) else None,
             "vertices_empujados": empujados, "holgura_m": round(holgura, 4)}
+
+
+def piezas_por_zona(partes: list) -> tuple:
+    """{zona: malla} de un cuerpo base ya exportado. Si la zona viene partida en regiones (cuerpo_torso,
+    cuerpo_torso_r01...: ropa de MakeHuman), las junta en una copia temporal. Devuelve (piezas, temporales)."""
+    por_zona = {}
+    for p in partes:
+        por_zona.setdefault(p.name[len("cuerpo_"):].split("_r")[0].split(".")[0], []).append(p)
+    piezas, temporales = {}, []
+    for zona, ps in por_zona.items():
+        if len(ps) == 1:
+            piezas[zona] = ps[0]
+            continue
+        copias = []
+        for p in ps:
+            c = p.copy()
+            c.data = p.data.copy()
+            bpy.context.scene.collection.objects.link(c)
+            copias.append(c)
+        bpy.ops.object.select_all(action="DESELECT")
+        for c in copias:
+            c.select_set(True)
+        bpy.context.view_layer.objects.active = copias[0]
+        bpy.ops.object.join()
+        piezas[zona] = bpy.context.view_layer.objects.active
+        temporales.append(piezas[zona])
+    return piezas, temporales
 
 
 def empujar_fuera(prenda, cuerpo, holgura: float) -> int:

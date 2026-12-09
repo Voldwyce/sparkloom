@@ -60,6 +60,8 @@ func _fila(ranura: String) -> Control:
 	color.custom_minimum_size = Vector2(32, 24)
 	color.color = Color.WHITE
 	color.color_changed.connect(func(c): personaje.tinte(ranura, c))
+	# también cuando cambia desde fuera (código del juego, o un cuerpo entero que quita torso y piernas)
+	personaje.cambiado.connect(func(r, id): if r == ranura: actual.text = _o_guion(id))
 	for n in [nombre, antes, actual, despues, color]:
 		fila.add_child(n)
 	return fila

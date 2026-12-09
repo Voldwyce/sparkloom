@@ -87,3 +87,12 @@ def test_doctor_falta_separa_lo_imprescindible_y_no_cuenta_lo_informativo():
     assert set(r["opcional"]) == {"blender_addons.quad_remesher_operador", "workflows.hdri", "3d_alto_nivel.splat"}
     rep["qremeshify"] = "opcional: sparkloom herramienta qremeshify"
     assert "blender_addons.qremeshify_extension" in doctor_falta(rep)["opcional"]
+
+
+def test_creador_de_personaje_arranca_vestido():
+    from sparkloom import cli_3d
+    prendas = [{"id": "largo", "ranura": "pelo"}, {"id": "corto", "ranura": "pelo"}, {"id": "top", "ranura": "torso"},
+               {"id": "traje", "ranura": "cuerpo_entero"}, {"id": "botas", "ranura": "calzado"}]
+    assert cli_3d.conjunto_inicial(prendas) == ["largo", "traje", "botas"]
+    tscn = cli_3d._escena_creador("res://k.json", "res://p.gd", "res://c.gd", "heroe", "res://l.gd", ["largo", "traje"])
+    assert 'puestas_al_inicio = PackedStringArray("largo", "traje")' in tscn

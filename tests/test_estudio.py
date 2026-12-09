@@ -222,3 +222,25 @@ def test_lista_de_assets_encuentra_el_audio_anidado(tmp_path):
     res = assetlist.check(proj, assets)
     assert res["assets"][0]["estado"] == "en uso"
     assert "sfx" not in assetlist.installed(assets)  # las carpetas intermedias no son assets
+
+
+def test_playtest_importa_antes_si_hace_falta(tmp_path):
+    """Un proyecto recién creado, o con un modelo o un script que Sparkloom acaba de copiar, se importa antes de jugar."""
+    import os
+    import time
+    assert "nunca" in playtest.necesita_importar(tmp_path)
+    cache = tmp_path / ".godot" / "global_script_class_cache.cfg"
+    cache.parent.mkdir()
+    cache.write_text("", encoding="utf-8")
+    assert playtest.necesita_importar(tmp_path) == ""
+    glb = tmp_path / "assets" / "silla.glb"
+    glb.parent.mkdir()
+    glb.write_bytes(b"glTF")
+    assert "silla.glb" in playtest.necesita_importar(tmp_path)
+    (tmp_path / "assets" / "silla.glb.import").write_text("", encoding="utf-8")
+    assert playtest.necesita_importar(tmp_path) == ""
+    gd = tmp_path / "nuevo.gd"
+    gd.write_text("class_name Nuevo\n", encoding="utf-8")
+    os.utime(gd, (time.time() + 60, time.time() + 60))
+    assert "nuevo.gd" in playtest.necesita_importar(tmp_path)
+    assert playtest.sin_informe("a\n\nError: no main scene\n") == "a | Error: no main scene"

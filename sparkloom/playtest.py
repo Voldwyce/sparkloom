@@ -118,6 +118,39 @@ def parse_log(text: str) -> dict:
             "terminado": "SPARKLOOM_PLAYTEST done" in text}
 
 
+def sin_informe(log: str, n: int = 3) -> str:
+    """Las últimas líneas con texto del registro: lo que Godot dijo antes de salir sin informe."""
+    lineas = [x.strip() for x in log.splitlines() if x.strip()]
+    return " | ".join(lineas[-n:])[:400] or "sin salida (mira godot.log)"
+
+
+IMPORTABLES = {".glb", ".gltf", ".fbx", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".svg", ".ttf"}
+
+
+def necesita_importar(project: Path) -> str:
+    """Motivo por el que Godot tiene que importar antes de jugar, o "" si está al día. Un proyecto que nunca se ha
+    abierto no tiene la caché de clases (los `class_name` no existen: «Identifier not declared»), y un modelo o
+    un script recién copiado por Sparkloom tampoco está importado todavía."""
+    cache = project / ".godot" / "global_script_class_cache.cfg"
+    if not cache.is_file():
+        return "el proyecto no se ha importado nunca"
+    t = cache.stat().st_mtime
+    for f in project.rglob("*"):
+        if ".godot" in f.parts or not f.is_file():
+            continue
+        ext = f.suffix.lower()
+        if ext == ".gd" and f.stat().st_mtime > t:
+            return f"script nuevo: {f.name}"
+        if ext in IMPORTABLES and not f.with_name(f.name + ".import").is_file():
+            return f"sin importar: {f.name}"
+    return ""
+
+
+def importar(exe: str, project: Path, timeout: float = 600) -> None:
+    subprocess.run([exe, "--headless", "--path", str(project), "--import"], capture_output=True, text=True,
+                   timeout=timeout, errors="replace")
+
+
 def command(exe: str, project: Path, scenario_file: Path, movie: Path | None = None, fps: int = 30,
             resolution: str = "1280x720") -> list[str]:
     cmd = [exe, "--path", str(project), "--resolution", resolution]
@@ -132,6 +165,9 @@ def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None =
         raise SystemExit(f"No encuentro Godot ('{exe}'): pon la ruta en [godot] exe")
     out.mkdir(parents=True, exist_ok=True)
     install(project)
+    motivo = necesita_importar(project)
+    if motivo:
+        importar(exe, project)
     scenario = {**scenario, "out_dir": str(out.resolve())}
     sf = out / "escenario.json"
     sf.write_text(json.dumps(scenario, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -151,9 +187,12 @@ def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None =
     # grabando vídeo los fotogramas van a ritmo fijo: no tiene sentido medir el rendimiento
     fuera = [] if movie else presupuesto(rend, scenario.get("presupuesto", {}))
     fallos_todos = rep.get("failures", []) + [{"msg": f, "presupuesto": True} for f in fuera]
+    if not rep_f.is_file() and not timed_out:   # Godot salió sin jugar (p. ej. proyecto sin escena principal)
+        fallos_todos.insert(0, {"msg": "Godot no llegó a ejecutar el escenario: " + sin_informe(log)})
     ok = code == 0 and not parsed["errores"] and not fallos_todos and not timed_out
     return {"ok": ok, "codigo": code, "tiempo_agotado": timed_out, "fallos": fallos_todos,
             "errores_motor": parsed["errores"], "avisos_motor": parsed["avisos"],
+            **({"importado_antes": motivo} if motivo else {}),
             "rendimiento": {k: v for k, v in rend.items() if k != "lista_tirones"} | (
                 {"tirones_primeros": rend.get("lista_tirones", [])[:10]} if rend.get("lista_tirones") else {}),
             "sonidos": rep.get("sonidos", [])[:40],
