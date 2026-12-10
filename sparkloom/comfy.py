@@ -375,3 +375,16 @@ class Comfy:
                 f"El workflow terminó pero no encontré archivos {exts}. Revisa que tenga un nodo "
                 "de guardado (SaveImage / SaveGLB) o configura comfy.output_dir en sparkloom.toml.")
         return files
+
+
+def modo_arranque(stats: dict) -> str:
+    """Cómo se arrancó ComfyUI según /system_stats (argv): con --fast o normal. Guía: docs/COMFYUI.md."""
+    argv = (stats.get("system") or {}).get("argv")
+    if not isinstance(argv, list):
+        return "desconocido (este ComfyUI no dice sus argumentos)"
+    fast = [a for a in argv if str(a).startswith("--fast")]
+    if fast:
+        i = argv.index(fast[0])
+        extra = [str(a) for a in argv[i + 1:] if not str(a).startswith("-")][:3]
+        return "--fast" + (f" {' '.join(extra)}" if extra else "") +             " (rápido; para reproducir una imagen exacta o si salen artefactos, arranca sin él: docs/COMFYUI.md)"
+    return "normal (sin --fast: más lento en imagen, resultados exactos)"

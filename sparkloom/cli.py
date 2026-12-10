@@ -544,6 +544,7 @@ def cmd_doctor(cfg, a):
         st = comfy_client(cfg).ping()
         dev = st.get("devices", [{}])[0]
         rep["comfyui"] = f"OK ({dev.get('name', '?')}, VRAM {round(dev.get('vram_total', 0) / 2**30, 1)} GB)"
+        rep["comfyui_modo"] = comfy.modo_arranque(st)
     except comfy.ComfyError as e:
         rep["comfyui"] = f"NO: {e}"
         ok = False
@@ -651,7 +652,7 @@ def cmd_doctor(cfg, a):
 
 
 # Claves del informe que no son «cosas que faltan» aunque su valor lo parezca.
-_DOCTOR_INFORMATIVO = {"listo", "perfil", "addons_necesarios"}
+_DOCTOR_INFORMATIVO = {"listo", "perfil", "addons_necesarios", "comfyui_modo"}
 
 
 def doctor_falta(rep: dict) -> dict:
