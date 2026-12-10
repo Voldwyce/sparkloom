@@ -72,6 +72,11 @@ func _init() -> void:
 
 
 func _ready() -> void:
+\t# Ejemplo: si el juego tiene un registro de contenido como autoload (p. ej. Datos con registrar(id, datos)),
+\t# aquí ya existe: los autoloads del juego van detrás del cargador y el _ready de los mods corre después.
+\t# var datos := get_node_or_null("/root/Datos")
+\t# if datos:
+\t# \tdatos.registrar("farol", {{"nombre": "Farol", "peso": 2.5}})
 \tpass
 ''', encoding="utf-8")
     return d

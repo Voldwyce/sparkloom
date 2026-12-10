@@ -1855,7 +1855,7 @@ def cmd_new(cfg, a):
     elif eng.id == "godot":
         nxt.append("abre la carpeta en Godot una vez para que importe el proyecto")
     from . import vault
-    v = vault.ruta(cfg)
+    v = None if getattr(a, "sin_vault", False) else vault.ruta(cfg)
     perfil = link.get("perfil", "") if isinstance(link, dict) else ""
     ficha = vault.juego_nuevo(v, title, eng.label, str(dest), perfil) if v else None
     if ficha:
@@ -2344,6 +2344,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
     s.add_argument("--sin-skills-externas", action="store_true",
                    help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0)")
+    s.add_argument("--sin-vault", action="store_true",
+                   help="no crear la ficha del juego en el vault (pruebas y prototipos que no son un juego de verdad)")
     s.set_defaults(fn=cmd_new)
 
     s = sp.add_parser("vistas-cerca", aliases=["revisar"], help="vistas de cerca (1024 px) de un modelo ya hecho para revisar su textura a la distancia del jugador (la galería del usuario es `galeria`)")

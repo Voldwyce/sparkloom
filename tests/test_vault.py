@@ -126,6 +126,10 @@ def test_new_escribe_la_ficha(tmp_path, monkeypatch, boveda):
     monkeypatch.setattr(cli, "__file__", str(tmp_path / "sparkloom" / "cli.py"))
     cli.main(["new", "Juego Vault", "--template", "ninguna", "--engine", "godot", "--dir", str(tmp_path / "j")])
     assert (v / "40 Juegos" / "Juego Vault" / "Juego Vault.md").is_file()
+    cli.main(["new", "Prueba Suelta", "--template", "ninguna", "--engine", "godot", "--dir", str(tmp_path / "p"),
+              "--sin-vault"])
+    assert (tmp_path / "p" / "prueba-suelta" / "project.godot").is_file()
+    assert not (v / "40 Juegos" / "Prueba Suelta").exists()
 
 
 def test_notas_y_estudios_van_al_vault(tmp_path):
