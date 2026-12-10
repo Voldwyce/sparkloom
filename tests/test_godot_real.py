@@ -207,3 +207,52 @@ def test_mods_cargador_y_mod_de_ejemplo(tmp_path):
     salida = p.stdout + p.stderr
     assert "Prueba-Ejemplo" in salida and "cargado desde" in salida, salida[-2000:]
     assert r["licencia"].startswith("CC0")
+
+
+def test_sombras_2d_siguen_la_hora(tmp_path):
+    """SparkloomSombras2D: la silueta sale de los pies, se tumba a un lado por la mañana y al otro por la tarde, es
+    más corta a mediodía y desaparece de noche."""
+    import shutil as _sh
+    import subprocess
+    from sparkloom import newgame
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    newgame.scaffold_godot(juego, "J", "2d")
+    _sh.copy(Path(__file__).resolve().parent.parent / "godot_files" / "sparkloom_sombras_2d.gd", juego / "sombras.gd")
+    (juego / "prueba.gd").write_text('''extends SceneTree
+func _init() -> void:
+	var g = load("res://sombras.gd").new()
+	root.add_child(g)
+	var s := Sprite2D.new()
+	var img := Image.create(16, 32, false, Image.FORMAT_RGBA8)
+	img.fill(Color.WHITE)
+	s.texture = ImageTexture.create_from_image(img)
+	s.offset = Vector2(0, -16)
+	s.position = Vector2(100, 200)
+	root.add_child(s)
+	g.agregar(s)
+	process_frame.connect(_medir.bind(g), CONNECT_ONE_SHOT)
+
+
+func _medir(g) -> void:   # en el primer fotograma: antes, la escena aún no está en el árbol
+	var r := {}
+	for h in [8.0, 12.75, 17.5, 22.0]:
+		g.poner_hora(h)
+		g._process(0.0)
+		var sil: Sprite2D = g.get_child(0)
+		var t: Transform2D = sil.global_transform
+		r[str(h)] = [sil.visible, snappedf(t.origin.x, 0.01), snappedf(t.origin.y, 0.01), snappedf(t.y.x, 0.01), snappedf(t.y.y, 0.01), snappedf(g.self_modulate.a, 0.01)]
+	print("RESULTADO=", JSON.stringify(r))
+	quit()
+''', encoding="utf-8")
+    subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
+    p = subprocess.run([GODOT, "--headless", "--path", str(juego), "-s", "prueba.gd"], capture_output=True, text=True,
+                       timeout=300)
+    linea = [x for x in p.stdout.splitlines() if x.startswith("RESULTADO=")]
+    assert linea, p.stdout + p.stderr
+    r = json.loads(linea[0].split("=", 1)[1])
+    manana, mediodia, tarde, noche = r["8.0"], r["12.75"], r["17.5"], r["22.0"]
+    assert manana[0] and manana[1:3] == [100, 200]           # sale de los pies
+    assert manana[3] < 0 < tarde[3]                          # se tumba a un lado y luego al otro
+    assert mediodia[4] < manana[4] and mediodia[4] < tarde[4]  # más corta a mediodía
+    assert not noche[0] and noche[5] == 0                    # de noche, nada

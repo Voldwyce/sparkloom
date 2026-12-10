@@ -1,6 +1,6 @@
 # Comandos de Sparkloom
 
-Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 107 comandos. Detalle de cada uno: `sparkloom <comando> --help`.
+Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 108 comandos. Detalle de cada uno: `sparkloom <comando> --help`.
 
 | Comando | También | Qué hace |
 |---|---|---|
@@ -91,6 +91,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 107 co
 | `sfx` |  | efectos de sonido (con variaciones) -> OGG + AudioStreamRandomizer |
 | `sheet` |  | carpeta de frames -> spritesheet + .tres (+ normales) |
 | `sim` |  | balance: corre la lógica del juego muchas veces y resume los números |
+| `sombras-2d` |  | Godot 2D: sombras por silueta que siguen al sprite y giran con la hora del día |
 | `splat` |  | escena/fondo como Gaussian splat (TripoSplat) para verse fotográfico |
 | `spritecast` |  | ejecuta un script de SpriteCast dibujando con tu ComfyUI (sin OpenAI) |
 | `sprites3d` |  | modelo 3D (animado) -> spritesheet + SpriteFrames (+ normales, iso) |

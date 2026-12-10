@@ -234,6 +234,18 @@ def cmd_juice(cfg, a):
         C().say({"copiados": copied or "ya estaban", "uso": "import { Juice } from './_sparkloom/juice.js' (web)"})
 
 
+def cmd_sombras_2d(cfg, a):
+    root, sub, eid = project_info(cfg)
+    if not root or eid != "godot":
+        raise SystemExit("Las sombras por silueta son para Godot: pon el proyecto del juego en el perfil")
+    C().say({"script": godot_helper(cfg, "sparkloom_sombras_2d.gd"),
+             "uso": ("Añade un nodo SparkloomSombras2D (es un CanvasGroup) al mundo, fuera del nodo con y_sort y por "
+                     "encima del suelo; en «objetivos» pon los Sprite2D/AnimatedSprite2D que proyectan sombra (o "
+                     "llama a agregar(nodo) al crearlos). La hora va en «hora» (0–24) o con poner_hora(h). Los "
+                     "sprites deben tener el origen en los pies (offset hacia arriba) para que la sombra salga de ahí."),
+             "licencia": "propio de Sparkloom (idea de SDV-Radiance, MIT; sin su código)"})
+
+
 # ------------------------------------------------------------------ interfaz y fuentes
 def cmd_font(cfg, a):
     cli = C()
@@ -480,6 +492,9 @@ def add_parsers(sp):
 
     s = sp.add_parser("juice", help="instala los ayudantes de sacudida, pausa al golpear, destellos...")
     s.set_defaults(fn=cmd_juice)
+
+    s = sp.add_parser("sombras-2d", help="Godot 2D: sombras por silueta que siguen al sprite y giran con la hora del día")
+    s.set_defaults(fn=cmd_sombras_2d)
 
     s = sp.add_parser("ui", help="kit de interfaz 9-slice + tema del motor (+ fuente bitmap)")
     s.add_argument("--style", default="pixel", choices=ui.STYLES)

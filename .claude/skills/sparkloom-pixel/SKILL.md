@@ -68,6 +68,11 @@ Mismo marco y paleta para todos (`--no-plate` sin marco). Revisa `_iconos.png`.
 
 `sparkloom godot <archivo>` (`--kind icons|tilesets|cards` si no es un sprite). Copia el PNG con sus `.tres`, normales y material, con rutas `res://` corregidas. Recuérdale una vez: *Default Texture Filter = Nearest*.
 
+**Sombras por silueta** (vista cenital o 3/4): `sparkloom sombras-2d` copia `SparkloomSombras2D`, un CanvasGroup
+que pinta la silueta de cada sprite (también el fotograma actual de un AnimatedSprite2D y su volteo) aplastada e
+inclinada según la hora (`poner_hora(h)`), por debajo de los sprites y sin oscurecer el doble donde se solapan.
+Los sprites, con el origen en los pies. Probado en la prueba A12 (2026-12-10).
+
 ## Reglas
 
 - Siempre perfil si es para un juego. No subas `--colors` por encima de 32.
