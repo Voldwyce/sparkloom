@@ -273,8 +273,14 @@ class Meshy:
             cuerpo["texture_prompt"] = prompt[:800]
         return self._crear("/retexture", cuerpo)
 
+    ESQUELETOS = ("meshyrig", "mixamo", "ue5_mannequin", "unity_humanoid", "blender_rigify_basic_human",
+                  "max_biped", "maya_human_ik", "cc5_hd_neutral_base", "daz_genesis9")
+
     def rig(self, modelo_glb: Path | None = None, tarea: str | None = None, *, altura: float = 0,
-            tipo: str = "biped") -> str:
+            tipo: str = "biped", esqueleto: str | None = None) -> str:
+        """esqueleto: skeleton_template de Meshy (solo bípedos). Sin él decide Meshy; si Meshy rechaza su plantilla
+        (p. ej. mixamo con una malla quad de T3, que solo admite meshyrig), se repite con la que pide: un 400 no
+        crea tarea ni cobra."""
         cuerpo: dict = {"animation_type": tipo}
         if tarea:
             cuerpo["input_task_id"] = tarea
@@ -282,7 +288,15 @@ class Meshy:
             cuerpo["model_url"] = data_uri(modelo_glb)
         if altura:
             cuerpo["height_meters"] = altura
-        return self._crear("/rigging", cuerpo)
+        if esqueleto and tipo == "biped":
+            cuerpo["skeleton_template"] = esqueleto
+        try:
+            return self._crear("/rigging", cuerpo)
+        except PagoError as e:
+            if esqueleto or tipo != "biped" or "input_task_unsupported" not in str(e) or "meshyrig" not in str(e):
+                raise
+            print("Meshy: esa malla solo se riggea con el esqueleto meshyrig; repito con él.", file=sys.stderr)
+            return self._crear("/rigging", {**cuerpo, "skeleton_template": "meshyrig"})
 
     def animar(self, rig_tarea: str, acciones: list[int], movimiento: str | None = None) -> str:
         """Acciones de la librería de Meshy (1-10 en un archivo) o un movimiento generado con texto (movimiento:

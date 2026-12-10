@@ -138,7 +138,7 @@ def cmd_meshy(cfg, a):
     elif a.accion == "rig":
         pago.aprobar("meshy", f"rig de {nombre}", f"~{creditos.COSTE['meshy']['rig']} créditos", a.si)
         tid = m.rig(Path(a.entrada[0]) if a.entrada else None, a.tarea, altura=a.altura or 0,
-                    tipo="quadruped" if a.cuadrupedo else "biped")
+                    tipo="quadruped" if a.cuadrupedo else "biped", esqueleto=a.esqueleto)
     elif a.accion == "animar":
         acc = [int(x) for x in (a.acciones or "").split(",") if x]
         if not acc and not a.movimiento:
@@ -471,6 +471,8 @@ def add_parsers(sp):
     s.add_argument("--referencia", help="retextura: imagen de estilo")
     s.add_argument("--tarea", help="rig/animar: id de la tarea anterior")
     s.add_argument("--altura", type=float, help="rig: altura en metros")
+    s.add_argument("--esqueleto", choices=pago.Meshy.ESQUELETOS,
+                   help="rig: plantilla de esqueleto (meshyrig, mixamo, ue5_mannequin...); sin ella decide Meshy")
     s.add_argument("--cuadrupedo", action="store_true")
     s.add_argument("--acciones", help="animar: ids de la librería de Meshy separados por comas (1-10, un solo archivo)")
     s.add_argument("--movimiento", help="animar: id de una tarea de `meshy movimiento` (en vez de --acciones)")

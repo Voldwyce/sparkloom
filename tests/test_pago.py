@@ -100,6 +100,10 @@ class Falso(BaseHTTPRequestHandler):
         p = self.path
         body = self._cuerpo()
         Falso.log.append(("POST", p, body))
+        if p == "/meshy/rigging" and body.get("input_task_id") == "quad-t3" and body.get("skeleton_template") != "meshyrig":
+            return self._json(400, {"type": "invalid_input", "code": "input_task_unsupported",
+                                    "message": 'skeleton_template "mixamo" cannot keep the quads of a Meshy T3 Preview '
+                                               'quad mesh yet. Set skeleton_template to meshyrig to rig it.'})
         if p in ("/meshy/image-to-3d", "/meshy/multi-image-to-3d", "/meshy/rigging", "/meshy/retexture",
                  "/meshy/text-to-motion", "/meshy/animations"):
             return self._json(202, {"result": "t-" + p.rsplit("/", 1)[1]})
@@ -466,3 +470,18 @@ def test_meshy_movimiento_desde_texto(servidor):
     m.animar("rig-1", [], movimiento="t-text-to-motion")
     body = [l for l in Falso.log if l[1].endswith("animations")][0][2]
     assert body == {"rig_task_id": "rig-1", "motion_task_id": "t-text-to-motion"}
+
+
+def test_meshy_rig_quad_repite_con_meshyrig(servidor):
+    cfg, base, tmp = servidor
+    m = pago.Meshy(cfg, espera=0.01)
+    assert m.rig(tarea="quad-t3", altura=1.6) == "t-rigging"
+    rigs = [l[2] for l in Falso.log if l[1].endswith("/rigging")]
+    assert len(rigs) == 2 and "skeleton_template" not in rigs[0] and rigs[1]["skeleton_template"] == "meshyrig"
+    with pytest.raises(pago.PagoError):        # con un esqueleto pedido a mano no se cambia por otro
+        m.rig(tarea="quad-t3", esqueleto="mixamo")
+    Falso.log.clear()
+    m.rig(tarea="otra", esqueleto="ue5_mannequin")
+    assert [l[2] for l in Falso.log if l[1].endswith("/rigging")][0]["skeleton_template"] == "ue5_mannequin"
+    m.rig(tarea="otra", tipo="quadruped", esqueleto="mixamo")   # cuadrúpedos: Meshy no admite plantilla
+    assert "skeleton_template" not in [l[2] for l in Falso.log if l[1].endswith("/rigging")][-1]
