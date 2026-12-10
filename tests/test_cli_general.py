@@ -132,3 +132,13 @@ def test_new_usa_la_version_del_godot_instalado(tmp_path):
     (tmp_path / "j").mkdir()
     newgame.scaffold_godot(tmp_path / "j", "J", "3d", "4.7")
     assert 'PackedStringArray("4.7")' in (tmp_path / "j" / "project.godot").read_text(encoding="utf-8")
+
+
+def test_concepto_captura_es_una_escena():
+    """La captura objetivo del arranque es una escena del juego terminado, no un objeto suelto sobre gris."""
+    from sparkloom import presets
+    p = presets.concept_prompt("lighthouse at night in a storm", "captura", "stylized")
+    assert "screenshot" in p and "single isolated" not in p and "plain light gray" not in p
+    assert "scene" not in presets.CAPTURA_NEGATIVE and "scene" in presets.CONCEPT_NEGATIVE
+    assert "single isolated object" in presets.concept_prompt("barrel", "prop")
+    assert "captura" in _subcomandos()["concept"].format_help()

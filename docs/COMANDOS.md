@@ -23,7 +23,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 107 co
 | `ccgs` |  | fichas de assets de Claude-Code-Game-Studios (ver, pasar a lote, marcar estado) y `actualizar` la copia de CCGS de Sparkloom |
 | `character` | `rigear` | malla -> limpia -> rig -> animaciones, de una vez (personaje de una pieza; con ropa y pelo intercambiables: `personaje`) |
 | `cola` |  | cola de mejoras: assets a rehacer con pago cuando sobren créditos |
-| `concept` |  | genera imágenes de concepto (texto -> imagen) |
+| `concept` |  | genera imágenes de concepto (texto -> imagen); --kind captura: escena del juego terminado |
 | `creditos` |  | saldo de Meshy, PixelLab y ElevenLabs, cuándo renuevan y qué hacer con lo que caduca |
 | `demo` |  | escena de prueba en Godot con todo lo instalado |
 | `doctor` |  | comprueba ComfyUI, workflows, Blender, Aseprite, Godot y las herramientas opcionales |

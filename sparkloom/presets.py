@@ -106,7 +106,24 @@ PIXEL_STYLES = {
 PIXEL_NEGATIVE = "blurry, anti-aliasing, gradient, photo, 3d render, text, watermark, multiple characters, noise"
 
 
+# Captura objetivo: cómo se verá el juego terminado (skill sparkloom-arranque, 2b). Es una escena, no un objeto:
+# la plantilla de objetos pedía "single isolated object, plain gray background" y prohibía "scene, environment".
+CAPTURA_TEMPLATE = ("in-game screenshot of a finished indie video game, {desc}, full scene with environment, "
+                    "game camera view, readable composition, minimal clean game HUD, polished lighting and "
+                    "atmosphere, {style}")
+CAPTURA_NEGATIVE = ("photo, real photograph, concept sheet, multiple panels, split screen, collage, watermark, "
+                    "logo, blurry, lowres, deformed, cropped UI, unreadable text")
+STYLE_CAPTURA = {
+    "hd": "realistic 3D graphics",
+    "psx": "low-poly 1990s PlayStation graphics, dithering, low-resolution textures",
+    "stylized": "stylized 3D graphics, hand-painted textures, soft colors",
+}
+
+
 def concept_prompt(desc: str, kind: str = "prop", style: str = "hd", extra: str = "") -> str:
+    if kind == "captura":
+        p = CAPTURA_TEMPLATE.format(desc=desc, style=STYLE_CAPTURA.get(style, style))
+        return f"{p}, {extra}" if extra else p
     noun, view = CONCEPT.get(kind, CONCEPT["prop"])
     p = CONCEPT_TEMPLATE.format(desc=desc, noun=noun, view=view, style=STYLE_3D.get(style, style))
     return f"{p}, {extra}" if extra else p

@@ -127,7 +127,9 @@ def gen_concepts(cfg, desc, kind, style, n, name, extra=None, refs: list | None 
     else:
         for _ in range(n):
             files += run_wf(cfg, c, "concept", d, (".png", ".jpg", ".webp"), "concept",
-                            prompt=prompt, negative=presets.CONCEPT_NEGATIVE)
+                            prompt=prompt,
+                            **({"negative": presets.CAPTURA_NEGATIVE, "width": 1344, "height": 768}
+                               if kind == "captura" else {"negative": presets.CONCEPT_NEGATIVE}))
     ranked = pixel.rank(files)
     contact = pixel.contact_sheet([p for p, _ in ranked], d / "_contact.png", cols=4, cell=320)
     res = {"name": name, "kind": kind, "desc": desc, "prompt": prompt, "ranking": [(str(p), s["score"]) for p, s in ranked],
@@ -1957,9 +1959,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="solo lo que falta o es opcional, con la orden para instalarlo")
     s.set_defaults(fn=cmd_doctor)
 
-    s = sp.add_parser("concept", help="genera imágenes de concepto (texto -> imagen)")
+    s = sp.add_parser("concept", help="genera imágenes de concepto (texto -> imagen); --kind captura: escena del juego terminado")
     s.add_argument("desc")
-    s.add_argument("--kind", default="prop", choices=kinds)
+    s.add_argument("--kind", default="prop", choices=kinds + ["captura"],
+                   help="tipo de objeto; captura = captura objetivo del juego terminado (escena con interfaz)")
     s.add_argument("--style", help="hd | psx | stylized | texto libre (por defecto: perfil)")
     s.add_argument("--n", type=int, default=4)
     s.add_argument("--name")
