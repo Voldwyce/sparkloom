@@ -936,14 +936,17 @@ def cmd_material(cfg, a):
     if cfg.get("godot", "project"):
         res_base = "res://" + "/".join([cfg.get("godot", "assets_subdir").strip("/"), "materials", name])
     res = materials.build(Image.open(src), d, name, a.size, psx, a.normal_strength, a.roughness,
-                          a.metallic, res_base, a.uv_scale)
+                          a.metallic, res_base, a.uv_scale, a.relieve or 0.0)
+    if a.relieve and not res["relieve"]:
+        res["aviso"] = "perfil PSX: sin relieve (ese estilo quiere texturas planas)"
     res["seam_ratio_origen"] = round(pixel.seam_ratio(Image.open(src)), 2)
     res["mosaico"] = ("del modelo (workflow textura)" if not a.image and wf_name == "textura"
                       else "mezcla de bordes" if res["seam_ratio_origen"] >= 1.6 else "ya era repetible")
     res.update({"desc": a.desc, "kind": "material"})
     if a.godot:
         res["godot"] = install(cfg, [Path(res["material"]), Path(res["albedo"]), Path(res["normal"]),
-                                     Path(res["roughness"])], "materials", name)
+                                     Path(res["roughness"])] + ([Path(res["height"])] if res["relieve"] else []),
+                               "materials", name)
     log(d, "material", res)
     say(res)
 
@@ -2169,6 +2172,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--roughness", type=float, default=0.8)
     s.add_argument("--metallic", type=float, default=0.0)
     s.add_argument("--uv-scale", type=float, default=1.0)
+    s.add_argument("--relieve", type=float, nargs="?", const=5.0,
+                   help="relieve falso por paralaje con el mapa de altura (5 = normal, hasta 16); usa las UV de la malla, no triplanar")
     s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_material)

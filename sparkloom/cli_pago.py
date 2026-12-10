@@ -311,7 +311,7 @@ def cmd_biblioteca(cfg, a):
             from . import biblioteca_motor
             from .cli import install, process
             say(biblioteca_motor.instalar(cfg, a.texto, process=process, install=install, nombre=a.nombre,
-                                          altura=a.altura, colision=a.colision))
+                                          altura=a.altura, colision=a.colision, relieve=a.relieve or 0.0))
             return 0
         dest = Path(a.dest) if a.dest else cfg.out_dir / "biblioteca"
         say({"copiado": biblioteca.usar(cfg, a.texto, a.proyecto or cfg.profile, dest)})
@@ -526,6 +526,8 @@ def add_parsers(sp):
     s.add_argument("--godot", action="store_true", help="usar: instalar en el juego del perfil (material, escala, colisión)")
     s.add_argument("--altura", type=float, help="usar --godot: altura real del modelo en metros")
     s.add_argument("--colision", choices=["convex", "trimesh", "none"], help="usar --godot: forma de colisión")
+    s.add_argument("--relieve", type=float, nargs="?", const=5.0,
+                   help="usar --godot (texturas): relieve falso por paralaje con el mapa de altura (5 = normal, hasta 16)")
     s.add_argument("--lamina", action="store_true", help="web: descarga las miniaturas y monta una lámina numerada para elegir viendo")
     s.add_argument("--max-tris", type=int)
     s.add_argument("--max-segundos", type=float)

@@ -75,6 +75,12 @@ Genera 3 versiones editadas; mira `concept/_refine.png` y sigue con `make3d --pi
 `sparkloom --profile <juego> material "dirty cracked bathroom tiles" --godot`
 Saca albedo, normal y rugosidad repetibles + `StandardMaterial3D` (triplanar). Revisa `<n>_preview.png` (2x2): sin costuras visibles. Con perfil PSX sale pequeño y con filtrado nearest.
 
+**Relieve falso (parallax)**: en suelos y muros que se ven de cerca (ladrillo, adoquín, tablas, piedra), añade
+`--relieve` a `material` o a `biblioteca usar <id> --godot` (texturas de Poly Haven / ambientCG con mapa de altura):
+el material de Godot simula el fondo de las juntas sin polígonos. Tres cosas: usa las UV de la malla (Godot no lo
+admite con triplanar, así que la malla necesita UV a escala), de canto el borde sigue recto, y cuesta por píxel
+(solo en superficies grandes y cercanas). En perfiles PSX se ignora. `--relieve 8` = más hondo (5 por defecto).
+
 ## Retocar una zona de la textura
 
 Mira las vistas (`preview/<n>_front.png`, `_34`, `_side`, `_back`) y, si ves una mancha, costura o zona estirada, marca tú la caja en coordenadas 0-1 de esa imagen (izquierda, arriba, derecha, abajo):

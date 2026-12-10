@@ -111,3 +111,18 @@ def test_review_server(tmp_path):
     urllib.request.urlopen(req)
     srv.shutdown()
     assert review.pending(out)["rehacer"] == {"silla": "más vieja"}
+
+
+def test_material_con_relieve(tmp_path):
+    """--relieve: el .tres activa el paralaje con el mapa de altura y deja la proyección triplanar (Godot no los junta)."""
+    rng = np.random.default_rng(1)
+    img = Image.fromarray(rng.integers(80, 200, (128, 128, 3)).astype("uint8"))
+    res = materials.build(img, tmp_path, "ladrillo", 64, res_base="res://m/ladrillo", relieve=5.0)
+    t = Path(res["material"]).read_text(encoding="utf-8")
+    assert "heightmap_enabled = true" in t and "heightmap_deep_parallax = true" in t and "heightmap_scale = 5.0" in t
+    assert 'path="res://m/ladrillo/ladrillo_height.png" id="4_alt"' in t and "load_steps=5" in t
+    assert "uv1_triplanar" not in t
+    plano = Path(materials.build(img, tmp_path / "b", "ladrillo", 64)["material"]).read_text(encoding="utf-8")
+    assert "heightmap" not in plano and "uv1_triplanar = true" in plano and "load_steps=4" in plano
+    psx = materials.build(img, tmp_path / "c", "ladrillo", 64, psx_size=32, relieve=5.0)   # PSX: texturas planas
+    assert psx["relieve"] == 0.0 and "heightmap" not in Path(psx["material"]).read_text(encoding="utf-8")

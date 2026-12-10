@@ -51,7 +51,7 @@ def roughness_from(albedo: np.ndarray, h: np.ndarray, base: float = 0.8) -> np.n
 
 def build(img: Image.Image, out_dir: Path, name: str, size: int = 1024, psx_size: int = 0,
           normal_strength: float = 4.0, roughness: float = 0.8, metallic: float = 0.0,
-          res_base: str | None = None, uv_scale: float = 1.0) -> dict:
+          res_base: str | None = None, uv_scale: float = 1.0, relieve: float = 0.0) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     seamless = pixel.make_seamless(img).convert("RGB").resize((size, size), Image.LANCZOS)
     albedo = np.array(seamless)
@@ -81,27 +81,43 @@ def build(img: Image.Image, out_dir: Path, name: str, size: int = 1024, psx_size
     files["preview"] = str(prev)
     base = res_base.rstrip("/") if res_base else "res:/"   # "res:/" + "/" + archivo = res://archivo
     tres = out_dir / f"{name}.tres"
-    tres.write_text(godot_material(base, name, bool(psx_size), metallic, uv_scale), encoding="utf-8")
+    if psx_size:   # el look PSX quiere texturas planas
+        relieve = 0.0
+    tres.write_text(godot_material(base, name, bool(psx_size), metallic, uv_scale, relieve), encoding="utf-8")
     files["material"] = str(tres)
+    files["relieve"] = relieve
     return files
 
 
-def godot_material(base: str, name: str, nearest: bool, metallic: float, uv_scale: float) -> str:
+def godot_material(base: str, name: str, nearest: bool, metallic: float, uv_scale: float,
+                   relieve: float = 0.0) -> str:
+    """StandardMaterial3D de Godot. Con `relieve` > 0 (profundidad, la escala de altura de Godot) activa el relieve
+    falso por paralaje (parallax occlusion) con `<name>_height.png` (blanco = alto): ladrillo, adoquín o tablas
+    parecen tener fondo sin gastar polígonos. Godot no lo admite con proyección triplanar, así que ese material usa
+    las UV de la malla."""
     filt = 0 if nearest else 3   # BaseMaterial3D.texture_filter: 0 nearest, 3 linear con mipmaps
+    alto = relieve > 0
     return (
-        '[gd_resource type="StandardMaterial3D" load_steps=4 format=3]\n\n'
+        f'[gd_resource type="StandardMaterial3D" load_steps={5 if alto else 4} format=3]\n\n'
         f'[ext_resource type="Texture2D" path="{base}/{name}_albedo.png" id="1_alb"]\n'
         f'[ext_resource type="Texture2D" path="{base}/{name}_normal.png" id="2_nrm"]\n'
-        f'[ext_resource type="Texture2D" path="{base}/{name}_roughness.png" id="3_rgh"]\n\n'
-        "[resource]\n"
+        f'[ext_resource type="Texture2D" path="{base}/{name}_roughness.png" id="3_rgh"]\n'
+        + (f'[ext_resource type="Texture2D" path="{base}/{name}_height.png" id="4_alt"]\n' if alto else "")
+        + "\n[resource]\n"
         'albedo_texture = ExtResource("1_alb")\n'
         f"metallic = {metallic}\n"
         'roughness_texture = ExtResource("3_rgh")\n'
         "normal_enabled = true\n"
         'normal_texture = ExtResource("2_nrm")\n'
-        f"uv1_scale = Vector3({uv_scale}, {uv_scale}, {uv_scale})\n"
-        "uv1_triplanar = true\n"
-        f"texture_filter = {filt}\n"
+        + ("heightmap_enabled = true\n"
+           f"heightmap_scale = {float(relieve)}\n"
+           "heightmap_deep_parallax = true\n"
+           "heightmap_min_layers = 8\n"
+           "heightmap_max_layers = 32\n"
+           'heightmap_texture = ExtResource("4_alt")\n' if alto else "")
+        + f"uv1_scale = Vector3({uv_scale}, {uv_scale}, {uv_scale})\n"
+        + ("" if alto else "uv1_triplanar = true\n")
+        + f"texture_filter = {filt}\n"
     )
 
 

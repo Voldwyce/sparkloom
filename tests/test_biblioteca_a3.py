@@ -194,3 +194,38 @@ def test_no_instala_lo_no_comercial(tmp_path):
     f = biblioteca.añadir(cfg, [tmp_path / "x.glb"], nombre="X", tipo="modelo3d", licencia="CC-BY-NC", origen="manual")
     with pytest.raises(SystemExit, match="no deja vender"):
         biblioteca_motor.instalar(cfg, f["id"], process=None, install=None)
+
+
+def test_instalar_textura_con_relieve(tmp_path):
+    cfg = _cfg(tmp_path)
+    src = tmp_path / "descarga"
+    src.mkdir()
+    for n, c in (("brick_diff_1k.png", "brown"), ("brick_nor_gl_1k.png", (128, 128, 255)),
+                 ("brick_rough_1k.png", "gray"), ("brick_disp_1k.png", "white")):
+        (src / n).write_bytes(_png(c))
+    f = biblioteca.añadir(cfg, [src], nombre="Brick", tipo="textura", licencia="CC0", origen="polyhaven")
+
+    def install(cfg_, files, kind, name):
+        return [str(x) for x in files]
+    res = biblioteca_motor.instalar(cfg, f["id"], process=None, install=install, nombre="muro", relieve=5.0)
+    nombres = sorted(Path(x).name for x in res["instalado"])
+    assert "muro_height.png" in nombres and res["relieve"] == 5.0 and "UV" in res["ojo"]
+    assert Image.open(next(x for x in res["instalado"] if x.endswith("_height.png"))).mode == "L"
+    tres = next(Path(x) for x in res["instalado"] if x.endswith(".tres")).read_text(encoding="utf-8")
+    assert "heightmap_enabled = true" in tres and "uv1_triplanar" not in tres
+    plano = biblioteca_motor.instalar(cfg, f["id"], process=None, install=install, nombre="muro2")
+    assert "muro2_height.png" not in [Path(x).name for x in plano["instalado"]] and "relieve" not in plano
+    cfg_psx = Config({"biblioteca": {"ruta": str(tmp_path / "bib")}, "out_dir": str(tmp_path / "out2"),
+                      "godot": {"assets_subdir": "assets/sparkloom", "psx": True}, "profile": "terror"})
+    psx = biblioteca_motor.instalar(cfg_psx, f["id"], process=None, install=install, nombre="muro3", relieve=5.0)
+    assert "PSX" in psx["aviso"] and "relieve" not in psx
+
+
+def test_relieve_sin_mapa_de_altura(tmp_path):
+    cfg = _cfg(tmp_path)
+    src = tmp_path / "descarga"
+    src.mkdir()
+    (src / "Wood_Color.png").write_bytes(_png("brown"))
+    f = biblioteca.añadir(cfg, [src], nombre="Wood", tipo="textura", licencia="CC0", origen="ambientcg")
+    with pytest.raises(SystemExit, match="altura"):
+        biblioteca_motor.instalar(cfg, f["id"], process=None, install=lambda *a: [], relieve=5.0)

@@ -51,8 +51,9 @@ def _png(src: Path, dest: Path, modo: str) -> Path:
     return dest
 
 
-def preparar_textura(carpeta: Path, nombre: str, dest: Path, res_base: str) -> list[Path]:
-    """Deja los mapas con los nombres de Sparkloom (<nombre>_albedo.png…) y el material de Godot (.tres)."""
+def preparar_textura(carpeta: Path, nombre: str, dest: Path, res_base: str, relieve: float = 0.0) -> list[Path]:
+    """Deja los mapas con los nombres de Sparkloom (<nombre>_albedo.png…) y el material de Godot (.tres).
+    Con `relieve` > 0 y mapa de altura (Displacement / disp), el material lleva relieve por paralaje."""
     m = mapas_textura(carpeta)
     if "albedo" not in m:
         raise SystemExit(f"No encuentro el color (albedo) de la textura en {carpeta}")
@@ -70,8 +71,12 @@ def preparar_textura(carpeta: Path, nombre: str, dest: Path, res_base: str) -> l
     else:   # sin rugosidad: mate
         Image.new("L", tam, 204).save(dest / f"{nombre}_roughness.png")
         files.append(dest / f"{nombre}_roughness.png")
+    if relieve > 0 and "height" not in m:
+        raise SystemExit(f"{carpeta.name} no trae mapa de altura (Displacement / disp): no puede llevar --relieve")
+    if relieve > 0:
+        files.append(_png(m["height"], dest / f"{nombre}_height.png", "L"))
     tres = dest / f"{nombre}.tres"
-    tres.write_text(materials.godot_material(res_base, nombre, False, 0.0, 1.0), encoding="utf-8")
+    tres.write_text(materials.godot_material(res_base, nombre, False, 0.0, 1.0, relieve), encoding="utf-8")
     return [tres, *files]
 
 
@@ -84,7 +89,7 @@ def _malla(carpeta: Path) -> Path:
 
 
 def instalar(cfg, ident: str, *, process: Callable, install: Callable, nombre: str | None = None,
-             altura: float | None = None, colision: str | None = None) -> dict:
+             altura: float | None = None, colision: str | None = None, relieve: float = 0.0) -> dict:
     filas = biblioteca.cargar(cfg)
     f = next((x for x in filas if x["id"] == ident), None)
     if not f:
@@ -97,8 +102,15 @@ def instalar(cfg, ident: str, *, process: Callable, install: Callable, nombre: s
                  "autor": f.get("autor"), "url": f.get("url")}
     if f["tipo"] == "textura":
         base = "res://" + "/".join([(cfg.get("godot", "assets_subdir") or "assets/sparkloom").strip("/"), "materials", nombre])
-        files = preparar_textura(carpeta, nombre, cfg.out_dir / "biblioteca" / nombre, base)
+        if relieve > 0 and (cfg.get("style", "concept_style") == "psx" or cfg.get("godot", "psx")):
+            res["aviso"] = "perfil PSX: sin relieve (ese estilo quiere texturas planas)"
+            relieve = 0.0
+        files = preparar_textura(carpeta, nombre, cfg.out_dir / "biblioteca" / nombre, base, relieve)
         res["instalado"] = install(cfg, files, "materials", nombre)
+        if relieve > 0:
+            res["relieve"] = relieve
+            res["ojo"] = ("con relieve el material usa las UV de la malla (Godot no lo admite en triplanar): ponlo en "
+                          "suelos y muros con UV a escala; de canto se ve el borde recto, y cuesta por píxel")
     elif f["tipo"] == "modelo3d":
         # sin retopología ni horneado: el modelo de biblioteca ya viene bien hecho; solo escala, origen y colisión
         proc = process(cfg, _malla(carpeta), nombre, "prop",
