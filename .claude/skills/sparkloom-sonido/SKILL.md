@@ -19,6 +19,12 @@ Instalación: `sparkloom herramienta earshot` (solo hacer) o `--escuchar` (añad
   `aviso` (su catálogo no cubre algo de la petición), pasa al paso 4.
 - Juego de golpe: `sparkloom oido conjunto ui|game|arcade|film` (menús, monedas, saltos, golpes, victoria...).
 - Escuchar: `sparkloom oido escuchar efecto.ogg "heavy door slam"` → qué suena y cuánto encaja con lo pedido.
+  Devuelve `suena_a` (lo que oye), `encaja` (strong, plausible, weak, no match) y el detalle en `<archivo>.escucha.json`.
+  El veredicto solo vale para sonidos de algo físico (puerta, agua, pasos, golpes): su vocabulario no tiene «menú» ni
+  «subir de nivel», y ahí sale «no match» aunque estén bien. Con grabaciones reales acierta; con sonidos
+  estilizados se queda corto. `oido conjunto ... --revisar` escucha todo el conjunto (unos 25 s por sonido) y deja
+  `_ondas.png`. En la prueba del 2026-12-09 la puerta y el paso del conjunto `game` no sonaban a eso: mejor
+  `oido hacer "a wooden door creaking open"` (sale «strong») o la biblioteca.
   Úsalo en lo que generes (también con `sfx` o ElevenLabs) antes de enseñárselo al usuario, y descarta las tomas
   que no encajen.
 - Banda sonora o vídeo: `sparkloom oido repasar mezcla.wav [--video video.mp4]` → eventos, volumen, ritmo, sincronía.

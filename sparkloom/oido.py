@@ -109,12 +109,36 @@ def conjunto(nombre: str, out_dir: Path, formato: str = "ogg", run=subprocess.ru
     return {"conjunto": nombre, "archivos": r.get("files", []), "resumen": r.get("summary", ""), "licencia": LICENCIA}
 
 
+def resumen_escucha(describe: dict, encaja: dict | None = None) -> dict:
+    """Lo que se lee de un vistazo: a qué suena, y si encaja con lo pedido (strong, plausible, weak o no match).
+    earshot devuelve además tablas de calibración de cientos de líneas que tapan el veredicto."""
+    r = {"suena_a": [t["term"] for t in (describe.get("top_tags") or [])[:3]], "forma": describe.get("shape"),
+         "duracion_s": describe.get("duration"), "lufs": (describe.get("measurements") or {}).get("lufs")}
+    if encaja:
+        r.update({"pedido": encaja.get("query"), "encaja": encaja.get("verdict"), "z": encaja.get("z"),
+                  "puesto": f"{encaja.get('rank_in_vocab')} de {(encaja.get('results') or [{}])[0].get('vocab_size', '?')}"})
+    return r
+
+
 def escuchar(archivo: Path, descripcion: str | None = None, run=subprocess.run) -> dict:
-    """Qué suena (describe) y, si hay descripción, cuánto encaja con ella (match). Necesita el extra de escucha."""
-    out = {"archivo": str(archivo), "describe": ejecutar(["describe", str(archivo)], run=run)}
+    """Qué suena (describe) y, si hay descripción, cuánto encaja con ella (match). Necesita el extra de escucha.
+    Devuelve el resumen; lo completo de earshot queda en <archivo>.escucha.json."""
+    completo = {"archivo": str(archivo), "describe": ejecutar(["describe", str(archivo)], run=run)}
     if descripcion:
-        out["encaja"] = ejecutar(["match", str(archivo), descripcion], run=run)
-    return out
+        completo["encaja"] = ejecutar(["match", str(archivo), descripcion], run=run)
+    detalle = Path(str(archivo) + ".escucha.json")
+    try:
+        detalle.write_text(json.dumps(completo, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        detalle = None
+    return {"archivo": str(archivo), **resumen_escucha(completo["describe"], completo.get("encaja")),
+            "descripcion": (completo.get("encaja") or completo["describe"]).get("summary", ""),
+            "detalle": str(detalle) if detalle else None}
+
+
+def pedido_desde_nombre(archivo: Path) -> str:
+    """«power_up.ogg» -> «a power up sound»: lo que debería sonar según su nombre, para revisar un conjunto."""
+    return f"a {Path(archivo).stem.replace('_', ' ').replace('-', ' ')} sound"
 
 
 def repasar(archivo: Path, video: Path | None = None, run=subprocess.run) -> dict:

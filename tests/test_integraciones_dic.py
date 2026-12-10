@@ -251,3 +251,38 @@ def test_rea_en_juegos_web(tmp_path, monkeypatch):
     r = estudiar.extraer("web", escaneo=esc, base=tmp_path / "estudio", run=run)
     assert estudiar.REA in llamadas[0] and "analyze-javascript-application" in llamadas[0]
     assert '"modules": 3' in Path(r["rea"]["analisis"]).read_text(encoding="utf-8")
+
+
+def test_oido_escuchar_resume_y_guarda_el_detalle(tmp_path, monkeypatch):
+    """El veredicto arriba y corto; las tablas de calibración de earshot, en <archivo>.escucha.json."""
+    monkeypatch.setattr(oido, "instalado", lambda base=None: True)
+    describe = {"duration": 0.5, "shape": "short one-shot", "measurements": {"lufs": -17.4},
+                "top_tags": [{"term": "a creaking door"}, {"term": "a wood creak"}, {"term": "a drawer"}, {"term": "x"}],
+                "summary": "suena a puerta"}
+    encaja = {"query": "a door opening", "verdict": "strong", "z": 3.6, "rank_in_vocab": 2,
+              "results": [{"vocab_size": 322}], "summary": "encaja", "verdict_evidence": {"mucho": "texto"}}
+    salidas = iter([describe, encaja])
+
+    def run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(next(salidas)), "")
+    wav = tmp_path / "puerta.ogg"
+    wav.write_bytes(b"")
+    r = oido.escuchar(wav, "a door opening", run=run)
+    assert r["encaja"] == "strong" and r["suena_a"] == ["a creaking door", "a wood creak", "a drawer"]
+    assert r["puesto"] == "2 de 322" and "verdict_evidence" not in json.dumps(r)
+    assert "verdict_evidence" in Path(r["detalle"]).read_text(encoding="utf-8")
+    assert oido.pedido_desde_nombre(Path("power_up.ogg")) == "a power up sound"
+
+
+def test_hoja_de_ondas_del_conjunto(tmp_path):
+    import numpy as np
+    from sparkloom import audio
+    from sparkloom.cli_sonido import ondas
+    fs = []
+    for i in range(4):
+        f = tmp_path / f"s{i}.wav"
+        audio.write(f, (np.sin(np.linspace(0, 400, audio.SR // 4)) * 0.5)[:, None].repeat(2, 1))
+        fs.append(f)
+    from PIL import Image
+    hoja = Image.open(ondas(fs, tmp_path))
+    assert hoja.size == (3 * 480 + 8, 2 * 94)

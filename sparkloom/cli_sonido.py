@@ -71,6 +71,28 @@ def cmd_music_layers(cfg, a):
     cli.say(res)
 
 
+def ondas(archivos: list, d: Path) -> str | None:
+    """Hoja con la forma de onda de cada sonido (Claude no oye: así ve silencios, cortes y picos)."""
+    from . import audio  # noqa: PLC0415
+    ws = []
+    for f in archivos:
+        try:
+            x = audio.read(Path(f))
+        except Exception:  # noqa: BLE001  (un formato que no lee no debe parar el resto)
+            continue
+        ws.append(audio.waveform_png(x, d / "_ondas" / f"{Path(f).stem}.png", w=480, h=90,
+                                     title=f"{Path(f).name} · {len(x) / audio.SR:.2f} s"))
+    if not ws:
+        return None
+    from PIL import Image  # noqa: PLC0415  (tiras en rejilla: las celdas cuadradas dejaban la hoja casi vacía)
+    cols, w, h = 3, 480, 90
+    hoja = Image.new("RGB", (cols * w + (cols - 1) * 4, -(-len(ws) // cols) * (h + 4)), (12, 12, 16))
+    for i, f in enumerate(ws):
+        hoja.paste(Image.open(f), ((i % cols) * (w + 4), (i // cols) * (h + 4)))
+    hoja.save(d / "_ondas.png")
+    return str(d / "_ondas.png")
+
+
 def cmd_oido(cfg, a):
     """earshot: hacer efectos gratis en CPU y escuchar audio (Claude no oye)."""
     from . import oido  # noqa: PLC0415
@@ -84,7 +106,19 @@ def cmd_oido(cfg, a):
                 res["instalado"] = install_audio(cfg, res, "audio/sfx", randomizer=True)
                 res["motor_juego"] = engine_id(cfg)
         elif a.accion == "conjunto":
-            res = oido.conjunto(a.texto, cfg.out_dir / "sonido" / f"conjunto_{a.texto}", formato=a.formato)
+            d = cfg.out_dir / "sonido" / f"conjunto_{a.texto}"
+            res = oido.conjunto(a.texto, d, formato=a.formato)
+            res["ondas"] = ondas(res["archivos"], d)
+            if a.revisar:   # ¿suena cada uno a lo que dice su nombre?
+                res["revision"] = [{"archivo": Path(f).name, **{k: v for k, v in oido.escuchar(
+                    Path(f), oido.pedido_desde_nombre(Path(f))).items() if k in ("encaja", "z", "suena_a")}}
+                    for f in res["archivos"]]
+                res["como_leerlo"] = (
+                    "suena_a es lo que oye earshot (fuentes físicas: kalimba, golpe seco, burbujas). El veredicto "
+                    "«encaja» solo vale para sonidos de algo físico (puerta, agua, pasos, golpes): para interfaz y "
+                    "recompensas (menú, subir de nivel) sale «no match» aunque estén bien, porque su vocabulario no "
+                    "tiene esas funciones. Si un sonido físico no encaja, rehazlo con `sparkloom oido hacer "
+                    "\"<qué suena, de qué material>\"` o búscalo en la biblioteca; la última palabra es del usuario.")
         elif a.accion == "escuchar":
             res = oido.escuchar(Path(a.texto), a.descripcion)
         else:
@@ -106,6 +140,8 @@ def add_parsers(sp):
     s.add_argument("--mono", action="store_true", help="para sonidos posicionados en 3D")
     s.add_argument("--godot", action="store_true", help="instálalo en el motor del perfil (Godot: AudioStreamRandomizer)")
     s.add_argument("--video", help="repasar: vídeo para comprobar la sincronía")
+    s.add_argument("--revisar", action="store_true",
+                   help="conjunto: escucha cada sonido y dice si suena a lo que dice su nombre")
     s.set_defaults(fn=cmd_oido)
 
     s = sp.add_parser("lipsync", help="bocas sincronizadas con la voz (Rhubarb si está; si no, por volumen)")
