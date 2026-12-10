@@ -76,3 +76,34 @@ def test_revisar_avisa_sin_transparencia(tmp_path):
     f = tmp_path / "x.png"
     f.write_bytes(_png(alpha=False))
     assert "transparente" in nb.revisar([str(f)], transparente=True)[0]
+
+
+def test_agy_en_localappdata_y_cuota(tmp_path, monkeypatch):
+    """Instalado pero fuera del PATH de esta consola: se busca donde lo deja el instalador. La cuota sale de
+    `agy usage` (columnas separadas por tabuladores)."""
+    monkeypatch.setattr(nb.shutil, "which", lambda n: None)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert nb.agy_exe() is None
+    (tmp_path / "agy" / "bin").mkdir(parents=True)
+    (tmp_path / "agy" / "bin" / "agy.exe").write_bytes(b"")
+    assert nb.agy_exe() == str(tmp_path / "agy" / "bin" / "agy.exe")
+    salida = ("Gemini Models\tWeekly Limit Remaining\t97%\t2026-12-16T21:34:19Z\n"
+              "Gemini Models\tFive Hour Limit Remaining\t90%\t2026-12-10T02:34:19Z\n"
+              "Claude and GPT models\tWeekly Limit Remaining\t100%\t\n")
+    run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, salida, "")  # noqa: E731
+    assert nb.uso("agy", run=run)["Gemini Models"] == {"Weekly Limit Remaining": "97%",
+                                                       "Five Hour Limit Remaining": "90%"}
+    assert nb.uso("agy", run=lambda *a, **k: subprocess.CompletedProcess(a, 1, "Please sign in", "")) is None
+
+
+def test_limpiar_alfa_quita_el_polvo_del_fondo(tmp_path):
+    im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    im.putpixel((0, 0), (10, 10, 10, 3))       # polvo casi invisible en una esquina
+    im.putpixel((8, 8), (200, 100, 50, 255))   # el sprite
+    im.putpixel((9, 8), (200, 100, 50, 40))    # borde suave: se queda
+    f = tmp_path / "s.png"
+    im.save(f)
+    assert nb.limpiar_alfa(str(f)) == 1
+    a = Image.open(f).getchannel("A")
+    assert a.getbbox() == (8, 8, 10, 9) and a.getpixel((9, 8)) == 40
+    assert nb.limpiar_alfa(str(f)) == 0

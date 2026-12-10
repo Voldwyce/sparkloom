@@ -101,6 +101,8 @@ def cmd_nanobanana(cfg, a):
                                      aspecto=a.aspecto, referencias=refs)
     except (nb.NanoBananaError, pago.PagoError) as e:
         raise SystemExit(str(e)) from e
+    if a.transparente:
+        res["alfa_limpiado"] = {Path(f).name: nb.limpiar_alfa(f) for f in res["archivos"]}
     res["avisos"] = nb.revisar(res["archivos"], a.transparente)
     res["siguiente"] = ("míralas con Read; para pixel art pásalas por `sparkloom pixelize`/`limpiar`; como entrada de "
                         "Meshy, una ilustración de frente (no pixel art); a la biblioteca con `sparkloom biblioteca añadir`")

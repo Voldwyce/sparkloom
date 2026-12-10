@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -28,8 +29,40 @@ class NanoBananaError(RuntimeError):
     pass
 
 
+def _carpetas_agy() -> list[Path]:
+    """Donde lo deja el instalador de Antigravity: una consola abierta antes de instalarlo no lo tiene en el PATH."""
+    base = os.environ.get("LOCALAPPDATA")
+    return [Path(base) / "agy" / "bin"] if base else []
+
+
 def agy_exe() -> str | None:
-    return shutil.which("agy") or shutil.which("agy.exe") or shutil.which("agy.cmd")
+    en_path = shutil.which("agy") or shutil.which("agy.exe") or shutil.which("agy.cmd")
+    if en_path:
+        return en_path
+    for d in _carpetas_agy():
+        for n in ("agy.exe", "agy.cmd", "agy"):
+            if (d / n).is_file():
+                return str(d / n)
+    return None
+
+
+def uso(exe: str | None = None, run=subprocess.run) -> dict | None:
+    """Cuota de la cuenta (`agy usage`): {"Gemini Models": {"Weekly Limit Remaining": "100%", ...}, ...}.
+    None si no se puede leer (sin sesión, sin agy)."""
+    exe = exe or agy_exe()
+    if not exe:
+        return None
+    try:
+        p = run([exe, "usage"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+                stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    res: dict = {}
+    for linea in (p.stdout or "").splitlines():
+        partes = [x.strip() for x in linea.split("\t")]
+        if len(partes) >= 3 and partes[2].endswith("%"):
+            res.setdefault(partes[0], {})[partes[1]] = partes[2]
+    return res or None
 
 
 def _slug(t: str) -> str:
@@ -73,6 +106,7 @@ def con_antigravity(prompt: str, out: Path, nombre: str, *, n: int = 1, transpar
         shutil.copy2(r, dst)
         refs.append(dst.name)
     antes = {p.name for p in out.iterdir()}
+    cuota_antes = uso(exe)
     cmd = [exe, "-p", instrucciones(prompt, nombre, n, transparente, capas, aspecto, refs),
            "--output-format", "json", "--json-schema", ESQUEMA, "--print-timeout", f"{timeout}s"]
     p = run(cmd, cwd=str(out), capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -90,7 +124,9 @@ def con_antigravity(prompt: str, out: Path, nombre: str, *, n: int = 1, transpar
                               + (f"\n{aviso}" if aviso else "")
                               + "\nSi pide permisos o se acabó la cuota, la alternativa es la API (--via api, de pago).")
     return {"via": "antigravity", "archivos": [str(f) for f in nuevos], "conversacion": res.get("conversation_id"),
-            "segundos": res.get("duration_seconds"), "estado": res.get("status")}
+            "segundos": res.get("duration_seconds"), "estado": res.get("status"),
+            "cuota_gemini": {"antes": (cuota_antes or {}).get("Gemini Models"),
+                             "despues": (uso(exe) or {}).get("Gemini Models")}}
 
 
 def con_api(cfg, prompt: str, out: Path, nombre: str, *, n: int = 1, transparente: bool = False,
@@ -124,6 +160,21 @@ def con_api(cfg, prompt: str, out: Path, nombre: str, *, n: int = 1, transparent
     pago.apuntar_gasto("gemini", "nanobanana", round(COSTE_1K * len(archivos), 3) if tamano == "1K" else None,
                        {"unidad": "USD", "modelo": modelo, "imagenes": len(archivos), "tamano": tamano})
     return {"via": "api", "modelo": modelo, "archivos": archivos}
+
+
+def limpiar_alfa(archivo: str, umbral: int = 16) -> int:
+    """El fondo transparente de Nano Banana deja polvo casi invisible (alfa 1-15) por todo el lienzo: estropea
+    recortes, atlas y la caja del sprite. Lo pone a 0 y devuelve cuántos píxeles tocó."""
+    from PIL import Image  # noqa: PLC0415
+    im = Image.open(archivo)
+    if im.mode != "RGBA":
+        return 0
+    a = im.getchannel("A")
+    n = sum(a.histogram()[1:umbral])
+    if n:
+        im.putalpha(a.point(lambda v: 0 if v < umbral else v))
+        im.save(archivo)
+    return n
 
 
 def revisar(archivos: list[str], transparente: bool) -> list[str]:
