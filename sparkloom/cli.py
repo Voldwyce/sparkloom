@@ -2187,8 +2187,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--roughness", type=float, default=0.8)
     s.add_argument("--metallic", type=float, default=0.0)
     s.add_argument("--uv-scale", type=float, default=1.0)
-    s.add_argument("--relieve", type=float, nargs="?", const=5.0,
-                   help="relieve falso por paralaje con el mapa de altura (5 = normal, hasta 16); usa las UV de la malla, no triplanar")
+    s.add_argument("--relieve", type=float, nargs="?", const=3.0,
+                   help="relieve falso por paralaje con el mapa de altura (3 = normal; 5 o más, más hondo pero de cerca emborrona los cantos; hasta 16); usa las UV de la malla, no triplanar")
     s.add_argument("--godot", "--instalar", dest="godot", action="store_true")
     s.add_argument("--name")
     s.set_defaults(fn=cmd_material)

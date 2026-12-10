@@ -142,3 +142,10 @@ def test_concepto_captura_es_una_escena():
     assert "scene" not in presets.CAPTURA_NEGATIVE and "scene" in presets.CONCEPT_NEGATIVE
     assert "single isolated object" in presets.concept_prompt("barrel", "prop")
     assert "captura" in _subcomandos()["concept"].format_help()
+
+
+def test_relieve_por_defecto_es_3():
+    """Con 5 los cantos de un ladrillo de Poly Haven se emborronan de cerca (prueba A13): por defecto, 3."""
+    for args in (["material", "x.png", "--relieve"], ["biblioteca", "usar", "x", "--godot", "--relieve"]):
+        a = cli.build_parser().parse_args(args)
+        assert a.relieve == 3.0, args

@@ -526,8 +526,8 @@ def add_parsers(sp):
     s.add_argument("--godot", action="store_true", help="usar: instalar en el juego del perfil (material, escala, colisión)")
     s.add_argument("--altura", type=float, help="usar --godot: altura real del modelo en metros")
     s.add_argument("--colision", choices=["convex", "trimesh", "none"], help="usar --godot: forma de colisión")
-    s.add_argument("--relieve", type=float, nargs="?", const=5.0,
-                   help="usar --godot (texturas): relieve falso por paralaje con el mapa de altura (5 = normal, hasta 16)")
+    s.add_argument("--relieve", type=float, nargs="?", const=3.0,
+                   help="usar --godot (texturas): relieve falso por paralaje con el mapa de altura (3 = normal; 5 o más, más hondo pero de cerca emborrona los cantos; hasta 16)")
     s.add_argument("--lamina", action="store_true", help="web: descarga las miniaturas y monta una lámina numerada para elegir viendo")
     s.add_argument("--max-tris", type=int)
     s.add_argument("--max-segundos", type=float)

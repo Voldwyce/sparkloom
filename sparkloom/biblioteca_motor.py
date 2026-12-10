@@ -110,7 +110,9 @@ def instalar(cfg, ident: str, *, process: Callable, install: Callable, nombre: s
         if relieve > 0:
             res["relieve"] = relieve
             res["ojo"] = ("con relieve el material usa las UV de la malla (Godot no lo admite en triplanar): ponlo en "
-                          "suelos y muros con UV a escala; de canto se ve el borde recto, y cuesta por píxel")
+                          "suelos y muros con UV a escala. Las PlaneMesh/BoxMesh de Godot llevan UV de 0 a 1: en una copia "
+                          "del material por malla pon uv1_scale = tamaño en metros / metros por repetición (en Poly "
+                          "Haven, «dimensions» de la textura). De canto se ve el borde recto, y cuesta por píxel")
     elif f["tipo"] == "modelo3d":
         # sin retopología ni horneado: el modelo de biblioteca ya viene bien hecho; solo escala, origen y colisión
         proc = process(cfg, _malla(carpeta), nombre, "prop",
