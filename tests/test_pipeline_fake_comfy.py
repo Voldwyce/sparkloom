@@ -48,6 +48,9 @@ class FakeComfy(BaseHTTPRequestHandler):
             self._send(buf.getvalue(), "image/png")
         elif self.path.startswith("/view"):
             self._send(b"Kaydara FBX Binary", "application/octet-stream")
+        elif self.path == "/object_info/CheckpointLoaderSimple":  # un ComfyUI sin el checkpoint de Retro Diffusion
+            self._send(json.dumps({"CheckpointLoaderSimple": {"input": {"required": {
+                "ckpt_name": [["sd_xl_base_1.0.safetensors"]]}}}}).encode())
         else:
             self._send(b"{}")
 
@@ -92,7 +95,7 @@ def test_pixel_multi_engine(env, capsys):
     assert cli.main(["--config", str(cfg), "pixel", "red blob", "--n", "2", "--size", "32",
                      "--colors", "6", "--name", "blob"]) == 0
     res = json.loads(capsys.readouterr().out)
-    assert res["engines"] == {"zimage": 2, "flux": 2}  # sdxl no existe: se ignora
+    assert res["engines"] == {"zimage": 2, "flux": 2}  # sdxl no existe y retro no tiene modelo: se ignoran
     assert len(res["ranking"]) == 4 and res["best"].endswith(".png")
     assert (tmp / "out" / "blob" / "px" / "_contact.png").is_file()
 

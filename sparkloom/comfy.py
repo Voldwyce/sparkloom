@@ -40,6 +40,9 @@ MESH_KEYS = ("model_file", "mesh_path", "file_path", "mesh_file", "glb_path", "p
              "filename", "mesh", "model")
 
 
+MODEL_EXTS = (".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin")  # archivos de modelo en los cargadores
+
+
 class ComfyError(RuntimeError):
     pass
 
@@ -281,6 +284,21 @@ class Comfy:
                 if spec[0] == "COMBO" and len(spec) > 1 and isinstance(spec[1], dict):
                     return spec[1].get("options")
         return None
+
+    def modelos_que_faltan(self, wf: dict) -> list[str]:
+        """Archivos de modelo (.safetensors, .ckpt...) que pide el workflow y ComfyUI no tiene en su desplegable.
+        Solo mira los cargadores (nodos con «Loader» en el tipo); si no sabe las opciones, no lo cuenta."""
+        falta = []
+        for n in wf.values():
+            ct = str(n.get("class_type", ""))
+            if "Loader" not in ct:
+                continue
+            for campo, valor in n.get("inputs", {}).items():
+                if isinstance(valor, str) and valor.lower().endswith(MODEL_EXTS):
+                    opts = self.combo_options(ct, campo)
+                    if opts is not None and valor not in opts:
+                        falta.append(valor)
+        return falta
 
     def upload_image(self, path: Path, subfolder: str = "", name: str | None = None) -> str:
         """Sube a la carpeta input de ComfyUI (sirve también para .glb/.fbx). name: nombre fijo (sobrescribe)."""

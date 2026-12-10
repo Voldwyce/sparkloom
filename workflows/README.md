@@ -39,13 +39,14 @@ Sparkloom no trae los workflows dentro: los exportas tú desde tu ComfyUI, así 
 | `pixel_flux_api.json` | pixel art con FLUX.2 klein 4B | no |
 | `pixel_sdxl_api.json` | pixel art con SDXL + Pixel Art XL | recomendado |
 | `pixel_zimage_alt_api.json` | pixel art con Z-Image Turbo y otro LoRA (elusarca) | no |
+| `pixel_retro_api.json` | pixel art con Retro Diffusion (SD 1.5, viene hecho) | no: solo si tienes su checkpoint |
 | `inpaint_api.json` | retoque de texturas con IA (`fix-texture`) | no (sin él, retoque local) |
 | `rig_mia_api.json` | rig automático de humanoides | para personajes |
 | `rig_unirig_api.json` | rig automático de criaturas | para criaturas |
 | `hdri_api.json` | cielo/entorno 360° (`sparkloom hdri`) | para 3D |
 | `splat_api.json` | imagen -> Gaussian splat (`sparkloom splat`) | no |
 
-Sparkloom usa **todos** los `pixel_*` que existan: genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
+Sparkloom usa **todos** los `pixel_*` que existan (menos los que piden un modelo que tu ComfyUI no tiene): genera con cada uno y te los pone juntos para elegir (`--engines zimage,flux` para limitar).
 
 ### `trellis2_api.json` (imagen -> 3D)
 - ComfyUI actualizado (TRELLIS.2 nativo desde la v0.34).
@@ -209,3 +210,10 @@ El motor recomendado para efectos de pixel art no es la IA sino **spritefx** (MI
 - *Templates* > **"TripoSplat: Image to Gaussian Splat"** (ComfyUI ≥ 0.23; TripoSplat es MIT). Para personajes y props estilizados, la variante **"Idol"** usa los mismos nodos.
 - Título `SPARKLOOM_IMAGE` en el *Load Image*. Sparkloom recoge el `.spz` (o `.ply`) que guarda la plantilla.
 - Para escenas enteras recorribles (panorama -> vuelo de cámara -> splat) existe ComfyUI-SplatKit; revisa las licencias de sus nodos antes de vender.
+
+### `pixel_retro_api.json` (Retro Diffusion, opcional)
+- Viene hecho. Copia **un** checkpoint de Retro Diffusion (de pago) a `ComfyUI/models/checkpoints`; el
+  workflow usa `RetroDiffusion24x-64xModel.safetensors` (SD 1.5, 512 px, sprites de ~32 px). Para otro tamaño cambia
+  `ckpt_name` (16x o 128x).
+- Lleva un negativo fijo «sin suelo ni escena»: sin él, a veces pinta el barril encima de una mesa.
+- Solo con permiso escrito del autor (su EULA no permite uso comercial); los `.safetensors` no se suben a git ni van en el zip.

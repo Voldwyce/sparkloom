@@ -516,7 +516,13 @@ def gen_pixel(cfg, desc, name, view, style, n, engines, ps, extra=None) -> dict:
     prompt = presets.pixel_prompt(desc, view, style, extras)
     c = comfy_client(cfg)
     files, per_engine = [], {}
-    for eng in pixel_engines(cfg, engines):
+    elegidos = pixel_engines(cfg, engines)
+    if not engines:  # por defecto solo los motores cuyo modelo tiene ComfyUI (Retro Diffusion es de pago, aparte)
+        sin_modelo = {e: f for e in elegidos if (f := c.modelos_que_faltan(comfy.load_workflow(cfg.workflow(e))))}
+        elegidos = [e for e in elegidos if e not in sin_modelo] or elegidos
+        if sin_modelo:
+            log(d, "pixel_motores_sin_modelo", {e: f for e, f in sin_modelo.items()})
+    for eng in elegidos:
         short = eng.removeprefix("pixel_")
         made = []
         for _ in range(n):

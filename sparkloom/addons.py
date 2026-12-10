@@ -69,7 +69,7 @@ CATALOGO = {
                          "para": "render 3D a pixel art"},
     r"postussrbuilder": {"nombre": "Post USSR Builder", "descartado": "solo funciona en Blender 2.93"},
     r"ssgi": {"nombre": "SSGI", "descartado": "es un Blender 4.1 modificado; EEVEE de Blender 5 ya trae GI por trazado"},
-    r"retrodiffusion": {"nombre": "Retro Diffusion", "descartado": "se instala a mano en Aseprite (su EULA no permite integrarla)"},
+    r"retrodiffusion": {"nombre": "Retro Diffusion", "descartado": "la extensión se instala a mano en Aseprite (su EULA no deja integrarla); sus modelos van por ComfyUI solo con permiso escrito del autor: copia un .safetensors a models/checkpoints (motor pixel_retro)"},
     r"pixel cursors": {"nombre": "Pixel Cursors", "descartado": "cursores de Windows: se instalan desde su .inf"},
 }
 

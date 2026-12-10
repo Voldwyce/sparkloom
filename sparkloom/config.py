@@ -78,6 +78,7 @@ DEFAULTS = {
         "pixel_zimage_alt": "workflows/pixel_zimage_alt_api.json",
         "pixel_sdxl": "workflows/pixel_sdxl_api.json",
         "pixel_flux": "workflows/pixel_flux_api.json",
+        "pixel_retro": "workflows/pixel_retro_api.json",  # Retro Diffusion: solo si su checkpoint está en ComfyUI
     },
 }
 
