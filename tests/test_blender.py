@@ -285,8 +285,19 @@ def test_qa_asset(tmp_path):
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0))  # dos cubos exactamente encima: z-fighting
     mal = tmp_path / "mal.glb"
     bpy.ops.export_scene.gltf(filepath=str(mal))
-    res = run_script("qa_asset.py", {"input": str(mal), "perfil": "game"}, tmp_path)
+    res = run_script("qa_asset.py", {"input": str(mal), "perfil": "game", "out_dir": str(tmp_path / "qa")}, tmp_path)
     assert res["ok"] is False and res["qa"]["errors"], res
+    # con out_dir: vistas con los fallos marcados y de cerca, para comprobar a ojo que son reales
+    assert res["marcas"]["zfighting"] > 0 and len(res["vistas"]) == 5 and res["cerca"], res
+    assert all(Path(v).is_file() for v in res["vistas"] + res["cerca"])
+
+
+def test_qa_ignora_la_esfera_de_huesos(tmp_path):
+    """El importador de glTF dibuja los huesos con una Icosphere sin material, colgada lejos: no es del modelo."""
+    src = _muneco(tmp_path / "muneco.glb")
+    res = run_script("qa_asset.py", {"input": str(src), "perfil": "game"}, tmp_path)
+    assert "error" not in res, res
+    assert not [e for e in res["qa"]["errors"] if "Icosphere" in e], res["qa"]["errors"]
 
 
 def _muneco(path):

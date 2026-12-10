@@ -29,7 +29,7 @@ Versiones fijadas:
 - MPFB2: commit `3dd4b202ab5c2f1ac47e391d89302e0258ca3803` (2.0.18), probado sin ventana con Blender 5.3 (cuerpo, rig de juego de 53 huesos y exportación).
 - earshot: commit `7a7f7c5c70d4a763a1eca4b3666af7c77e313f97` (1.0.0). Se instala desde GitHub: en PyPI, el nombre `earshot` es de otro proyecto.
 - Lemo-Opuscar: commit `439b98af08b04400f8fd8a8dd19cd773c0c96532`. Se clona sin las demos ni la galería (33 MB en vez de 257 MB).
-- blender-skills: commit `6a3a46fe136f07a00f27ac961d6cb3762057e7a0`. Se han copiado `blender-asset-qa`, `blender-game-optimization`, `blender-lighting-lookdev`, `blender-stylized-npr`, `blender-time-of-day` y `blender-weather-fx`. Las demás repiten lo que ya hace Sparkloom (retopología, rig, bake, exportación).
+- blender-skills: commit `6a3a46fe136f07a00f27ac961d6cb3762057e7a0`. Se han copiado `blender-asset-qa`, `blender-game-optimization`, `blender-lighting-lookdev`, `blender-stylized-npr`, `blender-time-of-day` y `blender-weather-fx`. Las demás repiten lo que ya hace Sparkloom (retopología, rig, bake, exportación). Cambio propio en `blender-asset-qa/scripts/qa_check.py`: el resultado lleva `points` (dónde están las caras que se pisan, las pegadas y las piezas sueltas) para que `sparkloom qa` las marque en las vistas.
 - Terrain3D: `v1.0.2-stable`. Su autor la da por buena para Godot 4.4–4.6.
 
 ## Avisos

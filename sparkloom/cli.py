@@ -227,10 +227,20 @@ def cmd_qa(cfg, a):
         if not hit:
             raise SystemExit(f"No hay ningún modelo en {src}")
         src = hit[0]
+    out_dir = src.parent / "qa"
     r = blender.run(cfg.get("blender", "exe"), "qa_asset.py",
-                    {"input": str(src.resolve()), "perfil": a.perfil, "max_tris": a.max_tris})
-    say({"modelo": str(src), "ok": r["ok"], "errores": r["qa"].get("errors", []), "avisos": r["qa"].get("warnings", []),
-         "siguiente": "si hay errores, arréglalos (skill blender-asset-qa) y repite; luego `sparkloom vistas-cerca` para mirarlo"})
+                    {"input": str(src.resolve()), "perfil": a.perfil, "max_tris": a.max_tris,
+                     "out_dir": str(out_dir.resolve())})
+    res = {"modelo": str(src), "ok": r["ok"], "errores": r["qa"].get("errors", []), "avisos": r["qa"].get("warnings", [])}
+    if r.get("vistas"):
+        res["marcas"] = r.get("marcas", {})
+        res["hoja"] = str(pixel.contact_sheet([Path(v) for v in r["vistas"] + r.get("cerca", [])], out_dir / "_qa.png",
+                                              cols=4, cell=420))
+        res["siguiente"] = ("mira la hoja con Read: rojo = caras que se pisan (parpadean), naranja = caras pegadas espalda "
+                            "con espalda (sobran), amarillo = piezas sueltas; arregla lo real (skill blender-asset-qa)")
+    else:
+        res["siguiente"] = "si hay errores, arréglalos (skill blender-asset-qa) y repite; luego `sparkloom vistas-cerca` para mirarlo"
+    say(res)
 
 
 def process(cfg, mesh: Path, name: str, preset: str, over: dict, preview: bool = True) -> dict:

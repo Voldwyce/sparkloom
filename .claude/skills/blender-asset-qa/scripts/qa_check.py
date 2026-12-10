@@ -371,6 +371,10 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
     for z in contact:
         warnings.append(f"hidden back-to-back faces: {z['where']} ({z['tri_pairs']} pairs) - delete to save tris")
 
+    def _centers(pairs, n=400):   # where they are, to mark them on a render (Sparkloom)
+        return [bx.r(tuple(sum((verts[k] for k in tris[i]), Vector()) / 3), 4) for i, _ in sorted(pairs)[:n]]
+    points = {"zfighting": _centers(zf_pairs), "back_to_back": _centers(contact_pairs)}
+
     # ---- floating / detached islands ------------------------------------------------------
     floating, enclosed = [], []
     if len(island_info) > 1:
@@ -411,16 +415,17 @@ def run(objects=None, profile="game", eps=0.001, tol=0.002, no_modifiers=False, 
     if enclosed:
         warnings.append(f"{len(enclosed)} parts fully enclosed, not touching (eyes/internals?): "
                         f"{[e['object'] for e in enclosed][:5]}")
-    return _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed)
+    points["floating"] = [f["center"] for f in floating]
+    return _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed, points)
 
 
-def _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed=()):
+def _result(errors, warnings, per, min_z, tol, zf, floating, contact, enclosed=(), points=None):
     ground = None if min_z == math.inf else round(min_z, 4)
     if ground is not None and abs(ground) > max(tol, 1e-3):
         warnings.append(f"asset lowest point z={ground} (not resting on ground plane z=0)")
     return {"ok": True, "pass": not errors, "errors": errors, "warnings": warnings,
             "ground_z": ground, "zfighting": zf, "floating": floating,
-            "back_to_back": contact, "enclosed": list(enclosed), "objects": per}
+            "back_to_back": contact, "enclosed": list(enclosed), "objects": per, "points": points or {}}
 
 
 if __name__ == "__main__":
