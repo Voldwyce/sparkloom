@@ -80,6 +80,13 @@ def test_scenario_and_log():
     log = "x\nSCRIPT ERROR: boom\n   at: f (res://a.gd:1)\nWARNING: w\nSPARKLOOM_PLAYTEST done failures=0\n"
     p = playtest.parse_log(log)
     assert p["errores"] == ["boom at: f (res://a.gd:1)"] and p["avisos"] == ["w"] and p["terminado"]
+    # el renderizador vacío de --headless no es un error del juego
+    nulo = ("ERROR: Parameter \"image\" is null.\n"
+            "   at: texture_2d_initialize (./servers/rendering/dummy/storage/texture_storage.h:85)\n")
+    p = playtest.parse_log(nulo)
+    assert p["errores"] == [] and len(p["avisos"]) == 1
+    fuga = "ERROR: 1 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.\n"
+    assert playtest.parse_log(fuga)["errores"] == []
     cmd = playtest.command("godot", Path("/p"), Path("/s.json"), Path("/m.avi"))
     assert "--write-movie" in cmd and cmd[-1] == f"--sparkloom-playtest={Path('/s.json')}" and cmd[-2] == "--"
 

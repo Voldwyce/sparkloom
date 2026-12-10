@@ -100,7 +100,11 @@ def comfy_ocupada(url: str) -> bool | None:
 
 # Errores del equipo, no del juego: Godot cae a OpenGL o al audio mudo y la partida sigue igual
 # (pasa en servidores sin GPU ni tarjeta de sonido, como el CI). Se cuentan como avisos.
-ENTORNO_RE = re.compile(r"\(drivers/(vulkan|alsa|pulseaudio|wasapi|xaudio2|coreaudio|d3d12)/")
+# También los del renderizador vacío de --headless (servers/rendering/dummy, RendererDummy): de vez en cuando avisa
+# de una textura nula al importar o de una textura «perdida» al salir, y eso hacía fallar `verify` una vez de cada
+# 10-20 sin que el proyecto tuviera nada.
+ENTORNO_RE = re.compile(r"\(drivers/(vulkan|alsa|pulseaudio|wasapi|xaudio2|coreaudio|d3d12)/|servers/rendering/dummy/"
+                        r"|RendererDummy")
 
 
 def parse_log(text: str) -> dict:
