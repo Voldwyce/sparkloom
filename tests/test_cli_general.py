@@ -119,3 +119,16 @@ def test_aplicar_material_no_escribe_en_la_biblioteca(tmp_path):
     assert cli_3d._salida_material(cfg, dentro.resolve()).is_relative_to((tmp_path / "out").resolve())
     fuera = tmp_path / "juego" / "silla.glb"
     assert cli_3d._salida_material(cfg, fuera) == fuera.with_name("silla_mat.glb")
+
+
+def test_new_usa_la_version_del_godot_instalado(tmp_path):
+    import subprocess
+    from sparkloom import newgame
+    exe = tmp_path / "godot.exe"
+    exe.write_bytes(b"")
+    run = lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "4.7.2.stable.official.abc123\n", "")  # noqa: E731
+    assert newgame.version_godot(str(exe), run=run) == "4.7"
+    assert newgame.version_godot(str(tmp_path / "no_existe.exe")) is None
+    (tmp_path / "j").mkdir()
+    newgame.scaffold_godot(tmp_path / "j", "J", "3d", "4.7")
+    assert 'PackedStringArray("4.7")' in (tmp_path / "j" / "project.godot").read_text(encoding="utf-8")

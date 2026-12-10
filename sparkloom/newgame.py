@@ -174,12 +174,28 @@ def skills_threejs(dest: Path, run=subprocess.run) -> bool:
 
 
 # ------------------------------------------------------------------ esqueletos sin plantilla
-def scaffold_godot(dest: Path, title: str, dim: str = "3d") -> list[str]:
+def version_godot(exe: str | None, run=None) -> str | None:
+    """«4.7» del Godot instalado (`godot --version` da «4.7.2.stable.official.…»), o None si no se puede saber."""
+    import re  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    if not exe or not (shutil.which(exe) or Path(exe).is_file()):
+        return None
+    try:
+        out = (run or subprocess.run)([exe, "--version"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.match(r"\s*(\d+)\.(\d+)", out or "")
+    return f"{m.group(1)}.{m.group(2)}" if m else None
+
+
+def scaffold_godot(dest: Path, title: str, dim: str = "3d", version: str | None = None) -> list[str]:
+    """Esqueleto de Godot para la versión dada (la del Godot instalado; si no se sabe, 4.5)."""
     node = "Node3D" if dim == "3d" else "Node2D"
     files = {
         "project.godot": ("; Proyecto creado por `sparkloom new`\nconfig_version=5\n\n[application]\n\n"
                           f'config/name="{title}"\nrun/main_scene="res://main.tscn"\n'
-                          'config/features=PackedStringArray("4.5")\n\n[rendering]\n\n'
+                          f'config/features=PackedStringArray("{version or "4.5"}")\n\n[rendering]\n\n'
                           + ("textures/canvas_textures/default_texture_filter=0\n" if dim == "2d" else
                              # Jolt (MIT, incluido en Godot 4.4+): físicas 3D más estables y rápidas que las de serie
                              '\n[physics]\n\n3d/physics_engine="Jolt Physics"\n')),

@@ -1824,7 +1824,9 @@ def cmd_new(cfg, a):
     fw = a.engine if eng.id == "web" and a.engine not in (None, "web") else ("vanilla" if eng.id == "web" else None)
     if not template:
         if eng.id == "godot":
-            steps.append("esqueleto de Godot: " + ", ".join(newgame.scaffold_godot(dest, title, a.dim)))
+            ver = newgame.version_godot(cfg.get("godot", "exe"))
+            steps.append(f"esqueleto de Godot {ver or '4.5 (no encuentro Godot: pon [godot] exe)'}: "
+                         + ", ".join(newgame.scaffold_godot(dest, title, a.dim, ver)))
         elif eng.id == "web":
             steps.append(f"esqueleto web ({fw}, Vite): " + ", ".join(newgame.scaffold_web(dest, title, fw)))
         else:
