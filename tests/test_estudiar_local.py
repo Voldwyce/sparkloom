@@ -289,3 +289,77 @@ def test_il2cppdumper_sin_tecla_y_con_salida_propia(tmp_path, monkeypatch):
     cfg = json.loads((exe.parent / "config.json").read_text(encoding="utf-8"))
     assert cfg == {"DumpMethod": True, "RequireAnyKey": False}
     assert sorted(p.name for p in exe.parent.iterdir()) == ["Il2CppDumper.exe", "config.json"]   # nada más ahí
+def _pck(ruta: Path, archivos: dict, formato: int = 3, cifrado: bool = False) -> Path:
+    """Un .pck de Godot 4 mínimo (formato 2 o 3) con los archivos dados."""
+    import struct
+    flags = (1 if cifrado else 0) | 2   # base relativa
+    nombres = list(archivos)
+    datos = b"".join(archivos[n] for n in nombres)
+    cab = b"GDPC" + struct.pack("<4I", formato, 4, 5 if formato == 3 else 4, 1)
+    fijo = len(cab) + 12 + (8 if formato >= 3 else 64)
+    base = fijo
+    dir_ofs = base + len(datos)
+    entradas, ofs = b"", 0
+    for n in nombres:
+        nb = n.encode() + b"\0" * (4 - len(n) % 4)
+        entradas += struct.pack("<I", len(nb)) + nb + struct.pack("<QQ", ofs, len(archivos[n])) + b"\0" * 16 + \
+            struct.pack("<I", 0)
+        ofs += len(archivos[n])
+    directorio = struct.pack("<I", len(nombres)) + entradas
+    if formato >= 3:
+        cuerpo = cab + struct.pack("<IQ", flags, base) + struct.pack("<Q", dir_ofs) + datos + directorio
+    else:
+        base = fijo + len(directorio)
+        cuerpo = cab + struct.pack("<IQ", flags, base) + b"\0" * 64 + directorio + datos
+    ruta.write_bytes(cuerpo)
+    return ruta
+
+
+@pytest.mark.parametrize("formato", [2, 3])
+def test_lector_de_pck_sin_gdre(tmp_path, monkeypatch, formato):
+    """Sin GDRE Tools: lista el .pck y saca el texto (shaders, listas); los .gdc no se tocan."""
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    (juego / "juego.exe").write_bytes(b"MZ")
+    _pck(juego / "juego.pck", {"assets/cielo.gdshader": b"shader_type canvas_item;\n",
+                               "main/economia.gdc": b"\x01\x02binario", "lista.txt": b"uno\ndos\n"}, formato)
+    info = estudiar.leer_pck(juego / "juego.pck")
+    assert not info["cifrado"] and [a["ruta"] for a in info["archivos"]][0] == "assets/cielo.gdshader"
+    assert estudiar.resumen_pck(info)["scripts_compilados"] == 1
+    monkeypatch.setattr(estudiar, "gdre_exe", lambda: None)
+    r = estudiar.extraer_godot(juego, tmp_path / "estudio")
+    assert r["archivos_texto"] == 2 and "GDRE" in r["aviso"]
+    assert (tmp_path / "estudio" / "texto" / "assets" / "cielo.gdshader").read_bytes() == b"shader_type canvas_item;\n"
+    assert (tmp_path / "estudio" / "texto" / "lista.txt").read_bytes() == b"uno\ndos\n"
+
+
+def test_pck_cifrado_no_se_abre(tmp_path, monkeypatch):
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    _pck(juego / "juego.pck", {"a.txt": b"x"}, 2, cifrado=True)
+    assert estudiar.leer_pck(juego / "juego.pck")["cifrado"]
+    monkeypatch.setattr(estudiar, "gdre_exe", lambda: None)
+    with pytest.raises(HerramientaError, match="cifrado"):
+        estudiar.extraer_godot(juego, tmp_path / "estudio")
+
+
+def test_gdre_comprueba_el_sha256_de_la_release(tmp_path, monkeypatch):
+    import hashlib
+    import io
+    import json as _json
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("gdre_tools.exe", b"x")
+    datos = buf.getvalue()
+    monkeypatch.setattr(estudiar, "EXTERNOS", tmp_path)
+
+    def get_con(digest):
+        info = {"tag_name": "v9", "assets": [{"name": "GDRE_tools-v9-windows.zip", "browser_download_url": "zip",
+                                              "digest": digest}]}
+        return lambda url: datos if url == "zip" else _json.dumps(info).encode()
+    monkeypatch.setattr(estudiar.os, "name", "nt")
+    with pytest.raises(HerramientaError, match="sha256"):
+        estudiar.instalar_gdre(get=get_con("sha256:" + "0" * 64))
+    r = estudiar.instalar_gdre(get=get_con("sha256:" + hashlib.sha256(datos).hexdigest()))
+    assert r["sha256"] == "comprobado"

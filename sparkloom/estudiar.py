@@ -102,6 +102,15 @@ def escanear(objetivo: str, run=subprocess.run) -> dict:
     if carpeta is not None and carpeta.is_dir():
         r.update(inventario(carpeta, r.get("engine", {}).get("key", "native")))
         r["executables"] = ejecutables(carpeta, r.get("executables"))
+        pcks = sorted(carpeta.glob("*.pck"), key=lambda f: -f.stat().st_size)
+        if pcks:   # un juego de Godot exportado es un .exe y un .pck: no está «casi vacío»
+            r["warnings"] = [w for w in r.get("warnings") or [] if "(nearly) empty" not in w]
+            try:
+                r["pck"] = resumen_pck(leer_pck(pcks[0]))
+                if r["pck"]["cifrado"]:
+                    r["warnings"].append("el .pck va cifrado: protección del autor, no se estudia")
+            except (HerramientaError, OSError, ValueError) as e:
+                r["warnings"].append(f"no pude leer {pcks[0].name}: {str(e)[:120]}")
     if r.get("playbook"):
         r["guia"] = str(um_carpeta() / r["playbook"])
     # estudiar nunca escribe, ejecuta ni inyecta nada en la carpeta del juego: siempre es de solo lectura
@@ -455,24 +464,109 @@ def instalar_gdre(get=None) -> dict:
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     z = dest / zips[0]["name"]
-    z.write_bytes(get(zips[0]["browser_download_url"]))
+    datos = get(zips[0]["browser_download_url"])
+    esperado = (zips[0].get("digest") or "").removeprefix("sha256:").lower()
+    if esperado:   # GitHub publica el sha256 de cada archivo de la release: si no coincide, no se instala
+        import hashlib  # noqa: PLC0415
+        real = hashlib.sha256(datos).hexdigest()
+        if real != esperado:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise HerramientaError(f"GDRE Tools: el sha256 no coincide con el de la release ({real} ≠ {esperado})")
+    z.write_bytes(datos)
     with zipfile.ZipFile(z) as zz:
         zz.extractall(dest)
     z.unlink()
     exe = gdre_exe()
     if exe and os.name != "nt":
         exe.chmod(0o755)
-    return {"gdre_tools": str(exe), "version": info.get("tag_name"), "licencia": "MIT (GDRE Tools)"}
+    return {"gdre_tools": str(exe), "version": info.get("tag_name"), "licencia": "MIT (GDRE Tools)",
+            "sha256": "comprobado" if esperado else "la release no publica sha256"}
+
+
+PCK_CIFRADO, PCK_BASE_RELATIVA = 1, 2     # flags del paquete (Godot 4)
+TEXTO_PCK = {".gdshader", ".shader", ".txt", ".json", ".csv", ".cfg", ".gd", ".tscn", ".tres", ".md", ".ini", ".xml",
+             ".yaml", ".yml", ".po", ".dialogue", ".ink"}
+
+
+def leer_pck(ruta: Path) -> dict:
+    """Directorio de un .pck de Godot 4 (formatos 2 y 3) sin herramientas externas: versión, si va cifrado y la lista
+    de archivos con su posición. Si el directorio va cifrado no se intenta abrir: es una protección del autor."""
+    import struct  # noqa: PLC0415
+    with open(ruta, "rb") as f:
+        if f.read(4) != b"GDPC":
+            raise HerramientaError(f"{ruta.name} no es un paquete de Godot (sin cabecera GDPC)")
+        fmt, ma, mi, pa = struct.unpack("<4I", f.read(16))
+        flags, base = (0, 0)
+        if fmt >= 2:
+            flags, base = struct.unpack("<IQ", f.read(12))
+        info = {"formato": fmt, "godot": f"{ma}.{mi}.{pa}", "cifrado": bool(flags & PCK_CIFRADO), "archivos": []}
+        if info["cifrado"]:
+            return info
+        if fmt >= 3:
+            f.seek(struct.unpack("<Q", f.read(8))[0])
+        else:
+            f.read(64)   # 16 enteros reservados
+        rel = base if flags & PCK_BASE_RELATIVA else 0
+        for _ in range(struct.unpack("<I", f.read(4))[0]):
+            n = struct.unpack("<I", f.read(4))[0]
+            nombre = f.read(n).rstrip(b"\0").decode("utf-8", "replace")
+            ofs, tam = struct.unpack("<QQ", f.read(16))
+            f.read(16)   # md5
+            fl = struct.unpack("<I", f.read(4))[0] if fmt >= 2 else 0
+            info["archivos"].append({"ruta": nombre, "ofs": ofs + rel, "tam": tam, "cifrado": bool(fl & 1)})
+    return info
+
+
+def resumen_pck(info: dict) -> dict:
+    """Qué hay dentro por tipo: lo que se lee ya (texto) y lo que pide GDRE Tools (scripts .gdc, escenas .scn...)."""
+    from collections import Counter  # noqa: PLC0415
+    tipos = Counter(Path(a["ruta"]).suffix.lower() or "(sin extensión)" for a in info.get("archivos", []))
+    return {"godot": info["godot"], "cifrado": info["cifrado"], "archivos": len(info.get("archivos", [])),
+            "por_tipo": dict(tipos.most_common(15)),
+            "scripts_compilados": tipos.get(".gdc", 0), "texto_legible": sum(tipos.get(e, 0) for e in TEXTO_PCK)}
+
+
+def extraer_texto_pck(ruta: Path, info: dict, dest: Path) -> list[str]:
+    """Copia a dest los archivos que ya son texto (shaders, listas, datos, scripts sin compilar)."""
+    out = []
+    with open(ruta, "rb") as f:
+        for a in info["archivos"]:
+            if a["cifrado"] or Path(a["ruta"]).suffix.lower() not in TEXTO_PCK:
+                continue
+            f.seek(a["ofs"])
+            datos = f.read(a["tam"])
+            d = dest / a["ruta"].replace("res://", "").lstrip("/")
+            d.parent.mkdir(parents=True, exist_ok=True)
+            d.write_bytes(datos)
+            out.append(str(d.relative_to(dest)))
+    return out
 
 
 def extraer_godot(carpeta: Path, dest: Path, run=subprocess.run) -> dict:
-    exe = gdre_exe()
-    if exe is None:
-        raise HerramientaError("Falta GDRE Tools: sparkloom herramienta gdre")
     pck = sorted(carpeta.glob("*.pck"), key=lambda f: -f.stat().st_size) or \
         sorted(carpeta.glob("*.exe"), key=lambda f: -f.stat().st_size)
     if not pck:
         raise HerramientaError("No hay .pck ni .exe con el juego")
+    exe = gdre_exe()
+    info = None
+    if pck[0].suffix.lower() == ".pck":
+        try:
+            info = leer_pck(pck[0])
+        except HerramientaError:
+            info = None
+    if info and info["cifrado"]:
+        raise HerramientaError(f"{pck[0].name} va cifrado (Godot {info['godot']}): es una protección del autor y no "
+                               "se estudia; elige otro juego")
+    if exe is None:
+        if info is None:
+            raise HerramientaError("Falta GDRE Tools: sparkloom herramienta gdre")
+        texto = extraer_texto_pck(pck[0], info, dest / "texto")
+        (dest / "contenido_pck.json").write_text(json.dumps(info["archivos"], ensure_ascii=False, indent=1),
+                                                 encoding="utf-8")
+        return {"metodo": "lector propio de .pck (sin GDRE Tools): lista y archivos de texto", "origen": str(pck[0]),
+                "pck": resumen_pck(info), "texto": str(dest / "texto"), "archivos_texto": len(texto),
+                "lista": str(dest / "contenido_pck.json"),
+                "aviso": "los scripts (.gdc) y escenas binarias necesitan GDRE Tools: sparkloom herramienta gdre"}
     out = dest / "proyecto"
     p = run([str(exe), "--headless", f"--recover={pck[0]}", f"--output={out}"], capture_output=True, text=True,
             errors="replace", timeout=3600)

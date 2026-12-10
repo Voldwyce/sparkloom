@@ -27,7 +27,10 @@ description: Estudia cómo está hecho otro juego (motor, código, datos, sistem
    motor, anti-cheat, rutas y `guia` (léela con Read: explica cómo está montado ese tipo de juego).
 3. Antes de abrir nada: `sparkloom estudiar notas "<juego o técnica>"` por si alguien ya lo documentó.
 4. Extraer: `sparkloom estudiar extraer "<juego>"`. Automático en LÖVE (Lua), RPG Maker MV/MZ, Electron/NW.js,
-   Godot (proyecto recuperado) y Unity Mono / XNA / .NET (C# decompilado). En el resto devuelve `manual` con las
+   Godot (proyecto recuperado) y Unity Mono / XNA / .NET (C# decompilado). En Godot sin GDRE Tools, el lector de
+   `.pck` propio lista el paquete y saca lo que ya es texto (shaders, listas, datos); los scripts `.gdc` necesitan
+   GDRE. Un `.pck` **cifrado** no se abre ni se busca su clave: es una protección del autor, elige otro juego.
+   En el resto devuelve `manual` con las
    herramientas de su guía:
    - Unity IL2CPP: Il2CppDumper o Cpp2IL (tipos y nombres), AssetRipper para escenas y prefabs.
    - Unreal: FModel para assets y datos; UE4SS para ver objetos en vivo (solo juegos sin anti-cheat).
