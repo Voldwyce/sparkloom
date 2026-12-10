@@ -38,7 +38,7 @@ DEFAULTS = {
     "out_dir": "out",
     "profile": "",
     "comfy": {"url": "http://127.0.0.1:8188", "output_dir": "", "timeout_s": 1800,
-              "mesh_subfolder": "3d"},
+              "mesh_subfolder": "3d", "motor_3d": "pixal3d"},  # pixal3d | trellis2 (TRELLIS.2 oscurece la textura)
     "blender": {"exe": "blender"},
     "aseprite": {"exe": "aseprite"},
     "animations": {"library": ""},

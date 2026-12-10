@@ -178,7 +178,9 @@ def gen_views(cfg, image: Path, kind: str, name: str) -> dict:
     return out
 
 
-def gen_mesh(cfg, image: Path, name: str, n: int = 1, views: dict | None = None) -> list[Path]:
+def gen_mesh(cfg, image: Path, name: str, n: int = 1, views: dict | None = None,
+             motor: str | None = None) -> list[Path]:
+    motor = motor or cfg.get("comfy", "motor_3d") or "pixal3d"
     d = workdir(cfg, name) / "raw"
     d.mkdir(exist_ok=True)
     c = comfy_client(cfg)
@@ -190,10 +192,12 @@ def gen_mesh(cfg, image: Path, name: str, n: int = 1, views: dict | None = None)
             imgs = {"SPARKLOOM_IMAGE_SIDE": c.upload_image(Path(views["side"])),
                     "SPARKLOOM_IMAGE_BACK": c.upload_image(Path(views["back"]))}
             files += run_wf(cfg, c, "trellis2_mv", d, (".glb", ".gltf", ".obj", ".ply"), "raw",
-                            image=up, images=imgs)
+                            image=up, images=imgs, motor_3d=motor)
         else:
-            files += run_wf(cfg, c, "trellis2", d, (".glb", ".gltf", ".obj", ".ply"), "raw", image=up)
-    log(d.parent, "model3d", {"image": str(image), "multiview": use_mv, "meshes": [str(f) for f in files]})
+            files += run_wf(cfg, c, "trellis2", d, (".glb", ".gltf", ".obj", ".ply"), "raw", image=up,
+                            motor_3d=motor)
+    log(d.parent, "model3d", {"image": str(image), "multiview": use_mv, "motor": motor,
+                              "meshes": [str(f) for f in files]})
     return files
 
 
@@ -689,7 +693,7 @@ def cmd_model3d(cfg, a):
     views = None
     if a.side and a.back:
         views = {"side": a.side, "back": a.back}
-    files = gen_mesh(cfg, img, name, a.n, views)
+    files = gen_mesh(cfg, img, name, a.n, views, getattr(a, "motor", None))
     say({"name": name, "meshes": [str(f) for f in files]})
 
 
@@ -1989,6 +1993,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--n", type=int, default=1, help="variantes (semillas distintas)")
     s.add_argument("--side", help="vista lateral (con workflow trellis2_mv)")
     s.add_argument("--back", help="vista trasera (con workflow trellis2_mv)")
+    s.add_argument("--motor", choices=list(comfy.MOTORES_3D),
+                   help="modelo de la plantilla Pixal3D & TRELLIS.2 (por defecto [comfy] motor_3d = pixal3d: "
+                        "colores fieles; trellis2 oscurece la textura)")
     s.set_defaults(fn=cmd_model3d)
 
     s = sp.add_parser("process", help="malla en bruto -> asset limpio para Godot (Blender)")

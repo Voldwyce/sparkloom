@@ -9,6 +9,7 @@ url = "http://127.0.0.1:8188"
 output_dir = "C:/ComfyUI/output"
 timeout_s = 1800
 mesh_subfolder = "3d"      # subcarpeta de input/ donde Sparkloom sube las mallas a riggear
+motor_3d = "pixal3d"       # pixal3d (colores fieles) | trellis2 (oscurece la textura, sobre todo la piel)
 
 [blender]
 exe = "C:/Program Files/Blender Foundation/Blender 4.5/blender.exe"

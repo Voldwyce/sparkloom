@@ -49,7 +49,9 @@ Sparkloom usa **todos** los `pixel_*` que existan: genera con cada uno y te los 
 
 ### `trellis2_api.json` (imagen -> 3D)
 - ComfyUI actualizado (TRELLIS.2 nativo desde la v0.34).
-- *Templates* > **"Pixal3D & TRELLIS.2: Image to Model"** > nodo **Boolean (Switch to Trellis2)** = `true`.
+- *Templates* > **"Pixal3D & TRELLIS.2: Image to Model"**. Da igual cómo dejes el nodo **Boolean (Switch to Trellis2)**:
+  Sparkloom lo pone según `[comfy] motor_3d` (por defecto `pixal3d`, o `model3d --motor trellis2`). Con TRELLIS.2 la
+  textura sale oscura y cambia de tono en zonas claras (piel marrón o roja en personajes); Pixal3D (MIT) la respeta.
 - Título `SPARKLOOM_IMAGE` en el *Load Image*.
 - Si Sparkloom no encuentra el GLB, pon la carpeta `output` de ComfyUI en `sparkloom.toml > [comfy] output_dir`.
 

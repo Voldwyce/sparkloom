@@ -68,6 +68,38 @@ def find(wf: dict, marker: str) -> list[str]:
     return [nid for nid, n in wf.items() if _title(n).startswith(marker)]
 
 
+MOTORES_3D = ("pixal3d", "trellis2")
+
+
+def elegir_motor_3d(wf: dict, motor: str) -> str | None:
+    """Plantilla «Pixal3D & TRELLIS.2: Image to Model»: un booleano elige entre los dos modelos (UNETLoader).
+    Lo pone para el motor pedido y devuelve el motor elegido (None si el workflow no tiene ese interruptor).
+    Pixal3D da colores fieles a la imagen; TRELLIS.2 oscurece y cambia el tono de zonas claras como la piel."""
+    if motor not in MOTORES_3D:
+        raise ComfyError(f"Motor 3D desconocido: {motor} (usa {' o '.join(MOTORES_3D)})")
+
+    def unet(ref) -> str:
+        if isinstance(ref, list) and ref and str(ref[0]) in wf:
+            n = wf[str(ref[0])]
+            if n.get("class_type") == "UNETLoader":
+                return str(n["inputs"].get("unet_name", "")).lower()
+        return ""
+
+    for n in wf.values():
+        ins = n.get("inputs", {})
+        if n.get("class_type") != "ComfySwitchNode" or not isinstance(ins.get("switch"), list):
+            continue
+        t, f = unet(ins.get("on_true")), unet(ins.get("on_false"))
+        if not t or not f or ("pixal" in t) == ("pixal" in f):
+            continue
+        sw = wf.get(str(ins["switch"][0]), {})
+        if "value" not in sw.get("inputs", {}):
+            continue
+        sw["inputs"]["value"] = ("pixal" in t) == (motor == "pixal3d")
+        return motor
+    return None
+
+
 def markers(wf: dict) -> set[str]:
     return {t.split()[0] for n in wf.values() if (t := _title(n)).startswith("SPARKLOOM_")}
 
@@ -98,10 +130,13 @@ def _drop_downstream(wf: dict, roots: list[str]) -> None:
 
 def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
           width=None, height=None, batch=None, mesh=None, images: dict | None = None,
-          lora: tuple[str, float] | None = None, fields: dict | None = None, mesh_abs: str | None = None) -> dict:
+          lora: tuple[str, float] | None = None, fields: dict | None = None, mesh_abs: str | None = None,
+          motor_3d: str | None = None) -> dict:
     """images: {"SPARKLOOM_IMAGE_SIDE": "nombre_subido.png", ...} para workflows de varias vistas.
     mesh: ruta de la malla relativa a input/ de ComfyUI; mesh_abs: la misma, absoluta (nodos que piden ruta completa)."""
     wf = json.loads(json.dumps(wf))  # copia profunda
+    if motor_3d:
+        elegir_motor_3d(wf, motor_3d)
     if prompt is not None:
         ids = find(wf, "SPARKLOOM_PROMPT")
         if not ids:
