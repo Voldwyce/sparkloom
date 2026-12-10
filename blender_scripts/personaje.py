@@ -7,7 +7,8 @@ Modos (args JSON, "modo"):
            sus paquetes de assets, si están instalados: {"assets": [["hair", "long01.mhclo"], ["clothes", "..."]]}.
 - "kit":   lo mismo desde un personaje ya riggeado (GLB/FBX): cuerpo = la malla más grande, el resto son prendas.
 - "vestir": ajusta una prenda sin rig (GLB/OBJ generado o modelado) al cuerpo de un kit: la empuja fuera del cuerpo,
-           le copia los pesos del cuerpo más cercano y la exporta con el mismo esqueleto.
+           le copia los pesos del cuerpo más cercano y la exporta con el mismo esqueleto. Con "encajar" la coloca
+           antes en la zona de su ranura (escala y posición; encaje.py), para prendas que salen en el origen.
 Salida: <out_dir>/<nombre>_base.glb (esqueleto + cuerpo por zonas), <nombre>_<prenda>.glb y <nombre>_kit.json."""
 import importlib
 import json
@@ -566,6 +567,13 @@ def modo_kit(a: dict) -> dict:
                         a.get("licencia", "la del personaje de origen"))
 
 
+def hueso_cabeza(arm):
+    """El hueso de la cabeza (Head, mixamorig:Head, head...): el más bajo de la zona cabeza que se llama head."""
+    hs = [b for b in arm.data.bones if "head" in b.name.lower() and zona_hueso(b.name) == "cabeza"
+          and not any(k in b.name.lower() for k in ("end", "front", "top", "eye", "jaw"))]
+    return min(hs, key=lambda b: b.head_local.z) if hs else None
+
+
 def modo_vestir(a: dict) -> dict:
     """Prenda sin rig -> prenda del kit: misma escala y posición que el cuerpo base (T-pose o A-pose del kit)."""
     fc.reset_scene()
@@ -597,6 +605,24 @@ def modo_vestir(a: dict) -> dict:
             prenda.shape_key_remove(k)
         prenda.shape_key_clear()
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    encajada = None
+    ranura_pedida = a.get("ranura") or ranura("", [], prenda.name)
+    if a.get("encajar"):   # prenda suelta (en el origen y a cualquier tamaño): a su zona del cuerpo
+        import encaje
+        zonas_r = encaje.ZONAS_RANURA.get(ranura_pedida, ("torso",))
+        zona_vs = [tuple(p.matrix_world @ v.co) for p in cuerpo_partes
+                   if p.name[len("cuerpo_"):].split("_r")[0].split(".")[0] in zonas_r for v in p.data.vertices]
+        prenda_vs = [tuple(v.co) for v in prenda.data.vertices]
+        if a.get("encajar") == "siempre" or encaje.hace_falta(zona_vs, prenda_vs, ranura_pedida):
+            h = hueso_cabeza(arm)   # su arranque: centro del cráneo aunque haya coleta o moño
+            eje = tuple(arm.matrix_world @ h.head_local) if h else None
+            esc, (dx, dy, dz) = encaje.encaje(zona_vs, prenda_vs, ranura_pedida, a.get("ancho"), eje,
+                                              altura(cuerpo_partes))
+            for v in prenda.data.vertices:
+                v.co = Vector((v.co.x * esc + dx, v.co.y * esc + dy, v.co.z * esc + dz))
+            prenda.data.update()
+            encajada = {"ranura": ranura_pedida, "zonas": list(zonas_r), "escala": round(esc, 4),
+                        "desplazamiento": [round(dx, 4), round(dy, 4), round(dz, 4)]}
     # un solo cuerpo para medir y copiar pesos
     copias = []
     for p in cuerpo_partes:
@@ -633,6 +659,10 @@ def modo_vestir(a: dict) -> dict:
     for g in list(prenda.vertex_groups):
         if g.name not in huesos:
             prenda.vertex_groups.remove(g)
+    if ranura_pedida == "cabeza" and (h := hueso_cabeza(arm)):   # sombrero o casco: rígido, solo con la cabeza
+        for g in list(prenda.vertex_groups):
+            prenda.vertex_groups.remove(g)
+        prenda.vertex_groups.new(name=h.name).add(range(len(prenda.data.vertices)), 1.0, "REPLACE")
     prenda.parent = arm
     mod = prenda.modifiers.new("Armature", "ARMATURE")
     mod.object = arm
@@ -657,7 +687,7 @@ def modo_vestir(a: dict) -> dict:
         with open(kit_f, "w", encoding="utf-8") as f:
             json.dump(kit, f, ensure_ascii=False, indent=2)
     return {"prenda": item, "glb": ruta, "kit": kit_f if os.path.isfile(kit_f) else None,
-            "vertices_empujados": empujados, "holgura_m": round(holgura, 4)}
+            "vertices_empujados": empujados, "holgura_m": round(holgura, 4), "encajada": encajada}
 
 
 def piezas_por_zona(partes: list) -> tuple:

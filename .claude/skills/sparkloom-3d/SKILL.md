@@ -185,7 +185,10 @@ Límite conocido: tela contra tela no se resuelve (los calcetines de `shoes01/02
      `sparkloom personaje kit <riggeado.glb> --nombre heroe --godot` (cuerpo = la malla más grande).
 2. Prendas nuevas: genérala **sobre el cuerpo base** (misma pose y tamaño: usa una vista del cuerpo como imagen de
    entrada) y `sparkloom personaje vestir <prenda.glb> --nombre heroe [--ranura torso] --godot`: la saca fuera del
-   cuerpo, le copia los pesos y dice qué zonas tapa. Revisa con `sparkloom qa` y mirando las vistas.
+   cuerpo, le copia los pesos y dice qué zonas tapa. Si la prenda sale suelta (Meshy o TRELLIS la dejan en el origen
+   y a otro tamaño), la coloca sola en la zona de su ranura; `--encajar` lo fuerza y `--ancho` dice cuánto más ancha
+   que la zona (sombrero de ala ancha: `--ranura cabeza --ancho 2.5`). Lo de la cabeza va rígido, solo con ese hueso.
+   Revisa con `sparkloom qa` y mirando las vistas.
    Revisa el personaje en el motor, no solo en las vistas de Blender (Godot ignora los pesos de shape keys del glTF;
    el kit ya los hornea).
 3. En Godot: nodo `SparkloomPersonaje` (`kit_path` = el `_kit.json`): `poner(id)`, `quitar(ranura)`, `siguiente()`,

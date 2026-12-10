@@ -269,7 +269,8 @@ def cmd_personaje(cfg, a):
         if not a.archivo:
             raise SystemExit("Dime la prenda: sparkloom personaje vestir <archivo.glb> --nombre <kit>")
         args = {"modo": "vestir", "base": str(base.resolve()), "prenda": str(Path(a.archivo).resolve()),
-                "nombre": a.nombre, "id": a.id, "ranura": a.ranura, "holgura": a.holgura}
+                "nombre": a.nombre, "id": a.id, "ranura": a.ranura, "holgura": a.holgura,
+                "encajar": "siempre" if a.encajar else "si_hace_falta", "ancho": a.ancho}
     args["out_dir"] = str(out.resolve())
     res = blender.run(exe, "personaje.py", args)
     if "error" in res:
@@ -282,9 +283,10 @@ def cmd_personaje(cfg, a):
                                                       "out_dir": str((out / "preview").resolve()), "size": 768})
         res["vistas"] = r.get("vistas", [])
         res["vestido"] = r.get("vestido")
-    res["siguiente"] = ("mira las vistas con Read; prendas nuevas: genera la prenda (Meshy/TRELLIS) en la pose y "
-                        "tamaño del cuerpo base y `sparkloom personaje vestir <prenda.glb> --nombre "
-                        f"{a.nombre} --godot`; en Godot, abre {a.nombre}_creador.tscn")
+    res["siguiente"] = ("mira las vistas con Read; prendas nuevas: genera la prenda (Meshy/TRELLIS) en la pose del "
+                        "cuerpo base y `sparkloom personaje vestir <prenda.glb> --nombre "
+                        f"{a.nombre} --ranura <ranura> --godot` (la coloca sola en su zona; un sombrero de ala ancha, "
+                        f"--ancho 2.5); en Godot, abre {a.nombre}_creador.tscn")
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
@@ -522,6 +524,11 @@ def add_parsers(sp):
     s.add_argument("--id", help="vestir: nombre de la prenda")
     s.add_argument("--ranura", choices=["pelo", "torso", "piernas", "cuerpo_entero", "calzado", "manos", "cabeza", "accesorio"])
     s.add_argument("--holgura", type=float, default=0.006, help="vestir: separación de la tela (fracción de la altura)")
+    s.add_argument("--encajar", action="store_true",
+                   help="vestir: coloca la prenda en la zona de su ranura aunque parezca puesta (sin esto, solo si "
+                        "está lejos o a otra escala, como lo que sale de Meshy o TRELLIS)")
+    s.add_argument("--ancho", type=float,
+                   help="vestir: ancho de la prenda / ancho de la zona al encajar (sombrero de ala ancha: 2.5)")
     s.add_argument("--out")
     s.add_argument("--godot", action="store_true", help="instálalo en el proyecto con el script y una escena de creador")
     s.set_defaults(fn=cmd_personaje)
