@@ -17,24 +17,19 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from .config import checkout_principal
+
 REPO = Path(__file__).resolve().parent.parent
 
 
 def _externos(repo: Path = REPO) -> Path:
-    """externos/ está fuera de git: en un worktree (p. ej. .claude/worktrees/<x>) no existe y se usa la del checkout
-    principal, que se saca del archivo .git del worktree (gitdir: <principal>/.git/worktrees/<x>)."""
+    """externos/ está fuera de git: en un worktree no existe y se usa la del checkout principal (si el worktree tiene
+    la suya, manda la suya)."""
     propio = repo / "externos"
-    git = repo / ".git"
-    if propio.is_dir() or not git.is_file():
+    if propio.is_dir():
         return propio
-    m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8", errors="replace").strip())
-    if m:
-        principal = Path(m.group(1).strip())
-        if not principal.is_absolute():
-            principal = (repo / principal).resolve()
-        if principal.parent.name == "worktrees" and (principal.parents[2] / "externos").is_dir():
-            return principal.parents[2] / "externos"
-    return propio
+    principal = checkout_principal(repo) / "externos"
+    return principal if principal.is_dir() else propio
 
 
 EXTERNOS = _externos()

@@ -5,6 +5,7 @@ pasar por `sparkloom pixellab --si`. Este hook hace que Claude Code pregunte sie
 apunta la petición en registro/gastos.jsonl (coste desconocido: el saldo real, con `sparkloom pixellab saldo`).
 Solo usa la biblioteca estándar. Si algo falla, no bloquea nada."""
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -12,6 +13,20 @@ from pathlib import Path
 GRATIS = ("get_", "list_", "wait_for_", "search_", "view_", "delete_", "vfx_workbench", "pixelart_workbench",
           "reduce_colors", "correct_pixelart")
 PREFIJOS = {"mcp__pixellab__": "pixellab"}
+
+
+def _repo() -> Path:
+    """El checkout principal, también si el hook corre desde un worktree: un solo registro de gastos."""
+    repo = Path(__file__).resolve().parent.parent
+    git = repo / ".git"
+    if git.is_file():
+        m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8", errors="replace").strip())
+        if m:
+            gitdir = Path(m.group(1).strip())
+            gitdir = gitdir if gitdir.is_absolute() else (repo / gitdir).resolve()
+            if gitdir.parent.name == "worktrees" and gitdir.parents[1].name == ".git":
+                return gitdir.parents[2]
+    return repo
 
 
 def main() -> int:
@@ -27,7 +42,7 @@ def main() -> int:
     if accion.startswith(GRATIS):
         return 0
     try:
-        reg = Path(__file__).resolve().parent.parent / "registro"
+        reg = _repo() / "registro"
         reg.mkdir(exist_ok=True)
         with open(reg / "gastos.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "servicio": servicio, "accion": f"mcp:{accion}",

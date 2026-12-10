@@ -363,3 +363,43 @@ def test_gdre_comprueba_el_sha256_de_la_release(tmp_path, monkeypatch):
         estudiar.instalar_gdre(get=get_con("sha256:" + "0" * 64))
     r = estudiar.instalar_gdre(get=get_con("sha256:" + hashlib.sha256(datos).hexdigest()))
     assert r["sha256"] == "comprobado"
+
+
+def test_registro_de_gastos_del_checkout_principal_en_un_worktree(tmp_path):
+    from sparkloom.config import checkout_principal
+    principal = tmp_path / "sparkloom"
+    (principal / ".git" / "worktrees" / "x").mkdir(parents=True)
+    wt = principal / ".claude" / "worktrees" / "x"
+    wt.mkdir(parents=True)
+    (wt / ".git").write_text(f"gitdir: {principal / '.git' / 'worktrees' / 'x'}\n", encoding="utf-8")
+    assert checkout_principal(wt) == principal
+    assert checkout_principal(principal) == principal          # .git es carpeta: no es worktree
+    (wt / ".git").write_text("gitdir: /otra/cosa/.git/modules/sub\n", encoding="utf-8")
+    assert checkout_principal(wt) == wt                         # submódulo u otro caso: se queda donde está
+
+
+def test_config_y_perfiles_del_checkout_principal_en_un_worktree(tmp_path, monkeypatch):
+    """Sin sparkloom.toml ni perfiles propios (son personales, fuera de git), un worktree usa los del principal."""
+    from sparkloom import config
+    principal = tmp_path / "sparkloom"
+    (principal / ".git" / "worktrees" / "x").mkdir(parents=True)
+    (principal / "profiles").mkdir()
+    (principal / "profiles" / "mio.toml").write_text("", encoding="utf-8")
+    (principal / "sparkloom.toml").write_text('[blender]\nexe = "C:/blender.exe"\n', encoding="utf-8")
+    wt = principal / ".claude" / "worktrees" / "x"
+    (wt / "sparkloom").mkdir(parents=True)
+    (wt / "profiles").mkdir()
+    (wt / "profiles" / "_ejemplo.toml").write_text("", encoding="utf-8")
+    (wt / ".git").write_text(f"gitdir: {principal / '.git' / 'worktrees' / 'x'}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SPARKLOOM_PROFILE", raising=False)
+    import importlib.util
+    import shutil
+    import sys
+    shutil.copy(config.__file__, wt / "sparkloom" / "config.py")   # el mismo código, cargado desde el worktree
+    spec = importlib.util.spec_from_file_location("config_en_worktree", wt / "sparkloom" / "config.py")
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "config_en_worktree", mod)
+    spec.loader.exec_module(mod)
+    assert mod.PROFILES == principal / "profiles" and mod.list_profiles() == ["mio"]
+    assert mod.load().get("blender", "exe") == "C:/blender.exe"

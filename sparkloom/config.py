@@ -2,12 +2,37 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+
+
+def checkout_principal(repo: Path = REPO) -> Path:
+    """En un worktree (p. ej. .claude/worktrees/<x>) devuelve el checkout principal, sacado del archivo .git del
+    worktree (gitdir: <principal>/.git/worktrees/<x>); fuera de un worktree, el propio repo. Sirve para lo que está
+    fuera de git y debe ser uno solo para todas las sesiones (externos/, registro/)."""
+    git = repo / ".git"
+    if not git.is_file():
+        return repo
+    m = re.match(r"gitdir:\s*(.+)", git.read_text(encoding="utf-8", errors="replace").strip())
+    if m:
+        gitdir = Path(m.group(1).strip())
+        if not gitdir.is_absolute():
+            gitdir = (repo / gitdir).resolve()
+        if gitdir.parent.name == "worktrees" and gitdir.parents[1].name == ".git":
+            return gitdir.parents[2]
+    return repo
+
+
+# sparkloom.toml y los perfiles son personales (fuera de git): en un worktree se usan los del checkout principal
+PRINCIPAL = checkout_principal(REPO)
 PROFILES = REPO / "profiles"
+if (PRINCIPAL != REPO and (PRINCIPAL / "profiles").is_dir()
+        and not any(not f.name.startswith("_") for f in PROFILES.glob("*.toml"))):
+    PROFILES = PRINCIPAL / "profiles"
 
 DEFAULTS = {
     "out_dir": "out",
@@ -114,7 +139,8 @@ def list_profiles() -> list[str]:
 
 def load(path: str | None = None, profile: str | None = None) -> Config:
     data, src = _merge(DEFAULTS, {}), None
-    candidates = [Path(path)] if path else [Path.cwd() / "sparkloom.toml", REPO / "sparkloom.toml"]
+    candidates = [Path(path)] if path else [Path.cwd() / "sparkloom.toml", REPO / "sparkloom.toml",
+                                                    PRINCIPAL / "sparkloom.toml"]
     for c in candidates:
         if c.is_file():
             with open(c, "rb") as fh:

@@ -23,9 +23,11 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import REPO
+from .config import REPO, checkout_principal
 
-REGISTRO = REPO / "registro"
+# Un solo registro para todas las sesiones: en un worktree, el del checkout principal (ahí escribe también el hook
+# de gasto por MCP).
+REGISTRO = checkout_principal(REPO) / "registro"
 
 SERVICIOS = {
     "meshy": {"env": "MESHY_API_KEY", "url": "https://api.meshy.ai/openapi/v2", "auth": "bearer"},
