@@ -137,7 +137,8 @@ def test_optimizar_escena(tmp_path):
     import subprocess
     subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
     r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")
-    assert r["resumen"]["grupos_multimesh"] == 1 and r["multimesh"][0]["copias"] == 20, r
+    # celdas de 24 m: las cajas de x = 0..22 y de x = 24..38 van en dos MultiMesh (recorte por cámara y LOD)
+    assert r["resumen"]["grupos_multimesh"] == 2 and sorted(m["copias"] for m in r["multimesh"]) == [8, 12], r
     assert r["resumen"]["sin_visibility_range"] == 20 and r["resumen"]["luces_con_sombra"] == 1
     r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn", aplicar=True, fsr=True)
     assert r["guardado"] and r["aplicado"]["objetos_juntados"] == 20, r
@@ -145,8 +146,42 @@ def test_optimizar_escena(tmp_path):
     assert (juego / "nivel.tscn.bak").is_file() and "scaling_3d/mode=1" in (juego / "project.godot").read_text(encoding="utf-8")
     txt = (juego / "nivel.tscn").read_text(encoding="utf-8")
     assert "MultiMeshInstance3D" in txt and "Caja0" not in txt
+    # sin ventana, set_instance_transform no guardaba nada y las cajas acababan todas en el origen
+    assert "buffer = PackedFloat32Array(" in txt and ", 38, 0, " in txt.replace(".0,", ",")
     r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")  # la escena guardada vuelve a cargar
     assert r["resumen"]["grupos_multimesh"] == 0
+
+
+def test_optimizar_escenas_instanciadas(tmp_path):
+    """El caso normal: el mismo GLB de atrezo instanciado muchas veces. Se sustituye entero por MultiMesh, con su
+    posición; una instancia con script se deja como está."""
+    from sparkloom import newgame, optimizar
+    juego = tmp_path / "juego"
+    juego.mkdir()
+    newgame.scaffold_godot(juego, "J", "3d")
+    (juego / "barril.tscn").write_text(
+        '[gd_scene load_steps=2 format=3]\n\n[sub_resource type="CylinderMesh" id="c"]\n\n'
+        '[node name="Barril" type="Node3D"]\n\n[node name="Cuerpo" type="MeshInstance3D" parent="."]\n'
+        'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)\nmesh = SubResource("c")\n', encoding="utf-8")
+    (juego / "mueve.gd").write_text("extends Node3D\n", encoding="utf-8")
+    nodos = [f'[node name="B{i}" parent="Props" instance=ExtResource("1")]\n'
+             f'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, {i * 2}, 0, 3)\n' for i in range(10)]
+    nodos.append('[node name="ConScript" parent="Props" instance=ExtResource("1")]\nscript = ExtResource("2")\n')
+    (juego / "nivel.tscn").write_text(
+        '[gd_scene load_steps=3 format=3]\n\n[ext_resource type="PackedScene" path="res://barril.tscn" id="1"]\n'
+        '[ext_resource type="Script" path="res://mueve.gd" id="2"]\n\n[node name="Nivel" type="Node3D"]\n\n'
+        '[node name="Props" type="Node3D" parent="."]\n'
+        'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)\n\n' + "\n".join(nodos), encoding="utf-8")
+    import subprocess
+    subprocess.run([GODOT, "--headless", "--import", "--path", str(juego)], capture_output=True, timeout=300)
+    r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn")
+    assert r["resumen"]["instancias_de_atrezo"] == 10 and r["multimesh"][0]["copias"] == 10, r
+    r = optimizar.optimizar(GODOT, juego, "res://nivel.tscn", aplicar=True)
+    assert r["aplicado"]["instancias_sustituidas"] == 10 and r["guardado"], r
+    txt = (juego / "nivel.tscn").read_text(encoding="utf-8").replace(".0,", ",")
+    assert '"B0"' not in txt and "ConScript" in txt
+    # B9 respecto a Props: x = 18, y = 0.5 (la malla va subida dentro del barril), z = 3
+    assert "1, 0, 0, 18, 0, 1, 0, 0.5, 0, 0, 1, 3" in txt, txt[-800:]
 
 
 

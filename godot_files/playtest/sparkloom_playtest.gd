@@ -25,7 +25,8 @@ extends Node
 ##                                              y cajas de los nodos del grupo "comprobar_solapes" entre sí
 ##   {"sonido": "cajon", "dentro_de": 0.5}      debe empezar a sonar un audio con ese nombre desde el paso anterior
 ## Rendimiento: mide cada fotograma (sin los "calentamiento" segundos de carga ni los pasos de captura) y lo deja en
-## "rendimiento" (FPS medio, mínimo por segundo, 1 % más lento, tirones > 33 ms con su paso). Sparkloom lo compara con
+## "rendimiento" (FPS medio, mínimo por segundo, 1 % más lento, tirones > 33 ms con su paso; y el máximo por fotograma
+## de llamadas de dibujo, objetos y triángulos, que no cambia aunque otro programa esté usando la GPU). Sparkloom lo compara con
 ## [presupuesto] fps_min / tirones_max del guion.
 
 var _out_dir := ""
@@ -48,6 +49,7 @@ var _segundos := {}                # segundo -> fotogramas
 var _tirones: Array = []
 var _paso := ""
 var _paso_t := 0.0
+var _dibujo := {"llamadas": 0, "objetos": 0, "triangulos": 0}   # máximo por fotograma (no depende de la GPU)
 var _paso_anterior_t := 0.0
 # sonido
 var _audios: Array = []
@@ -151,6 +153,10 @@ func _cada_fotograma() -> void:
 		_segundos[s] = _segundos.get(s, 0) + 1
 		if ms > 33.3 and _tirones.size() < 200:
 			_tirones.append({"t": snappedf(t, 0.01), "ms": snappedf(ms, 0.1), "paso": _paso})
+		for k in [["llamadas", Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME],
+				["objetos", Performance.RENDER_TOTAL_OBJECTS_IN_FRAME],
+				["triangulos", Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME]]:
+			_dibujo[k[0]] = maxi(_dibujo[k[0]], int(Performance.get_monitor(k[1])))
 	_ultimo_us = ahora
 	_vigilar_audio(t)
 
@@ -195,7 +201,8 @@ func _resumen_rendimiento() -> Dictionary:
 		"fps_min": por_segundo.min() if por_segundo.size() > 0 else null,
 		"fps_1pc": snappedf(1000.0 / p99, 0.1) if p99 > 0.0 else null,
 		"peor_ms": snappedf(_peor_ms, 0.1), "tirones": _tirones.size(), "lista_tirones": _tirones,
-		"calentamiento": _calentamiento}
+		"calentamiento": _calentamiento, "llamadas_dibujo": _dibujo["llamadas"], "objetos_dibujados": _dibujo["objetos"],
+		"triangulos_dibujados": _dibujo["triangulos"]}
 
 
 # ------------------------------------------------------------------ modo escenario

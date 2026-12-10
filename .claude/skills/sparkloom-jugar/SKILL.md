@@ -54,11 +54,15 @@ Estado en `docs/vision/ESTADO.md` (vuelta k/N, puntuaciones, defectos abiertos) 
 
 `sparkloom rendimiento <escena.tscn>` dice qué cuesta: mallas, superficies (≈ llamadas de dibujo), triángulos, luces
 con sombra, objetos repetidos y pequeños, oclusores, texturas enormes y modelos importados sin LOD.
-`--aplicar` arregla lo seguro (deja `<escena>.bak`): repetidos → MultiMesh, pequeños → dejan de dibujarse a 40–90 m
-con fundido, LOD encendido en los .import. `--fsr` activa FSR al 77 % (más FPS, algo menos nítido: pregunta).
+`--aplicar` arregla lo seguro (deja `<escena>.bak`): repetidos → MultiMesh por celdas de 24 m (también las escenas
+de atrezo instanciadas, un GLB repetido: solo mallas, sin scripts, cuerpos ni luces, se sustituyen enteras),
+pequeños → dejan de dibujarse a 40–90 m con fundido, LOD encendido en los .import. `--fsr` activa FSR al 77 % (más FPS, algo menos nítido: pregunta).
 Lo que pide criterio, propónlo: dejar la sombra solo en las luces importantes, oclusores en interiores y ciudades
 (OccluderInstance3D + "Bake Occluders" en el editor), luz horneada (`sparkloom lightmap`) y bajar texturas.
-Mide siempre antes y después con `sparkloom playtest` (rendimiento) y enseña los números al usuario.
+Mide siempre antes y después con `sparkloom playtest` (rendimiento) y enseña los números al usuario. Si la GPU
+está ocupada (ComfyUI generando), el FPS sale ruidoso: compara `objetos_dibujados`, `llamadas_dibujo` y
+`triangulos_dibujados`, que no dependen de eso. Godot 4.7 ya agrupa por su cuenta las mallas iguales, así que el
+MultiMesh baja sobre todo objetos y triángulos, no tanto llamadas de dibujo.
 Godot ya hace solo el frustum culling (no dibuja lo que está fuera de cámara) y el LOD automático de mallas.
 
 ## Grabar
