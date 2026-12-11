@@ -305,3 +305,37 @@ def test_link_profile_and_naming(ccgs_proj, tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "NAMING", "snake")
     monkeypatch.setattr(cli, "SEP", "_")
     assert cli.slugify("Metal door-slam") == "metal_door_slam"
+
+
+def test_playtest_ventana_sin_foco(tmp_path):
+    """Por defecto la ventana no roba el foco (override.cfg temporal), sale en una esquina y suelta el ratón."""
+    proj = tmp_path / "juego"
+    proj.mkdir()
+    assert playtest.posicion_esquina("1280x720", (1920, 1080)) == "630,300"
+    assert playtest.posicion_esquina("raro", (1920, 1080)) is None
+    # sin override previo: se crea y se borra
+    with playtest.ventana_sin_foco(proj):
+        txt = (proj / "override.cfg").read_text(encoding="utf-8")
+        assert txt.startswith(playtest.MARCA_OVERRIDE) and "window/size/no_focus=true" in txt
+    assert not (proj / "override.cfg").exists()
+    # con override del juego: se conserva dentro y vuelve igual al acabar, aunque falle la prueba
+    (proj / "override.cfg").write_text("[application]\n\nconfig/name=\"X\"\n", encoding="utf-8")
+    try:
+        with playtest.ventana_sin_foco(proj):
+            assert 'config/name="X"' in (proj / "override.cfg").read_text(encoding="utf-8")
+            raise RuntimeError("se corta")
+    except RuntimeError:
+        pass
+    assert (proj / "override.cfg").read_text(encoding="utf-8") == "[application]\n\nconfig/name=\"X\"\n"
+    assert not (proj / "override.cfg.sparkloom").exists()
+    # si una prueba anterior se quedó a medias, se limpia sola
+    playtest.poner_override(proj)
+    playtest.restaurar_override(proj)
+    assert (proj / "override.cfg").read_text(encoding="utf-8") == "[application]\n\nconfig/name=\"X\"\n"
+    # con_foco: nada de override ni --position
+    with playtest.ventana_sin_foco(proj, activo=False):
+        assert playtest.MARCA_OVERRIDE not in (proj / "override.cfg").read_text(encoding="utf-8")
+    cmd = playtest.command("godot", proj, Path("/s.json"), sin_foco=False)
+    assert "--position" not in cmd
+    gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text(encoding="utf-8")
+    assert "raton_libre" in gd and "--sparkloom-raton-libre" in gd and "MOUSE_MODE_VISIBLE" in gd

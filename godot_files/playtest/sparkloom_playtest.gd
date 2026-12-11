@@ -69,6 +69,9 @@ func _ready() -> void:
 			control_port = int(arg.substr("--sparkloom-control=".length()))
 		elif arg.begins_with("--sparkloom-out="):
 			_out_dir = arg.substr("--sparkloom-out=".length())
+		elif arg == "--sparkloom-raton-libre":
+			_soltar_raton()
+			get_tree().process_frame.connect(_soltar_raton)
 	if scenario_path.is_empty() and control_port == 0:
 		set_process(false)
 		return
@@ -97,6 +100,11 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	_calentamiento = float(data.get("presupuesto", {}).get("calentamiento", 3.0))
 	_hist.resize(1000)
+	if data.get("raton_libre", false):
+		# El juego puede capturar el ratón (1ª persona): en una prueba eso deja a quien usa el PC sin
+		# ratón. Lo soltamos cada fotograma; los pasos entran con parse_input_event y no lo necesitan.
+		_soltar_raton()
+		get_tree().process_frame.connect(_soltar_raton)
 	get_tree().process_frame.connect(_cada_fotograma)
 	print("SPARKLOOM_PLAYTEST start")
 	_run.call_deferred(data.get("steps", []))
@@ -442,6 +450,11 @@ func _caja_global(n: Node) -> AABB:
 		total = b if primero else total.merge(b)
 		primero = false
 	return total
+
+
+func _soltar_raton() -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _key(code: Key, pressed: bool) -> void:

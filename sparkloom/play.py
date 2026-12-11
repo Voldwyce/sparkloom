@@ -65,10 +65,17 @@ class GodotBackend:
         project = Path(cfg["project"])
         playtest.install(project)
         port = _free_port()
-        self.proc = subprocess.Popen([cfg.get("exe", "godot"), "--path", str(project), "--resolution",
-                                      cfg.get("resolution", "1280x720"), "--", f"--sparkloom-control={port}",
-                                      f"--sparkloom-out={out}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True, errors="replace")
+        res = cfg.get("resolution", "1280x720")
+        # sin foco, en una esquina y con el ratón libre (ver playtest.ventana_sin_foco), salvo "con_foco"
+        self.project, self.sin_foco = project, not cfg.get("con_foco", False)
+        pos = playtest.posicion_esquina(res) if self.sin_foco else None
+        if self.sin_foco:
+            playtest.poner_override(project)
+        self.proc = subprocess.Popen([cfg.get("exe", "godot"), "--path", str(project), "--resolution", res,
+                                      *(["--position", pos] if pos else []),
+                                      "--", f"--sparkloom-control={port}", f"--sparkloom-out={out}",
+                                      *(["--sparkloom-raton-libre"] if self.sin_foco else [])],
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         self.log: list[str] = []
         threading.Thread(target=self._read, daemon=True).start()
         self.sock = None
@@ -110,6 +117,9 @@ class GodotBackend:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+        if self.sin_foco:
+            from . import playtest
+            playtest.restaurar_override(self.project)
 
 
 # ------------------------------------------------------------------ servidor de la sesión

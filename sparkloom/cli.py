@@ -1702,7 +1702,8 @@ def cmd_playtest(cfg, a):
                                    headers={"Content-Type": "application/json"}), timeout=10).read()
             aviso_gpu = "ComfyUI liberado (modelos descargados de la GPU) antes de medir"
         res = playtest.run(cfg.get("godot", "exe") or "godot", proj, scen, out, movie=movie, timeout=a.timeout,
-                           fps=a.fps, resolution=a.resolution)
+                           fps=a.fps, resolution=a.resolution,
+                           sin_foco=not getattr(a, "con_foco", False))
     else:
         raise SystemExit(f"El playtest automático funciona con Godot y con juegos web; {engines.get(eid).label} "
                          "aún no (sus assets sí). Para grabar, usa OBS y pásale los vídeos a `sparkloom trailer`.")
@@ -2324,6 +2325,9 @@ def build_parser() -> argparse.ArgumentParser:
         s.add_argument("--engine", help="forzar godot o web (por defecto, el del perfil o el detectado)")
         s.add_argument("--liberar-gpu", action="store_true",
                        help="si ComfyUI está parado, descarga sus modelos de la GPU antes de medir el rendimiento")
+        s.add_argument("--con-foco", action="store_true",
+                       help="ventana normal: se queda el foco y el juego puede capturar el ratón (por defecto, "
+                            "ventana sin foco en una esquina y ratón libre, para no quitarle el PC a nadie)")
         s.set_defaults(fn=fn)
 
     s = sp.add_parser("trailer", help="tráiler/vídeo corto: cortes al ritmo, momentos con acción y rótulos")
