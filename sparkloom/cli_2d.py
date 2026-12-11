@@ -442,7 +442,105 @@ def cmd_apilar(cfg, a):
     C().say(res)
 
 
+def cmd_ascii(cfg, a):
+    """Imagen, fotogramas o vídeo -> arte ASCII de color (hojas de datos para el motor + vistas previas).
+    Con --perfil (limpio, color, detalle o todos) sale cada estilo gráfico desde la misma fuente, con el mismo encuadre."""
+    from . import ascii_arte  # noqa: PLC0415
+    src = Path(a.entrada)
+    nombre = a.nombre or src.stem
+    out = Path(a.out or Path(cfg.get("out_dir") or "out") / "ascii" / nombre)
+    anims = ascii_arte.animaciones_en(src)
+    if anims:
+        fotos = {k: ascii_arte.cargar_fotogramas(p, a.fps, a.max_fotogramas)[0] for k, p in anims.items()}
+        fps = a.fps
+    else:
+        fotos, fps = ascii_arte.cargar_fotogramas(src, a.fps, a.max_fotogramas)
+    perfiles = list(ascii_arte.PERFILES) if a.perfil == "todos" else [ascii_arte.ALIAS.get(a.perfil, a.perfil)]
+    res = {"carpeta": str(out), "perfiles": {}}
+    for perfil in perfiles:
+        o = _opciones_ascii(ascii_arte, a, perfil)
+        destino = out / perfil if a.perfil == "todos" else out
+        res["perfiles"][perfil or "base"] = _ascii_uno(ascii_arte, a, fotos, anims, o, destino, nombre, fps, perfil)
+    if len(perfiles) == 1:
+        res = {**res, **res["perfiles"].pop(perfiles[0] or "base")}
+        res.pop("perfiles")
+    res["siguiente"] = ("Mira la vista (y _contact.png si es animación) con Read. Para el juego: las hojas _glifos y "
+                        "_fondo + _atlas se leen con un shader de rejilla (índice de letra en A); datos en el JSON.")
+    C().say(res)
+
+
+def _opciones_ascii(ascii_arte, a, perfil):
+    tam = lambda t: tuple(int(v) for v in t.lower().split("x")) if t else None  # noqa: E731
+    charset = a.charset or ((ascii_arte.JUEGOS[a.juego] + (ascii_arte.BLOQUES if a.bloques else "")) if a.juego
+                            else (ascii_arte.LIMPIO + ascii_arte.BLOQUES if a.bloques else None))
+    return ascii_arte.opciones(perfil, a.ancho_px, cols=a.columnas, vista=tam(a.vista), charset=charset,
+                               saturacion=a.saturacion, gamma=a.gamma, vivo=a.vivo, umbral_brillo=a.umbral_brillo,
+                               piso=a.piso, umbral_forma=a.umbral_forma, estabilidad=a.estabilidad, realce=a.realce,
+                               fuerza_paleta=a.fuerza_paleta, brillo=a.brillo)
+
+
+def _ascii_uno(ascii_arte, a, fotos, anims, o, out, nombre, fps, perfil):
+    o = dict(o)
+    vista, brillo = o.pop("vista"), o.pop("brillo")
+    kw = dict(o, modo=a.modo, metodo=a.metodo, celda=tuple(int(v) for v in a.celda.lower().split("x")),
+              fuente=a.fuente, semilla=a.semilla, recorte=not a.sin_recorte,
+              paleta=[c.strip() for c in a.paleta.split(",")] if a.paleta else None)
+    guarda = dict(fps=fps, vista=vista, brillo=brillo, fuente=a.fuente, perfil=perfil)
+    if not anims:
+        return ascii_arte.guardar(ascii_arte.convertir(fotos, **kw), out, nombre, **guarda)
+    res = {"personaje": nombre, "carpeta": str(out), "animaciones": {}}
+    for k, rej in ascii_arte.convertir_animaciones(fotos, **kw).items():
+        r = ascii_arte.guardar(rej, out / k, f"{nombre}_{k}", **guarda)
+        res["animaciones"][k] = {c: r[c] for c in ("json", "vista", "contact", "video", "fotogramas") if c in r}
+    res.update({"columnas": rej["cols"], "filas": rej["rows"], "celda_px": list(vista)})
+    return res
+
+
 def add_parsers(sp):
+    s = sp.add_parser("ascii", help="imagen, fotogramas o vídeo -> arte ASCII de color (letra por forma y borde, "
+                                    "color por celda, brillo) con hojas de datos para el motor")
+    s.add_argument("entrada", help="imagen, carpeta de fotogramas (PNG en orden), vídeo/GIF, o carpeta con una "
+                                   "subcarpeta por animación (mismo recorte y rejilla para todas)")
+    s.add_argument("--perfil", choices=["limpio", "color", "detalle", "todos", "bajo", "medio", "alto"],
+                   help="estilo gráfico con nombre (limpio = 9 letras, color = color y resplandor, detalle = todo el "
+                        "ASCII); todos = los tres desde la misma fuente, en subcarpetas (bajo/medio/alto: nombres viejos)")
+    s.add_argument("--ancho-px", type=int, default=960,
+                   help="con --perfil: ancho en pantalla (las columnas salen de aquí y del tamaño de letra)")
+    s.add_argument("--columnas", type=int, help="ancho en celdas (sin perfil: 120)")
+    s.add_argument("--modo", default="letras", choices=["letras", "fondo"],
+                   help="letras: letras de color sobre oscuro (personajes, efectos); fondo: color de fondo por celda "
+                        "+ letra de textura (escenarios)")
+    s.add_argument("--metodo", default="forma", choices=["forma", "rampa"],
+                   help="forma: compara cada celda con el dibujo de cada letra (densidad + borde); rampa: solo densidad")
+    s.add_argument("--celda", default="8x16", help="celda de muestreo AnchoxAlto (su proporción = la de la rejilla)")
+    s.add_argument("--vista", help="tamaño de letra en pantalla AnchoxAlto (vistas y atlas; sin perfil: 10x20)")
+    s.add_argument("--fuente", help="TTF monoespaciada (por defecto Cascadia Mono / Consolas / DejaVu Sans Mono)")
+    s.add_argument("--juego", choices=["limpio", "completo", "rampa"],
+                   help="letras permitidas: limpio (pocas, se lee mejor), completo (todo el ASCII), rampa (solo densidad)")
+    s.add_argument("--charset", help="letras permitidas a mano (pisa --juego)")
+    s.add_argument("--bloques", action="store_true", help="añade ░▒▓█▀▄▌▐ al juego de letras")
+    s.add_argument("--fps", type=float, default=12, help="fotogramas por segundo (vídeo de entrada y vista previa)")
+    s.add_argument("--max-fotogramas", type=int, default=0)
+    s.add_argument("--saturacion", type=float)
+    s.add_argument("--umbral-forma", type=float,
+                   help="por debajo de este contraste la celda solo usa letras de rampa (menos ruido dentro del cuerpo)")
+    s.add_argument("--estabilidad", type=float,
+                   help="entre fotogramas, se queda la letra anterior si casi empata (menos parpadeo; 0 = nada)")
+    s.add_argument("--realce", type=float, help="contraste local antes de elegir letra (0 = nada)")
+    s.add_argument("--paleta", help="colores hex separados por comas hacia los que se tiñe (paleta del mundo)")
+    s.add_argument("--fuerza-paleta", type=float)
+    s.add_argument("--gamma", type=float)
+    s.add_argument("--piso", type=float, help="densidad mínima dentro de la silueta (0 = puede quedar vacía)")
+    s.add_argument("--sin-recorte", action="store_true", help="no recortar a la silueta común de los fotogramas")
+    s.add_argument("--brillo", type=float, help="fuerza del brillo desenfocado en la vista previa")
+    s.add_argument("--umbral-brillo", type=float, help="luz a partir de la que una celda brilla (0-1)")
+    s.add_argument("--vivo", type=float,
+                   help="fracción de celdas que cambian a su segunda mejor letra en cada fotograma (ruido vivo)")
+    s.add_argument("--semilla", type=int, default=0)
+    s.add_argument("--nombre")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_ascii)
+
     s = sp.add_parser("apilar", help="sprite stacking: modelo 3D (o tira PNG) → capas + sprites en N direcciones")
     s.add_argument("modelo", help=".glb/.fbx/.obj, o una tira de capas .png")
     s.add_argument("--ancho", type=int, default=48, help="px del lado mayor visto desde arriba (32 retro, 48-96 detallado)")

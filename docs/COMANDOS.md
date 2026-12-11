@@ -1,6 +1,6 @@
 # Comandos de Sparkloom
 
-Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 108 comandos. Detalle de cada uno: `sparkloom <comando> --help`.
+Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 109 comandos. Detalle de cada uno: `sparkloom <comando> --help`.
 
 | Comando | También | Qué hace |
 |---|---|---|
@@ -12,6 +12,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 108 co
 | `anymove` |  | animaciones de criaturas desde un vídeo de dos cámaras (anymove + tu ComfyUI) |
 | `apilar` |  | sprite stacking: modelo 3D (o tira PNG) → capas + sprites en N direcciones |
 | `aplicar-material` | `materiales` | cambia la textura de la IA por materiales PBR reales de biblioteca (madera, metal, piedra...) en las zonas que digas y lo hornea (para crear un material nuevo: `material`) |
+| `ascii` |  | imagen, fotogramas o vídeo -> arte ASCII de color (letra por forma y borde, color por celda, brillo) con hojas de datos para el motor |
 | `aseprite` |  | frames <-> .aseprite (con etiquetas por animación) |
 | `assets` |  | lista de assets del juego frente a lo instalado y lo que usa el código |
 | `batch` |  | genera una lista de assets sin supervisión (ver lotes/ejemplo.toml) |

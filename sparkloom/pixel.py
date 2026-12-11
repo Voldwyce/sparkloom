@@ -74,6 +74,8 @@ def load_palette(spec: str) -> np.ndarray:
 def kmeans_palette(rgb: np.ndarray, k: int, iters: int = 30, seed: int = 0,
                    merge: float = 0.04) -> np.ndarray:
     """k-means++ en OKLab sobre píxeles (N,3) uint8. Devuelve (k,3) uint8."""
+    if k < 1:
+        raise ValueError("kmeans_palette: k tiene que ser 1 o más (para no reducir colores, no pidas paleta)")
     uniq, counts = np.unique(rgb.reshape(-1, 3), axis=0, return_counts=True)
     if len(uniq) <= k:
         return uniq.astype(np.uint8)
@@ -331,6 +333,16 @@ def shared_palette(images: list[Image.Image], colors: int) -> np.ndarray:
     px = [np.array(binarize_alpha(i)).reshape(-1, 4) for i in images]
     px = np.concatenate([p[p[:, 3] == 255][:, :3] for p in px])
     return kmeans_palette(px, colors)
+
+
+def paleta_sprites(images: list[Image.Image], palette_spec: str = "", colors: int = 16) -> np.ndarray | None:
+    """Paleta de una animación: la indicada (`palette_spec`), una común de `colors` colores, o None si colors <= 0
+    (sin reducir: los frames se quedan con sus colores)."""
+    if palette_spec:
+        return load_palette(palette_spec)
+    if colors <= 0:
+        return None
+    return shared_palette(images, colors)
 
 
 # ----------------------------------------------------------- contact sheet

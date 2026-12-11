@@ -801,16 +801,15 @@ def cmd_sprites3d(cfg, a):
                        "flat": not a.lit, "normals": normals})
     frames = sorted(f for f in raw.rglob("*.png") if not f.parent.name.endswith("__n"))
     small = {f: pixel.binarize_alpha(pixel.downscale_cells(Image.open(f), cell)) for f in frames}
-    palette_spec = opt(cfg, a, "palette", "pixel", "")
-    colors = int(opt(cfg, a, "colors", "pixel", 16))
-    pal = pixel.load_palette(palette_spec) if palette_spec else pixel.shared_palette(list(small.values()), colors)
+    pal = pixel.paleta_sprites(list(small.values()), opt(cfg, a, "palette", "pixel", ""),
+                               int(opt(cfg, a, "colors", "pixel", 16)))
     frames_dir, normals_dir = d / "frames", d / "frames_n"
     for fd in (frames_dir, normals_dir):
         if fd.exists():
             shutil.rmtree(fd)
     color = parse_color(opt(cfg, a, "outline", "pixel", "141018"))
     for f, im in small.items():
-        out_im = pixel.map_to_palette(im, pal)
+        out_im = pixel.map_to_palette(im, pal) if pal is not None else im   # --colors 0: colores tal cual
         out_im = pixel.add_outline(out_im, color, do_trim=False) if color else out_im
         target = frames_dir / f.parent.name / f.name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -835,7 +834,7 @@ def cmd_sprites3d(cfg, a):
                      normals_dir=normals_dir if normals else None)
     preview = d / f"{name}_sheet_x4.png"
     pixel.upscale(Image.open(sh["png"]), 4).save(preview)
-    res = {"name": name, "camara": cam_name or "tresquartos", "elev": elev, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal],
+    res = {"name": name, "camara": cam_name or "tresquartos", "elev": elev, "render": rnd, "palette": ["%02x%02x%02x" % tuple(c) for c in pal] if pal is not None else [],
            "sheet": sh, "preview_x4": str(preview)}
     if normals and sh.get("normals_png"):
         pn = d / f"{name}_sheet_n_x4.png"
@@ -2130,7 +2129,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--step", type=int, default=2)
     s.add_argument("--max-frames", type=int, default=16)
     s.add_argument("--actions", nargs="*")
-    s.add_argument("--colors", type=int)
+    s.add_argument("--colors", type=int, help="colores de la paleta común (0 = sin reducir)")
     s.add_argument("--palette")
     s.add_argument("--outline")
     s.add_argument("--fps", type=float, default=10)
