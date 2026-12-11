@@ -68,13 +68,13 @@ class GodotBackend:
         res = cfg.get("resolution", "1280x720")
         # sin foco, en una esquina y con el ratón libre (ver playtest.ventana_sin_foco), salvo "con_foco"
         self.project, self.sin_foco = project, not cfg.get("con_foco", False)
-        pos = playtest.posicion_esquina(res) if self.sin_foco else None
+        godot_args, user_args = playtest.args_ventana(self.sin_foco)
         if self.sin_foco:
             playtest.poner_override(project)
         self.proc = subprocess.Popen([cfg.get("exe", "godot"), "--path", str(project), "--resolution", res,
-                                      *(["--position", pos] if pos else []),
+                                      *godot_args,
                                       "--", f"--sparkloom-control={port}", f"--sparkloom-out={out}",
-                                      *(["--sparkloom-raton-libre"] if self.sin_foco else [])],
+                                      *(["--sparkloom-raton-libre"] if self.sin_foco else []), *user_args],
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
         self.log: list[str] = []
         threading.Thread(target=self._read, daemon=True).start()

@@ -167,27 +167,61 @@ def importar(exe: str, project: Path, timeout: float = 600) -> None:
 MARCA_OVERRIDE = "; sparkloom-playtest: archivo temporal, se quita solo al acabar la prueba"
 
 
-def _pantalla() -> tuple[int, int] | None:
+def _monitores() -> list[tuple[int, int, int, int, bool]]:
+    """Pantallas del escritorio: (izquierda, arriba, derecha, abajo, principal), en píxeles reales."""
     if os.name != "nt":
-        return None
+        return []
     try:
         import ctypes
+        import ctypes.wintypes as wt
         u = ctypes.windll.user32
-        return int(u.GetSystemMetrics(0)), int(u.GetSystemMetrics(1))
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:  # noqa: BLE001
+            pass
+
+        class MI(ctypes.Structure):
+            _fields_ = [("cbSize", wt.DWORD), ("rcMonitor", wt.RECT), ("rcWork", wt.RECT), ("dwFlags", wt.DWORD)]
+        res: list[tuple[int, int, int, int, bool]] = []
+
+        def una(h, _dc, _r, _l):
+            mi = MI()
+            mi.cbSize = ctypes.sizeof(MI)
+            u.GetMonitorInfoW(h, ctypes.byref(mi))
+            r = mi.rcWork
+            res.append((r.left, r.top, r.right, r.bottom, bool(mi.dwFlags & 1)))
+            return 1
+        cb = ctypes.WINFUNCTYPE(ctypes.c_int, wt.HMONITOR, wt.HDC, ctypes.POINTER(wt.RECT), wt.LPARAM)(una)
+        u.EnumDisplayMonitors(None, None, cb, 0)
+        return res
     except Exception:  # noqa: BLE001
-        return None
+        return []
 
 
-def posicion_esquina(resolution: str, pantalla: tuple[int, int] | None = None) -> str | None:
-    """Posición para --position: la ventana pegada a la esquina de abajo a la derecha."""
-    pantalla = pantalla or _pantalla()
-    try:
-        w, h = (int(x) for x in resolution.lower().split("x"))
-    except ValueError:
+def elegir_monitor(monitores: list, preferencia: str | None = None):
+    """La pantalla donde sale la ventana de prueba. SPARKLOOM_PANTALLA: "vertical" (por defecto: la primera
+    pantalla en vertical que no sea la principal, si la hay), "principal" o el número de la pantalla (0, 1...)."""
+    if not monitores:
         return None
-    if not pantalla:
-        return None
-    return f"{max(0, pantalla[0] - w - 10)},{max(0, pantalla[1] - h - 60)}"
+    pref = (preferencia if preferencia is not None else os.environ.get("SPARKLOOM_PANTALLA", "vertical")).strip()
+    principal = next((m for m in monitores if m[4]), monitores[0])
+    if pref.isdigit():
+        return monitores[int(pref)] if int(pref) < len(monitores) else principal
+    if pref == "vertical":
+        return next((m for m in monitores if not m[4] and (m[3] - m[1]) > (m[2] - m[0])), principal)
+    return principal
+
+
+def args_ventana(sin_foco: bool = True, preferencia: str | None = None) -> tuple[list[str], list[str]]:
+    """Argumentos para que la ventana salga en la pantalla elegida (la vertical si hay): (--screen para Godot,
+    --sparkloom-pantalla para el autoload). Godot no deja abrir la ventana con coordenadas negativas ni más ancha que
+    la pantalla, así que el autoload la mueve después a la esquina de abajo a la derecha de esa pantalla."""
+    if not sin_foco:
+        return [], []
+    pref = (preferencia if preferencia is not None else os.environ.get("SPARKLOOM_PANTALLA", "vertical")).strip()
+    mons = _monitores()
+    m = elegir_monitor(mons, pref)
+    return (["--screen", str(mons.index(m))] if m else []), [f"--sparkloom-pantalla={pref}"]
 
 
 def restaurar_override(project: Path) -> None:
@@ -224,12 +258,11 @@ def ventana_sin_foco(project: Path, activo: bool = True):
 def command(exe: str, project: Path, scenario_file: Path, movie: Path | None = None, fps: int = 30,
             resolution: str = "1280x720", sin_foco: bool = True) -> list[str]:
     cmd = [exe, "--path", str(project), "--resolution", resolution]
-    pos = posicion_esquina(resolution) if sin_foco else None
-    if pos:
-        cmd += ["--position", pos]
+    godot_args, user_args = args_ventana(sin_foco)
+    cmd += godot_args
     if movie:
         cmd += ["--write-movie", str(movie), "--fixed-fps", str(fps)]
-    return cmd + ["--", f"--sparkloom-playtest={scenario_file}"]
+    return cmd + ["--", *user_args, f"--sparkloom-playtest={scenario_file}"]
 
 
 def run(exe: str, project: Path, scenario: dict, out: Path, movie: Path | None = None,

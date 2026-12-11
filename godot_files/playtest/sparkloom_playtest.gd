@@ -69,6 +69,8 @@ func _ready() -> void:
 			control_port = int(arg.substr("--sparkloom-control=".length()))
 		elif arg.begins_with("--sparkloom-out="):
 			_out_dir = arg.substr("--sparkloom-out=".length())
+		elif arg.begins_with("--sparkloom-pantalla="):
+			_colocar_ventana.call_deferred(arg.substr("--sparkloom-pantalla=".length()))
 		elif arg == "--sparkloom-raton-libre":
 			_soltar_raton()
 			get_tree().process_frame.connect(_soltar_raton)
@@ -450,6 +452,28 @@ func _caja_global(n: Node) -> AABB:
 		total = b if primero else total.merge(b)
 		primero = false
 	return total
+
+
+## Mueve la ventana a la esquina de abajo a la derecha de la pantalla elegida ("vertical": la primera en vertical
+## que no sea la principal; "principal"; o un número). Si es más ancha que la pantalla, lo que sobra queda fuera del
+## escritorio, no encima de otra pantalla. Se hace desde dentro porque Godot no abre la ventana fuera de la pantalla.
+func _colocar_ventana(pref: String) -> void:
+	await get_tree().process_frame
+	var n := DisplayServer.get_screen_count()
+	var elegida := DisplayServer.get_primary_screen()
+	if pref.is_valid_int():
+		elegida = clampi(int(pref), 0, n - 1)
+	elif pref == "vertical":
+		for i in n:
+			var t := DisplayServer.screen_get_size(i)
+			if i != DisplayServer.get_primary_screen() and t.y > t.x:
+				elegida = i
+				break
+	var r := DisplayServer.screen_get_usable_rect(elegida)
+	var w := get_window().size
+	var x := r.position.x + r.size.x - w.x - (10 if w.x + 10 <= r.size.x else 0)
+	var y := maxi(r.position.y, r.position.y + r.size.y - w.y - 60)
+	get_window().position = Vector2i(x, y)
 
 
 func _soltar_raton() -> void:

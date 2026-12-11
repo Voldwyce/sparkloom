@@ -88,7 +88,8 @@ def test_scenario_and_log():
     fuga = "ERROR: 1 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.\n"
     assert playtest.parse_log(fuga)["errores"] == []
     cmd = playtest.command("godot", Path("/p"), Path("/s.json"), Path("/m.avi"))
-    assert "--write-movie" in cmd and cmd[-1] == f"--sparkloom-playtest={Path('/s.json')}" and cmd[-2] == "--"
+    assert "--write-movie" in cmd and cmd[-1] == f"--sparkloom-playtest={Path('/s.json')}" and "--" in cmd
+    assert cmd.index("--") < len(cmd) - 1 and "--write-movie" in cmd[:cmd.index("--")]
 
 
 def test_gdscript_present():
@@ -311,8 +312,13 @@ def test_playtest_ventana_sin_foco(tmp_path):
     """Por defecto la ventana no roba el foco (override.cfg temporal), sale en una esquina y suelta el ratón."""
     proj = tmp_path / "juego"
     proj.mkdir()
-    assert playtest.posicion_esquina("1280x720", (1920, 1080)) == "630,300"
-    assert playtest.posicion_esquina("raro", (1920, 1080)) is None
+    una = [(0, 0, 1920, 1080, True)]
+    dos = [(0, 0, 2560, 1440, True), (-1080, -206, 0, 1714, False)]
+    assert playtest.elegir_monitor(una, "vertical") == una[0]          # sin vertical: la principal
+    assert playtest.elegir_monitor(dos, "vertical") == dos[1]          # la vertical que no es la principal
+    assert playtest.elegir_monitor(dos, "principal") == dos[0]
+    assert playtest.elegir_monitor(dos, "1") == dos[1] and playtest.elegir_monitor(dos, "7") == dos[0]
+    assert playtest.elegir_monitor([], "vertical") is None
     # sin override previo: se crea y se borra
     with playtest.ventana_sin_foco(proj):
         txt = (proj / "override.cfg").read_text(encoding="utf-8")
@@ -336,6 +342,9 @@ def test_playtest_ventana_sin_foco(tmp_path):
     with playtest.ventana_sin_foco(proj, activo=False):
         assert playtest.MARCA_OVERRIDE not in (proj / "override.cfg").read_text(encoding="utf-8")
     cmd = playtest.command("godot", proj, Path("/s.json"), sin_foco=False)
-    assert "--position" not in cmd
+    assert "--screen" not in cmd and not any(c.startswith("--sparkloom-pantalla") for c in cmd)
+    assert playtest.args_ventana(False) == ([], [])
+    _, user = playtest.args_ventana(True, "principal")
+    assert user == ["--sparkloom-pantalla=principal"]
     gd = (Path(playtest.HERE) / "sparkloom_playtest.gd").read_text(encoding="utf-8")
-    assert "raton_libre" in gd and "--sparkloom-raton-libre" in gd and "MOUSE_MODE_VISIBLE" in gd
+    assert "_colocar_ventana" in gd and "raton_libre" in gd and "--sparkloom-raton-libre" in gd and "MOUSE_MODE_VISIBLE" in gd
