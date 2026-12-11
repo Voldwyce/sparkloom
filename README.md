@@ -359,11 +359,6 @@ tests/              python -m pytest -q
 out/                resultados (no se sube a git)
 ```
 
-## Licencias de los modelos
+## Licencias y permisos
 
-- TRELLIS.2: MIT. Z-Image Turbo y FLUX.2 klein 4B: Apache 2.0. Make-It-Animatable: Apache 2.0.
-- UniRig y las LoRAs: revisa la licencia de cada uno antes de vender un juego.
-- Hunyuan3D: **no** se usa (su licencia excluye la UE). FLUX.2 klein 9B y FLUX.2 dev: no comerciales.
-- Efectos: spritefx y pixelfx (MIT), skill vfx-realtime (Apache 2.0, copiada en `.claude/skills/vfx-realtime` con su licencia), Blender/Mantaflow (GPL, solo como herramienta: los efectos son tuyos)
-- Sonido: ACE-Step 1.5 MIT; MOSS-SoundEffect v2.0 Apache 2.0; Kokoro y Qwen3-TTS Apache 2.0; Chatterbox MIT; Stable Audio con licencia comunitaria (gratis por debajo de 1 M$ al año, con registro). MusicGen, AudioGen, XTTS, MMAudio y Woosh (pesos públicos): **no** (no comerciales). Clona voces solo con permiso.
-- `sparkloom publish-check` hace el resumen de lo que has usado en cada juego.
+Las licencias de los modelos y herramientas, y los permisos (voces, checkpoints, etc.), están en el vault de Obsidian (`[vault] ruta` de `sparkloom.toml`), notas «Licencias» y «Sonido - plan de ElevenLabs». `sparkloom publish-check` hace el resumen de lo que has usado en cada juego.
