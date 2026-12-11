@@ -591,9 +591,13 @@ class ElevenLabs:
         apuntar_gasto("elevenlabs", "musica", c.pop("coste"), {"archivo": dest.name, "segundos": segundos, **c})
         return dest
 
-    def voz(self, texto: str, voz_id: str, dest: Path, *, modelo: str = "eleven_multilingual_v2") -> Path:
+    def voz(self, texto: str, voz_id: str, dest: Path, *, modelo: str = "eleven_multilingual_v2",
+            idioma: str | None = None) -> Path:
+        cuerpo = {"text": texto, "model_id": modelo}
+        if idioma and modelo not in ("eleven_multilingual_v2", "eleven_monolingual_v1"):
+            cuerpo["language_code"] = idioma
         audio, h = self.http.pedir("POST", f"/v1/text-to-speech/{voz_id}?output_format=mp3_44100_128",
-                                   {"text": texto, "model_id": modelo}, crudo=True)
+                                   cuerpo, crudo=True)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(audio)
         c = coste_eleven(h)
@@ -602,3 +606,36 @@ class ElevenLabs:
 
     def voces(self) -> list[dict]:
         return self.http.pedir("GET", "/v1/voices").get("voices", [])
+
+    def creditos_usados(self) -> int | None:
+        """Créditos gastados en el periodo (para medir lo que cuesta algo cuando no hay cabecera)."""
+        try:
+            return int(self.suscripcion().get("character_count"))
+        except (PagoError, TypeError, ValueError):
+            return None
+
+    def diseñar_voz(self, descripcion: str, dest: Path, nombre: str, *, texto: str | None = None,
+                    modelo: str = "eleven_multilingual_ttv_v2") -> list[dict]:
+        """Voice Design: 3 voces nuevas desde una descripción. Guarda las muestras y devuelve sus ids
+        provisionales (`generated_voice_id`); `crear_voz` guarda la elegida en la cuenta."""
+        cuerpo: dict = {"voice_description": descripcion, "model_id": modelo}
+        if texto:
+            cuerpo["text"] = texto
+        else:
+            cuerpo["auto_generate_text"] = True
+        res = self.http.pedir("POST", "/v1/text-to-voice/design?output_format=mp3_44100_128", cuerpo)
+        dest.mkdir(parents=True, exist_ok=True)
+        out = []
+        for i, p in enumerate(res.get("previews") or [], 1):
+            f = dest / f"{nombre}_muestra{i}.mp3"
+            f.write_bytes(base64.b64decode(p.get("audio_base_64") or ""))
+            out.append({"generated_voice_id": p.get("generated_voice_id"), "archivo": f,
+                        "segundos": p.get("duration_secs")})
+        apuntar_gasto("elevenlabs", "diseñar-voz", len(res.get("text") or texto or ""),
+                      {"nombre": nombre, "unidad": "créditos (aprox.: caracteres del texto)"})
+        return out
+
+    def crear_voz(self, nombre: str, descripcion: str, generated_voice_id: str) -> str:
+        res = self.http.pedir("POST", "/v1/text-to-voice", {"voice_name": nombre, "voice_description": descripcion,
+                                                            "generated_voice_id": generated_voice_id})
+        return res.get("voice_id", "")

@@ -177,6 +177,14 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
             ids = [nid for nid in find(wf, "SPARKLOOM_PROMPT") if "lyrics" in wf[nid]["inputs"]]
             if not ids:
                 continue
+        if not ids and marker == "SPARKLOOM_REF_TEXT":
+            # clonar con el texto de la referencia (Qwen3-TTS Base): copia la voz mejor que solo el timbre
+            clones = [nid for nid, n in wf.items() if isinstance(n.get("inputs", {}).get("ref_text"), str)]
+            for nid in clones:
+                wf[nid]["inputs"]["ref_text"] = value
+                if value and isinstance(wf[nid]["inputs"].get("x_vector_only_mode"), bool):
+                    wf[nid]["inputs"]["x_vector_only_mode"] = False
+            continue
         if not ids:
             raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
         for nid in ids:
@@ -187,6 +195,14 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
             ids = [nid for nid in find(wf, "SPARKLOOM_PROMPT") if "lyrics" in wf[nid]["inputs"]]
             if not ids:
                 continue
+        if not ids and marker == "SPARKLOOM_REF_TEXT":
+            # clonar con el texto de la referencia (Qwen3-TTS Base): copia la voz mejor que solo el timbre
+            clones = [nid for nid, n in wf.items() if isinstance(n.get("inputs", {}).get("ref_text"), str)]
+            for nid in clones:
+                wf[nid]["inputs"]["ref_text"] = value
+                if value and isinstance(wf[nid]["inputs"].get("x_vector_only_mode"), bool):
+                    wf[nid]["inputs"]["x_vector_only_mode"] = False
+            continue
         if not ids:
             raise ComfyError(f"El workflow no tiene ningún nodo titulado {marker}")
         for nid in ids:

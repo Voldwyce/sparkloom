@@ -272,26 +272,47 @@ def cmd_eleven(cfg, a):
     if a.accion == "voces":
         say([{"id": v.get("voice_id"), "nombre": v.get("name"), "etiquetas": v.get("labels")} for v in e.voces()])
         return 0
+    if a.accion == "lote":
+        from . import eleven_lote
+        meta, piezas = eleven_lote.cargar(Path(a.texto))
+        est = sum(eleven_lote.estimar(p) for p in piezas)
+        pago.aprobar("elevenlabs", f"lote '{meta.get('nombre') or Path(a.texto).stem}' ({len(piezas)} piezas)",
+                     f"~{est} créditos (tope {a.tope or 'ninguno'})", a.si)
+        say(eleven_lote.correr(cfg, Path(a.texto), _out(cfg, a, "audio_pago"), tope=a.tope,
+                               biblio=not a.sin_biblioteca, solo=(a.solo or "").split(",") if a.solo else None))
+        return 0
     d = _out(cfg, a, "audio_pago")
     nombre = a.nombre or a.accion
+    if a.accion == "diseñar":
+        pago.aprobar("elevenlabs", f"diseñar voz '{nombre}'", "~100-250 créditos", a.si)
+        res = e.diseñar_voz(a.texto, d / "voces_diseño", nombre, texto=a.muestra)
+        say({"muestras": res, "siguiente": f"sparkloom eleven crear-voz <generated_voice_id> --nombre {nombre} --desc \"...\""})
+        return 0
+    if a.accion == "crear-voz":
+        say({"voice_id": e.crear_voz(nombre, a.desc or nombre, a.texto)})
+        return 0
     if a.accion == "efecto":
-        pago.aprobar("elevenlabs", f"efecto '{a.texto[:40]}'", "~200 créditos", a.si)
+        est = f"~{int(10 * a.segundos)} créditos" if a.segundos else "~100 créditos"
+        pago.aprobar("elevenlabs", f"efecto '{a.texto[:40]}'", est, a.si)
         f = e.efecto(a.texto, d / f"{nombre}.mp3", segundos=a.segundos, bucle=a.bucle)
         tipo = "sonido"
     elif a.accion == "musica":
-        pago.aprobar("elevenlabs", f"música de {a.segundos or 60}s", "~varios miles de créditos", a.si)
+        pago.aprobar("elevenlabs", f"música de {a.segundos or 60}s",
+                     f"~{int((a.segundos or 60) / 60 * 750)} créditos (Starter: tope de 17 min de música al mes)", a.si)
         f = e.musica(a.texto, d / f"{nombre}.mp3", segundos=a.segundos or 60, instrumental=not a.con_voz)
         tipo = "musica"
     elif a.accion == "voz":
         if not a.voz:
             raise SystemExit("Falta --voz <id> (lista: sparkloom eleven voces)")
         pago.aprobar("elevenlabs", f"voz ({len(a.texto)} caracteres)", f"~{len(a.texto)} créditos", a.si)
-        f = e.voz(a.texto, a.voz, d / f"{nombre}.mp3")
+        f = e.voz(a.texto, a.voz, d / f"{nombre}.mp3", modelo=a.modelo or "eleven_multilingual_v2")
         tipo = "voz"
     else:
         raise SystemExit(f"acción desconocida {a.accion}")
+    g = pago.gastos()
+    coste = f"{g[-1].get('coste')} créditos ElevenLabs" if g and g[-1].get("servicio") == "elevenlabs" else ""
     bid = _guardar_en_biblioteca(cfg, a, [f], nombre=nombre, tipo=tipo, licencia="ELEVENLABS",
-                                 origen=f"elevenlabs:{a.accion}")
+                                 origen=f"elevenlabs:{a.accion}", coste=coste)
     say({"archivo": f, "biblioteca": bid})
     return 0
 
@@ -512,9 +533,15 @@ def add_parsers(sp):
     _comunes(s)
     s.set_defaults(fn=cmd_pixellab)
 
-    s = sp.add_parser("eleven", help="ElevenLabs por API: efecto, musica, voz, voces, saldo")
-    s.add_argument("accion", choices=["saldo", "voces", "efecto", "musica", "voz"])
-    s.add_argument("texto", nargs="?", default="")
+    s = sp.add_parser("eleven", help="ElevenLabs por API: efecto, musica, voz, voces, saldo, diseñar y crear-voz (voces nuevas), lote (TOML, reanudable)")
+    s.add_argument("accion", choices=["saldo", "voces", "efecto", "musica", "voz", "diseñar", "crear-voz", "lote"])
+    s.add_argument("texto", nargs="?", default="",
+                   help="prompt; en diseñar, la descripción de la voz; en crear-voz, el generated_voice_id; en lote, el .toml")
+    s.add_argument("--tope", type=int, help="lote: para al gastar estos créditos")
+    s.add_argument("--solo", help="lote: solo estas piezas (nombres separados por comas)")
+    s.add_argument("--muestra", help="diseñar: frase que dice la voz (100-1000 caracteres; si no, la inventa)")
+    s.add_argument("--desc", help="crear-voz: descripción que se guarda con la voz")
+    s.add_argument("--modelo", help="voz: eleven_multilingual_v2 (1 crédito/carácter) o eleven_flash_v2_5 (0,5)")
     s.add_argument("--segundos", type=float)
     s.add_argument("--bucle", action="store_true", help="efecto que se repite sin corte")
     s.add_argument("--con-voz", action="store_true", help="música con letra (por defecto instrumental)")

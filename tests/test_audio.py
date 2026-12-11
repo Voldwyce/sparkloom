@@ -82,7 +82,8 @@ def env(tmp_path):
                                 "_meta": {"title": "SPARKLOOM_LYRICS"}}})
     voice = {"1": {"class_type": "TTS", "inputs": {"text": ""}, "_meta": {"title": "SPARKLOOM_PROMPT"}},
              "2": {"class_type": "PrimitiveString", "inputs": {"value": ""}, "_meta": {"title": "SPARKLOOM_VOICE_DESC"}},
-             "3": {"class_type": "LoadAudio", "inputs": {"audio": ""}, "_meta": {"title": "SPARKLOOM_AUDIO"}}}
+             "3": {"class_type": "LoadAudio", "inputs": {"audio": ""}, "_meta": {"title": "SPARKLOOM_AUDIO"}},
+             "4": {"class_type": "Clone", "inputs": {"ref_audio": ["3", 0], "ref_text": "", "x_vector_only_mode": True}}}
     for n, w in (("sfx", base), ("music", music), ("voice", voice)):
         (wf / f"{n}.json").write_text(json.dumps(w), encoding="utf-8")
     proj = tmp_path / "juego"
@@ -175,6 +176,20 @@ def test_cast_and_dialogue(env, capsys):
     man = json.loads((proj / "assets/audio/voces/_dialogos/dialogos.json").read_text(encoding="utf-8"))
     assert man["rosa_puerta"]["archivo"] == "rosa_puerta.ogg"
     assert (proj / "assets/audio/voces/vieja_rosa/rosa_puerta.ogg").is_file()
+
+
+def test_cast_clona_con_texto_de_referencia(env, capsys):
+    tmp, cfg, proj = env
+    cli.main(["--config", str(cfg), "cast", "Vieja Rosa", "--desc", "anciana ronca"])
+    muestra = json.loads(capsys.readouterr().out)["ref"]
+    cli.main(["--config", str(cfg), "cast", "Guardia", "--ref", muestra, "--ref-text", "Alto ahí.",
+              "--origen", "ElevenLabs Voice Design"])
+    rec = json.loads(capsys.readouterr().out)
+    assert rec["ref_text"] == "Alto ahí." and rec["origen"] == "ElevenLabs Voice Design"
+    cli.main(["--config", str(cfg), "voice", "Guardia", "Circula.", "--id", "g1"])
+    capsys.readouterr()
+    nodo = FakeAudioComfy.seen[-1]["4"]["inputs"]
+    assert nodo["ref_text"] == "Alto ahí." and nodo["x_vector_only_mode"] is False
 
 
 def test_randomizer_resource():

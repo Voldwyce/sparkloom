@@ -34,6 +34,9 @@ PNG64 = base64.b64encode(_png()).decode()
 class Falso(BaseHTTPRequestHandler):
     log = []
     sondeos = {}
+    usados = [4000]   # créditos gastados en ElevenLabs (sube con cada audio)
+    fallar = []       # rutas de ElevenLabs que fallan una vez (después de cobrar)
+    codigo = [500]
 
     def log_message(self, *a):
         pass
@@ -82,7 +85,7 @@ class Falso(BaseHTTPRequestHandler):
                                     "images": {d: {"type": "base64", "base64": PNG64}
                                                for d in ("south", "east", "north", "west")}})
         if p == "/el/v1/user/subscription":
-            return self._json(200, {"tier": "starter", "character_count": 4000, "character_limit": 30000,
+            return self._json(200, {"tier": "starter", "character_count": Falso.usados[0], "character_limit": 30000,
                                     "next_character_count_reset_unix": int((dt.datetime.now() + dt.timedelta(days=20)).timestamp())})
         if p == "/ph/assets?t=models":
             return self._json(200, {"wooden_crate": {"name": "Wooden Crate", "tags": ["crate", "wood"],
@@ -114,7 +117,26 @@ class Falso(BaseHTTPRequestHandler):
         if p == "/pl2/create-character-with-4-directions":
             return self._json(200, {"background_job_id": "job1"})
         if p.startswith("/el/v1/sound-generation") or p.startswith("/el/v1/music") or p.startswith("/el/v1/text-to-speech"):
-            return self._bin(b"ID3fake-mp3")
+            coste = 33 if "music" in p else 11 if "sound" in p else len(body.get("text", ""))
+            Falso.usados[0] += coste
+            if Falso.fallar and p.startswith(Falso.fallar[0]):
+                Falso.fallar.pop(0)
+                if Falso.codigo[0] == 429:
+                    Falso.usados[0] -= coste   # un 429 no se cobra
+                return self._json(Falso.codigo[0], {"detail": "se cortó"})
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/mpeg")
+            if "music" not in p:   # la música no trae cabecera: se mide con el saldo
+                self.send_header("character-cost", str(coste))
+            self.end_headers()
+            self.wfile.write(b"ID3fake-mp3")
+            return
+        if p.startswith("/el/v1/text-to-voice/design"):
+            prev = base64.b64encode(b"ID3voz").decode()
+            return self._json(200, {"previews": [{"generated_voice_id": f"g{i}", "audio_base_64": prev,
+                                                  "duration_secs": 5} for i in (1, 2, 3)], "text": "x" * 120})
+        if p == "/el/v1/text-to-voice":
+            return self._json(200, {"voice_id": "voz-nueva"})
         self._json(404, {"detail": "no"})
 
 
@@ -130,6 +152,9 @@ def servidor(tmp_path, monkeypatch):
     monkeypatch.setattr(creditos, "COLA", tmp_path / "registro" / "cola.json")
     Falso.log.clear()
     Falso.sondeos.clear()
+    Falso.usados[0] = 4000
+    Falso.fallar.clear()
+    Falso.codigo[0] = 500
     cfg = Config({"pago": {"meshy": {"url": base + "/meshy"}, "pixellab": {"url": base + "/pl", "url_v2": base + "/pl2"},
                            "elevenlabs": {"url": base + "/el"}},
                   "biblioteca": {"ruta": str(tmp_path / "biblio")}, "out_dir": str(tmp_path / "out"),
@@ -485,3 +510,127 @@ def test_meshy_rig_quad_repite_con_meshyrig(servidor):
     assert [l[2] for l in Falso.log if l[1].endswith("/rigging")][0]["skeleton_template"] == "ue5_mannequin"
     m.rig(tarea="otra", tipo="quadruped", esqueleto="mixamo")   # cuadrúpedos: Meshy no admite plantilla
     assert "skeleton_template" not in [l[2] for l in Falso.log if l[1].endswith("/rigging")][-1]
+
+
+def test_eleven_diseñar_y_crear_voz(servidor):
+    cfg, base, tmp = servidor
+    e = pago.ElevenLabs(cfg)
+    res = e.diseñar_voz("anciana ronca, habla despacio", tmp / "v", "abuela")
+    assert [r["generated_voice_id"] for r in res] == ["g1", "g2", "g3"]
+    assert all(Path(r["archivo"]).read_bytes() == b"ID3voz" for r in res)
+    body = [l for l in Falso.log if l[1].startswith("/el/v1/text-to-voice/design")][0][2]
+    assert body["auto_generate_text"] and body["voice_description"].startswith("anciana")
+    assert e.crear_voz("Abuela", "anciana", "g2") == "voz-nueva"
+    assert pago.gastos()[-1]["accion"] == "diseñar-voz"
+
+
+def test_eleven_lote_reanuda_mide_y_no_repite(servidor):
+    from sparkloom import eleven_lote
+    cfg, base, tmp = servidor
+    lote = tmp / "prueba.toml"
+    lote.write_text("""
+[lote]
+nombre = "prueba"
+sufijo = "dry, no reverb"
+licencia_nota = "ElevenLabs starter"
+[[pieza]]
+tipo = "efecto"
+nombre = "paso-hierba"
+texto = "footstep on grass"
+segundos = 0.5
+n = 3
+tags = ["pasos"]
+juegos = ["aldea", "rogue"]
+[[pieza]]
+tipo = "musica"
+nombre = "tema-menu"
+texto = "calm lute"
+segundos = 10
+[[pieza]]
+tipo = "voz"
+nombre = "hola"
+texto = "Hola, buenos días."
+voz = "v1"
+""", encoding="utf-8")
+    Falso.fallar.append("/el/v1/sound-generation")   # la 1ª llamada cobra y falla
+    res = eleven_lote.correr(cfg, lote, tmp / "out", tope=1000)
+    p = res["piezas"]
+    assert p["paso-hierba"]["fallos"] == 1 and p["paso-hierba"]["archivos"] == 3 - 1
+    assert p["paso-hierba"]["biblioteca"] is None          # incompleta: aún no va a la biblioteca
+    assert p["tema-menu"]["coste"] == 33                   # sin cabecera: medido con el saldo
+    assert p["hola"]["coste"] == len("Hola, buenos días.") and p["hola"]["biblioteca"]
+    assert res["gastado_ahora"] == res["saldo_dice"] == 11 * 3 + 33 + 18
+    primera = [l for l in Falso.log if l[1].startswith("/el/v1/sound-generation")][0][2]
+    assert primera["text"].endswith("dry, no reverb") and primera["duration_seconds"] == 0.5
+    # repetir: solo hace lo que falta y ahora sí va a la biblioteca con sus etiquetas
+    n_antes = len([l for l in Falso.log if l[0] == "POST"])
+    res2 = eleven_lote.correr(cfg, lote, tmp / "out")
+    assert len([l for l in Falso.log if l[0] == "POST"]) == n_antes + 1
+    bid = res2["piezas"]["paso-hierba"]["biblioteca"]
+    fila = [f for f in biblioteca.cargar(cfg) if f["id"] == bid][0]
+    assert {"juego:aldea", "juego:rogue", "pasos", "efecto"} <= set(fila["tags"])
+    assert len(fila["archivos"]) == 3 and "créditos" in fila["coste"] and fila["nota"] == "ElevenLabs starter"
+    assert (tmp / "out" / "prueba" / "_informe.json").is_file()
+
+
+def test_eleven_lote_tope_y_errores(servidor, tmp_path):
+    from sparkloom import eleven_lote
+    cfg, base, tmp = servidor
+    lote = tmp / "l.toml"
+    lote.write_text('[[pieza]]\ntipo = "efecto"\nnombre = "a"\ntexto = "x"\nn = 4\n', encoding="utf-8")
+    res = eleven_lote.correr(cfg, lote, tmp / "o", tope=20)
+    assert res["piezas"]["a"]["archivos"] == 2 and "tope" in res["parado"]
+    malo = tmp / "m.toml"
+    malo.write_text('[[pieza]]\ntipo = "voz"\nnombre = "a"\ntexto = "x"\n', encoding="utf-8")
+    with pytest.raises(SystemExit, match="falta voz"):
+        eleven_lote.cargar(malo)
+    assert eleven_lote.estimar({"tipo": "efecto", "segundos": 2, "n": 3}) == 60
+
+
+def test_eleven_lote_429_reintenta_sin_consultar_saldo(servidor):
+    from sparkloom import eleven_lote
+    cfg, base, tmp = servidor
+    lote = tmp / "r.toml"
+    lote.write_text('[[pieza]]\ntipo = "efecto"\nnombre = "a"\ntexto = "x"\nn = 3\n', encoding="utf-8")
+    Falso.codigo[0] = 429
+    Falso.fallar.append("/el/v1/sound-generation")
+    res = eleven_lote.correr(cfg, lote, tmp / "o", espera_429=0)
+    assert res["piezas"]["a"]["archivos"] == 3 and res["piezas"]["a"]["fallos"] == 0
+    assert res["gastado_ahora"] == 33
+    # saldo: al empezar y al acabar, nunca por cada efecto
+    assert len([l for l in Falso.log if l[1] == "/el/v1/user/subscription"]) == 2
+
+
+def test_eleven_lote_toma_en_silencio_no_va_a_la_biblioteca(servidor, monkeypatch):
+    from sparkloom import audio, eleven_lote
+    cfg, base, tmp = servidor
+    lote = tmp / "s.toml"
+    lote.write_text('[[pieza]]\ntipo = "efecto"\nnombre = "clic"\ntexto = "x"\nsegundos = 0.5\nn = 2\n', encoding="utf-8")
+
+    def proceso(src, dest, kind, **kw):
+        if src.stem.endswith("_2"):
+            raise audio.AudioError(f"{src.name} está en silencio: el modelo no generó sonido; vuelve a generarlo")
+        return {"segundos": 0.5, "avisos": []}
+    monkeypatch.setattr(audio, "process", proceso)
+    monkeypatch.setattr(audio, "read", lambda p: np.zeros((10, 2)))
+    monkeypatch.setattr(audio, "waveform_png", lambda x, p, **k: p)
+    res = eleven_lote.correr(cfg, lote, tmp / "o")
+    assert res["piezas"]["clic"]["silenciosas"] == ["clic_2.mp3"]
+    fila = [f for f in biblioteca.cargar(cfg) if f["id"] == res["piezas"]["clic"]["biblioteca"]][0]
+    assert fila["archivos"] == ["clic_1.mp3"]
+
+
+def test_eleven_lote_no_corre_dos_veces(servidor):
+    import os
+    from sparkloom import eleven_lote
+    cfg, base, tmp = servidor
+    lote = tmp / "c.toml"
+    lote.write_text('[lote]\nnombre = "c"\n[[pieza]]\ntipo = "efecto"\nnombre = "a"\ntexto = "x"\n', encoding="utf-8")
+    (tmp / "o" / "c").mkdir(parents=True)
+    (tmp / "o" / "c" / "_lote.lock").write_text(str(os.getppid()))   # otro proceso vivo
+    with pytest.raises(SystemExit, match="ya se está generando"):
+        eleven_lote.correr(cfg, lote, tmp / "o")
+    assert not [l for l in Falso.log if l[0] == "POST"]
+    (tmp / "o" / "c" / "_lote.lock").write_text("999999")             # cerrojo viejo: sigue
+    res = eleven_lote.correr(cfg, lote, tmp / "o")
+    assert res["piezas"]["a"]["archivos"] == 1 and not (tmp / "o" / "c" / "_lote.lock").exists()

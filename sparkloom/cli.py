@@ -1429,6 +1429,10 @@ def cmd_cast(cfg, a):
         ref = d / f"{who}_ref.wav"
         audio.write(ref, audio.normalize(audio.trim_silence(audio.read(Path(a.ref))), -19))
         rec["ref"] = str(ref)
+        if getattr(a, "ref_text", None):
+            rec["ref_text"] = a.ref_text.strip()
+        if getattr(a, "origen", None):
+            rec["origen"] = a.origen
     elif a.desc:
         wf = comfy.load_workflow(cfg.workflow("audio_voice"))
         if "SPARKLOOM_VOICE_DESC" not in comfy.markers(wf):
@@ -1456,6 +1460,8 @@ def speak(cfg, who: str, text: str, line_id: str) -> dict:
     if rec.get("ref") and "SPARKLOOM_AUDIO" in have:
         c = comfy_client(cfg)
         fields["SPARKLOOM_AUDIO"] = c.upload_image(Path(rec["ref"]), subfolder="audio")
+        if rec.get("ref_text"):
+            fields["SPARKLOOM_REF_TEXT"] = rec["ref_text"]
     elif rec.get("desc") and "SPARKLOOM_VOICE_DESC" in have:
         fields["SPARKLOOM_VOICE_DESC"] = rec["desc"]
     else:
@@ -2288,6 +2294,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("character", nargs="?")
     s.add_argument("--desc", help='cómo suena, p. ej. "anciana ronca, habla despacio, acento andaluz"')
     s.add_argument("--ref", help="audio tuyo para clonar (5-15 s, con permiso de quien habla)")
+    s.add_argument("--ref-text", help="lo que se dice en --ref, palabra por palabra: clona mucho mejor que solo el timbre")
+    s.add_argument("--origen", help="de dónde sale la referencia (p. ej. 'ElevenLabs Voice Design, voz SL Guardia')")
     s.add_argument("--lang", default="es")
     s.add_argument("--sample", help="frase de muestra para fijar la voz")
     s.add_argument("--list", action="store_true")

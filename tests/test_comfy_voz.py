@@ -9,7 +9,7 @@ def _wf():
         "4": n("VoiceDesign", {"text": ["1", 0], "voice_description": ["2", 0]}),
         "5": n("SaveAudio", {"audio": ["4", 0]}),
         "6": n("LoadAudio", {"audio": "a.wav"}, "SPARKLOOM_AUDIO"),
-        "8": n("VoiceClone", {"text": ["1", 0], "ref_audio": ["6", 0]}),
+        "8": n("VoiceClone", {"text": ["1", 0], "ref_audio": ["6", 0], "ref_text": "", "x_vector_only_mode": True}),
         "9": n("SaveAudio", {"audio": ["8", 0]}),
     }
 
@@ -72,3 +72,10 @@ def test_segunda_referencia_repite_la_principal_si_falta():
     assert a["1"]["inputs"]["image"] == a["2"]["inputs"]["image"] == "a.png"
     b = comfy.patch(wf, prompt="p", image="a.png", images={"SPARKLOOM_IMAGE_2": "b.png"})
     assert b["2"]["inputs"]["image"] == "b.png"
+
+
+def test_clonar_con_texto_de_referencia():
+    a = comfy.patch(_wf(), prompt="hola", fields={"SPARKLOOM_AUDIO": "x.wav", "SPARKLOOM_REF_TEXT": "Buenas, pasa."})
+    assert a["8"]["inputs"]["ref_text"] == "Buenas, pasa." and a["8"]["inputs"]["x_vector_only_mode"] is False
+    b = comfy.patch(_wf(), prompt="hola", fields={"SPARKLOOM_AUDIO": "x.wav"})   # sin texto: solo el timbre
+    assert b["8"]["inputs"]["ref_text"] == "" and b["8"]["inputs"]["x_vector_only_mode"] is True
