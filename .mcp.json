@@ -9,6 +9,8 @@
     "aseprite": {
       "command": "uvx",
       "args": [
+        "--with",
+        "mcp<2",
         "aseprite-live-mcp"
       ]
     },
