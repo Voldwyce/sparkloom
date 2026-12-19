@@ -25,3 +25,6 @@ pruebas-3d/
 estudio/
 # relevo entre sesiones: solo en local
 docs/ESTADO.md
+
+# metadatos de pip install -e .
+*.egg-info/
