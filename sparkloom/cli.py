@@ -1855,7 +1855,11 @@ def cmd_new(cfg, a):
         steps.append("repositorio git nuevo (sin commits)")
     steps.append("plugins activados para este proyecto en "
                  f"{newgame.enable_plugin(dest, eng.id, not a.sin_skills_externas).name}: Sparkloom"
-                 + ("" if a.sin_skills_externas else " y awesome-gamedev-agent-skills (guías de código por motor)"))
+                 + ("" if a.sin_skills_externas else
+                    " y awesome-gamedev-agent-skills (router, su motor, disciplinas, géneros y flujos)"
+                    + (" y el plugin oficial de Unreal (MCP del editor)" if eng.id == "unreal" else "")))
+    if not a.sin_skills_externas and newgame.linea_router(dest):
+        steps.append("CLAUDE.md: línea para que el router de awesome-gamedev arranque solo")
     web = eng.id == "web"
     if web and fw in ("three", "three-aaa") and not a.sin_skills_externas:
         steps.append("skills de Three.js (threejs-game-skills, MIT): " +
@@ -1875,6 +1879,10 @@ def cmd_new(cfg, a):
         nxt.append("sparkloom playtest --seconds 3   (arranca npm run dev y comprueba que va)")
     elif eng.id == "godot":
         nxt.append("abre la carpeta en Godot una vez para que importe el proyecto")
+    if eng.id == "unreal" and not a.sin_skills_externas:
+        nxt.append("Unreal Editor: activa los plugins ModelContextProtocol y AllToolsets, ejecuta "
+                   "ModelContextProtocol.StartServer y luego ModelContextProtocol.GenerateClientConfig ClaudeCode "
+                   "(crea el .mcp.json)")
     from . import vault
     v = None if getattr(a, "sin_vault", False) else vault.ruta(cfg)
     perfil = link.get("perfil", "") if isinstance(link, dict) else ""
@@ -2373,7 +2381,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dim", choices=["2d", "3d"], default="3d", help="Godot sin plantilla: escena 2D o 3D")
     s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
     s.add_argument("--sin-skills-externas", action="store_true",
-                   help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0)")
+                   help="no activar awesome-gamedev-agent-skills (guías de código de juego, Apache-2.0) ni el plugin de Unreal")
     s.add_argument("--sin-vault", action="store_true",
                    help="no crear la ficha del juego en el vault (pruebas y prototipos que no son un juego de verdad)")
     s.set_defaults(fn=cmd_new)

@@ -7,7 +7,9 @@ description: Prueba el juego (playtest con guion, partida paso a paso mirando la
 
 - **Godot 4**: dentro del propio motor (un autoload que no hace nada salvo que se lance con `--sparkloom-playtest`). Requiere `[godot] exe`.
 - **Web** (Three.js, Babylon, PlayCanvas, Phaser, PixiJS...): navegador real con Playwright. Usa `[web] url` si el juego ya está arrancado, o `[web] start` (p. ej. `npm run dev`, y `url` con su dirección) para que Sparkloom lo arranque; sin nada, sirve la carpeta (o `dist/`) con `index.html`. En web no hay Input Map: pon en el escenario una tabla `[keys]` (acción → tecla) o usa `key`. `expect` acepta un selector CSS o `js:expresión` (p. ej. `js:window.game.scene.isActive('Juego')`) y `eval` ejecuta JS.
-- **Unity, Unreal y otros**: aún no. Graba con OBS y usa `sparkloom trailer` con esos vídeos.
+- **Unity, Unreal y otros**: aún no. Graba con OBS y usa `sparkloom trailer` con esos vídeos. En Unreal, con el plugin oficial de Epic (lo activa `sparkloom new --engine unreal`), Claude puede lanzar las pruebas de automatización del editor por su MCP.
+- **Pruebas de GDScript sin ventana** (CI o `godot --headless`): sigue la skill `godot-gdscript-headless-testing` de awesome-gamedev. Godot sale con código 0 aunque haya `SCRIPT ERROR`: el lanzador tiene que contar los fallos y pasarlos a `quit()`.
+- **Web, alternativa ligera**: la skill `web-game-playtest` de awesome-gamedev repite teclas, clics y arrastres en un sitio local o un HTML suelto. Para escenarios, `expect` y grabación, sigue usando `sparkloom playtest`.
 - Vídeo: ffmpeg.
 
 ## Probar

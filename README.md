@@ -18,7 +18,7 @@ Publicar: secretos, archivos, nombres, licencias de modelos ─► CREDITOS.md +
 
 ## Novedades 4.5: multimedia, personajes modulares, estudio de juegos y orden
 
-- **Todos los comandos** (107), generados del propio programa: [docs/COMANDOS.md](docs/COMANDOS.md). Lo que falta por instalar: `sparkloom doctor --falta`.
+- **Todos los comandos** (109), generados del propio programa: [docs/COMANDOS.md](docs/COMANDOS.md). Lo que falta por instalar: `sparkloom doctor --falta`.
 - **Imágenes** con Nano Banana 3 (`sparkloom nanobanana`, con tu cuenta de Google por Antigravity, o API de pago).
 - **Personajes con ropa y pelo intercambiables** (`sparkloom personaje base|kit|vestir|tarjeta`) y creador de personajes para Godot.
 - **Materiales reales** en modelos generados (`sparkloom aplicar-material`), **rendimiento** de escenas (`sparkloom rendimiento`) y control de calidad con números (`sparkloom qa`).
@@ -102,7 +102,8 @@ Sparkloom no reinventa lo que ya existe y es bueno: lo integra. Todo local y con
 | Efectos visuales | [spritefx](https://github.com/HoangLong256/spritefx) (MIT); Wan 2.2 imagen a vídeo (Apache 2.0); procedural propio |
 | Interfaz | el modelo de imagen del perfil + recorte y 9-slice automáticos; procedural propio |
 | Sonido | ACE-Step 1.5, MOSS-SoundEffect v2.0 (o Stable Audio), Kokoro / Qwen3-TTS / Chatterbox, Demucs, Rhubarb Lip Sync |
-| Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, por motor; `sparkloom new` lo activa |
+| Guías de código de juego | [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0): juice, UI/UX, audio, procedural, guardado, IA, géneros (roguelike, RPG...), Steam/itch y por motor; `sparkloom new` lo activa con la línea del router en `CLAUDE.md` |
+| Unreal Editor por MCP | [unreal-engine-skills-for-claude-code-plugin](https://github.com/EpicGames/unreal-engine-skills-for-claude-code-plugin) (MIT, Epic): `sparkloom new --engine unreal` lo activa |
 | Sprites sobre guía 3D | [SpriteCast](https://github.com/Sunghwan0112/spritecast) (MIT) con Qwen-Image-Edit-2511 o FLUX.2 klein 4B en vez de OpenAI; movimientos de Quaternius (CC0) |
 | Niveles texturizados | [trompe](https://github.com/patch-gg/trompe) (Apache-2.0) con tu ComfyUI en vez de fal |
 | Animar criaturas | [anymove](https://github.com/patch-gg/anymove) (Apache-2.0) con Wan 2.2 local en vez de MiniMax en fal (experimental) |

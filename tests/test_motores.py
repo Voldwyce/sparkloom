@@ -252,7 +252,12 @@ def test_new_from_template(repo_tmp, capsys):
     assert (dest / "CLAUDE.md").is_file() and res["perfil"]["ccgs"]
     loc = json.loads((dest / ".claude/settings.local.json").read_text(encoding="utf-8"))
     assert loc["enabledPlugins"] == {"sparkloom@sparkloom": True, "router@awesome-gamedev-agent-skills": True,
-                                     "web-engines@awesome-gamedev-agent-skills": True, "pixelfx@pixelfx": True}
+                                     "web-engines@awesome-gamedev-agent-skills": True,
+                                     "disciplines@awesome-gamedev-agent-skills": True,
+                                     "genres@awesome-gamedev-agent-skills": True,
+                                     "workflows@awesome-gamedev-agent-skills": True, "pixelfx@pixelfx": True}
+    claude_md = (dest / "CLAUDE.md").read_text(encoding="utf-8")
+    assert claude_md.startswith("# CCGS") and claude_md.count("load the `router` skill first") == 1
     assert loc["extraKnownMarketplaces"]["awesome-gamedev-agent-skills"]["source"]["repo"] == \
         "gamedev-skills/awesome-gamedev-agent-skills"
     assert loc["extraKnownMarketplaces"]["sparkloom"]["source"]["source"] == "directory"
@@ -374,3 +379,25 @@ def test_new_without_template(repo_tmp, capsys, engine, expect):
 def test_new_needs_engine_without_template(repo_tmp):
     with pytest.raises(SystemExit):
         cli.main(["new", "X", "--template", "ninguna", "--dir", str(repo_tmp)])
+
+
+def test_enable_plugin_unreal_y_linea_router(tmp_path):
+    from sparkloom import newgame
+    newgame.enable_plugin(tmp_path, "unreal")
+    loc = json.loads((tmp_path / ".claude/settings.local.json").read_text(encoding="utf-8"))
+    assert loc["enabledPlugins"][newgame.UNREAL_PLUGIN] is True
+    assert loc["enabledPlugins"]["unreal@awesome-gamedev-agent-skills"] is True
+    assert "claude-plugins-official" not in loc["extraKnownMarketplaces"]   # viene de serie en Claude Code
+    newgame.enable_plugin(tmp_path, "godot", gamedev_skills=False)
+    sin = json.loads((tmp_path / ".claude/settings.local.json").read_text(encoding="utf-8"))
+    assert "godot@awesome-gamedev-agent-skills" not in sin["enabledPlugins"]
+    otro = tmp_path / "otro"
+    otro.mkdir()
+    newgame.enable_plugin(otro, "godot")
+    assert newgame.UNREAL_PLUGIN not in json.loads(
+        (otro / ".claude/settings.local.json").read_text(encoding="utf-8"))["enabledPlugins"]
+    assert newgame.linea_router(otro) is True and newgame.linea_router(otro) is False   # no duplica
+    (otro / "CLAUDE.md").write_text("# Mi juego\n\nNormas.\n", encoding="utf-8")
+    assert newgame.linea_router(otro) is True
+    t = (otro / "CLAUDE.md").read_text(encoding="utf-8")
+    assert t.startswith("# Mi juego\n\nNormas.\n\n<!-- awesome-gamedev -->") and t.count(newgame.ROUTER_LINEA) == 1

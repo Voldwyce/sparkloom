@@ -130,6 +130,26 @@ def git_init(dest: Path) -> bool:
 
 
 GAMEDEV_BUNDLE = {"godot": "godot", "unity": "unity", "unreal": "unreal", "web": "web-engines"}
+# Paquetes de awesome-gamedev-agent-skills 3.x que sirven en cualquier motor: disciplinas (game-feel, UI/UX, IA,
+# procedural, guardado, audio, shaders...), géneros (roguelike, RPG, plataformas...) y flujos (Steam, itch, jam).
+GAMEDEV_COMUNES = ("disciplines", "genres", "workflows")
+# Plugin oficial de Epic (MIT) en el marketplace oficial de Claude Code: controla el Unreal Editor por MCP.
+UNREAL_PLUGIN = "unreal-engine-skills-for-claude-code@claude-plugins-official"
+ROUTER_LINEA = ("For any game-development task, load the `router` skill first and follow the skill it points to.")
+
+
+def linea_router(dest: Path) -> bool:
+    """Añade al CLAUDE.md del juego la línea que recomienda awesome-gamedev 3.x para que el router arranque solo.
+    Solo añade (nunca reescribe) y no la duplica. Devuelve True si la ha escrito."""
+    f = dest / "CLAUDE.md"
+    text = f.read_text(encoding="utf-8") if f.is_file() else ""
+    if ROUTER_LINEA in text:
+        return False
+    bloque = ("<!-- awesome-gamedev -->\n## Guías de código de juego\n\n" + ROUTER_LINEA +
+              "\nSi chocan con las normas de Sparkloom, mandan esas: Game Loop solo si el usuario lo pide.\n"
+              "<!-- /awesome-gamedev -->\n")
+    f.write_text((text.rstrip("\n") + "\n\n" if text.strip() else "") + bloque, encoding="utf-8")
+    return True
 
 
 def enable_plugin(dest: Path, engine: str | None = None, gamedev_skills: bool = True) -> Path:
@@ -146,6 +166,10 @@ def enable_plugin(dest: Path, engine: str | None = None, gamedev_skills: bool = 
             "source": {"source": "github", "repo": "gamedev-skills/awesome-gamedev-agent-skills"}}
         data["enabledPlugins"]["router@awesome-gamedev-agent-skills"] = True
         data["enabledPlugins"][f"{GAMEDEV_BUNDLE.get(engine or '', 'other-engines')}@awesome-gamedev-agent-skills"] = True
+        for paquete in GAMEDEV_COMUNES:
+            data["enabledPlugins"][f"{paquete}@awesome-gamedev-agent-skills"] = True
+        if engine == "unreal":   # el marketplace oficial ya viene en Claude Code: no hace falta declararlo
+            data["enabledPlugins"][UNREAL_PLUGIN] = True
         # pixelfx (MIT, código y efectos): 244 efectos de pixel art hechos con código, con su propia skill
         data["extraKnownMarketplaces"]["pixelfx"] = {"source": {"source": "github", "repo": "patch-gg/pixelfx"}}
         data["enabledPlugins"]["pixelfx@pixelfx"] = True
