@@ -1,6 +1,6 @@
 {
   "name": "sparkloom-extras",
-  "version": "4.5.0",
+  "version": "5.0.0",
   "description": "Skills de Sparkloom de uso poco frecuente: sprite stacking (pixel art que gira en falso 3D), anymove (animar criaturas no humanas), texturizar un nivel 3D entero (trompe) y SpriteCast (sprites sobre guía 3D). Actívalo solo en los proyectos que lo necesiten.",
   "author": { "name": "Voldwyce" },
   "license": "MIT",
