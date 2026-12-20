@@ -1920,8 +1920,34 @@ def cmd_vault(cfg, a):
 
 
 def cmd_estilo(cfg, a):
-    """Recetas de estilo: cómo se ve el juego en el motor. No tocan lo que se genera."""
+    """Estilo del juego: `referencias` lo saca de las imágenes del usuario y `comparar` mide un asset contra ellas;
+    `lista|aplicar|quitar` ponen o quitan un shader del motor (recetas), que no tocan lo que se genera."""
     from . import estilos
+    if a.accion in ("referencias", "comparar"):
+        from . import referencias
+        raiz = Path(a.project or cfg.get("godot", "project") or ".")
+        datos_f = raiz / "design" / "estilo-referencias.json"
+        if a.accion == "comparar":
+            if not a.receta:
+                raise SystemExit("Uso: sparkloom estilo comparar <imagen del asset>")
+            say(referencias.comparar(Path(a.receta), referencias.cargar(datos_f)))
+            return
+        carpeta = Path(a.receta or raiz / "references")
+        lamina = carpeta / "lamina.png"
+        fotos = referencias.imagenes(carpeta, sin=lamina)
+        if not fotos:
+            raise SystemExit(f"No hay imágenes en {carpeta}: pon ahí las referencias que te gusten")
+        pixel.contact_sheet(fotos, lamina, cols=3, cell=256, checker=False)
+        datos = referencias.analizar(fotos, a.colores)
+        referencias.guardar(datos, datos_f)
+        md = raiz / "design" / "estilo.md"
+        hecho = referencias.escribir(md, fotos, datos, lamina.as_posix())
+        say({"estilo": str(md), "estado": hecho, "lamina": str(lamina), "datos": str(datos_f),
+             "paleta": [c["hex"] for c in datos["paleta"]], "rango": datos["rango"],
+             "siguiente": ("mira la lámina con Read y pregunta al usuario, referencia por referencia, qué se coge y qué "
+                           "no, y qué hay que evitar; apúntalo con sus palabras en estilo.md, rellena «Para los prompts» "
+                           "y copia esas líneas al [style] del perfil. Luego `sparkloom link . --force` toma la paleta")})
+        return
     if a.accion == "lista":
         say(estilos.lista())
         return
@@ -2406,9 +2432,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ruta", help="carpeta del vault (por defecto, [vault] ruta de sparkloom.toml)")
     s.set_defaults(fn=cmd_vault)
 
-    s = sp.add_parser("estilo", help="recetas de estilo del juego en el motor (cartoon con tinta, realista PBR, PSX): lista, aplicar, quitar")
-    s.add_argument("accion", choices=["lista", "aplicar", "quitar"])
-    s.add_argument("receta", nargs="?", help="aplicar: id de la receta (cartoon-tinta, realista-pbr, psx)")
+    s = sp.add_parser("estilo", help="estilo del juego desde las referencias del usuario (referencias, comparar) y shaders del motor (lista, aplicar, quitar)")
+    s.add_argument("accion", choices=["referencias", "comparar", "lista", "aplicar", "quitar"])
+    s.add_argument("receta", nargs="?", help="referencias: carpeta de imágenes (por defecto references/); comparar: imagen del asset; "
+                                            "aplicar: id del shader (cartoon-tinta, realista-pbr, psx)")
+    s.add_argument("--colores", type=int, default=12, help="referencias: colores de la paleta común")
     s.add_argument("--variante", help="aplicar: variante de la receta (por defecto, la de la receta)")
     s.add_argument("--desde", help="aplicar: zip descargado con el addon que no se puede redistribuir")
     s.add_argument("--project", help="carpeta del proyecto de Godot (por defecto, la del perfil)")

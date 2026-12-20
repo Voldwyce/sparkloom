@@ -38,11 +38,13 @@ def engine(root: Path) -> str:
 
 
 def palette_from_art_bible(root: Path, limit: int = 32) -> list[str]:
-    ab = root / "design" / "art" / "art-bible.md"
-    if not ab.is_file():
-        return []
-    cols = re.findall(r"#([0-9a-fA-F]{6})\b", ab.read_text(encoding="utf-8", errors="ignore"))
-    return list(dict.fromkeys(c.lower() for c in cols))[:limit]
+    """Paleta del juego: la de design/estilo.md (sacada de las referencias del usuario) y, si no hay, la del art bible."""
+    for doc in (root / "design" / "estilo.md", root / "design" / "art" / "art-bible.md"):
+        if doc.is_file():
+            cols = re.findall(r"#([0-9a-fA-F]{6})\b", doc.read_text(encoding="utf-8", errors="ignore"))
+            if cols:
+                return list(dict.fromkeys(c.lower() for c in cols))[:limit]
+    return []
 
 
 def profile_toml(root: Path, name: str, palette_file: Path | None = None, eng: str | None = None,

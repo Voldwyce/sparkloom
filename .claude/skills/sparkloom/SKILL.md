@@ -153,13 +153,32 @@ Al terminar, enseña la imagen de revisión y ofrece con **AskUserQuestion**: "M
 
 ## 5. Perfil nuevo
 
-Pregunta con **AskUserQuestion** (una llamada):
-1. Estética: PS1/PSX · realista · estilizado · pixel art 2D
+Antes de nada, el estilo sale de sus referencias (sección 5b), no de una etiqueta. Luego pregunta con **AskUserQuestion** (una llamada) solo lo técnico:
+1. Tipo de assets: 3D · pixel art 2D · ilustración 2D (lo visual lo dicen las referencias)
 2. Vista 2D (si hay sprites): lateral · 3/4 RPG · isométrica · cenital (va a `[sprites] camera`)
 3. Tamaño de sprite: 16 · 32 · 48 · 64 px
-4. Paleta: libre · sweetie16 · pico8 · una de lospec (dime cuál)
+4. Paleta: la de sus referencias (recomendada) · sweetie16 · pico8 · una de lospec (dime cuál)
 
 Luego pide en texto la carpeta del proyecto y una frase sobre el ambiente del juego. Si la carpeta ya existe, `sparkloom link <carpeta>` detecta el motor o framework y crea el perfil (carpeta de assets, nombres) y tú completas el estilo. Si no lo detecta o el juego aún no existe, pregunta el motor con AskUserQuestion: Godot · Web (Three.js / Phaser / PixiJS / Babylon) · Unity · Unreal (y "Otro" para Bevy, LÖVE, raylib, MonoGame, Defold, pygame...) y usa `--engine`. Cada motor recibe sus formatos: ver la tabla *Motores y frameworks* del README. Escribe `profiles/<juego>.toml` partiendo de `profiles/_ejemplo.toml` (los perfiles son personales y no se suben a git) y enséñaselo en 5 líneas.
+
+## 5b. Estilo desde referencias
+
+El estilo de cada juego sale de las imágenes que elige el usuario, no de un preset ni de palabras genéricas («cozy»,
+«stylized», «dark fantasy»), que llevan al aspecto típico de la IA.
+1. Pídele 3 a 8 referencias que le gusten (capturas de juegos, arte, fotos) en `references/` del juego. Si las buscas
+   tú, pide permiso antes de descargar y que son solo para uso interno.
+2. `sparkloom estilo referencias` → lámina, paleta común, medidas (saturación, brillo, contraste, detalle) y
+   `design/estilo.md`. Mira la lámina con Read.
+3. Pregúntale, **referencia por referencia**, qué se coge y qué no (paleta, luz, formas, nivel de detalle, materiales,
+   encuadre) y repasa con él la lista «Evitar». Apunta sus palabras en `estilo.md`, sin adornarlas.
+4. Escribe tú «En una frase» y «Para los prompts» con lo concreto que haya dicho (materiales, luz, formas, colores
+   con nombre), nunca adjetivos de catálogo. Enséñaselo y copia esas líneas a `[style]` del perfil.
+5. Paleta al perfil: `sparkloom link . --force` toma la de `estilo.md`.
+6. Con cada asset nuevo, `sparkloom estilo comparar <imagen>`: si `encaja` es falso, dile qué se sale (fuera de la
+   paleta, demasiado saturado, demasiado detalle…) antes de enseñárselo. Es una medida, no un veto: decide él.
+`design/estilo.md` manda sobre los valores por defecto de las skills (bandas del toon, sombras, efectos…).
+Shader del motor (`sparkloom estilo lista|aplicar`): solo si encaja con lo que ha dicho de sus referencias; no lo
+propongas como punto de partida.
 
 ## 6. Revisión desde el móvil
 

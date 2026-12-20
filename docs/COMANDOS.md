@@ -29,7 +29,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 109 co
 | `demo` |  | escena de prueba en Godot con todo lo instalado |
 | `doctor` |  | comprueba ComfyUI, workflows, Blender, Aseprite, Godot y las herramientas opcionales |
 | `eleven` |  | ElevenLabs por API: efecto, musica, voz, voces, saldo, diseñar y crear-voz (voces nuevas), lote (TOML, reanudable) |
-| `estilo` |  | recetas de estilo del juego en el motor (cartoon con tinta, realista PBR, PSX): lista, aplicar, quitar |
+| `estilo` |  | estilo del juego desde las referencias del usuario (referencias, comparar) y shaders del motor (lista, aplicar, quitar) |
 | `estudiar` |  | estudiar cómo está hecho otro juego (motor, código, datos) para aprender de sus sistemas sin copiar nada: lista, escanear, extraer, notas |
 | `explore` |  | explorador automático: juega al azar buscando errores y atascos |
 | `fallos` |  | registro de fallos que aprende entre proyectos (buscar, anotar, reglas, lista) |

@@ -68,12 +68,11 @@ usuario no las quiere, 1–3 juegos de referencia con nombre). El código de pru
 Rondas de preguntas con la herramienta de preguntas. Cada pregunta da opciones, una marcada como recomendada y con el
 porqué sacado de la investigación. Pregunta solo lo que cambie el resultado.
 
-1. **Estilo y referencias:** dirección visual (de la lámina), cámara y tono. Si el arte es el centro del juego,
-   propón una prueba representativa para más adelante, no ahora. Propón también la **receta de estilo** del motor
-   (`sparkloom estilo lista`: cartoon con tinta, realista PBR, PSX…) que encaje, o ninguna. La receta solo cambia cómo
-   se ve el juego en el motor (shader, contorno): no condiciona lo que se genera y se cambia o se quita cuando se
-   quiera. Se aplica al crear el juego, para ver el estilo desde el prototipo en gris:
-   `sparkloom estilo aplicar <receta> [--variante X] [--desde <zip>]`.
+1. **Estilo y referencias:** sale de sus referencias, no de un preset: sigue la sección «5b. Estilo desde referencias»
+   de la skill `sparkloom` (`sparkloom estilo referencias`, y qué se coge y qué no de cada una, con sus palabras, en
+   `design/estilo.md`). Cámara y tono, de la lámina. Si el arte es el centro del juego, propón una prueba
+   representativa para más adelante, no ahora. Un shader del motor (`sparkloom estilo lista|aplicar`) solo si encaja
+   con lo que ha dicho de sus referencias.
 2. **Alcance:** qué entra en la primera versión jugable y qué es la idea completa. Como mucho 7 funciones en la
    primera versión; lo demás va a "fuera de alcance".
 3. **Motor y controles:** el motor según lo que pide la experiencia, no por comodidad (`sparkloom/engines.py` lista

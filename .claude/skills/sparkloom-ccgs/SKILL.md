@@ -17,7 +17,7 @@ Requiere el comando `sparkloom` en el PATH (lo instala `scripts/setup.ps1` de Sp
 
 `sparkloom link .` en la raíz del proyecto:
 - Crea el perfil (motor desde `project.yaml`: Godot, Web, Unity o Unreal; carpeta `assets/`, `Assets/Sparkloom` o `Content/Sparkloom`; nombres `snake` o `pascal`; en Web detecta Three.js, Phaser, PixiJS... por `package.json`), saca la paleta de `design/art/art-bible.md` y, en Godot, instala el autoload de playtest.
-- Lee tú el art bible y rellena `[style]` del perfil (archivo indicado en la salida): `concept` (estética 3D/ilustración en inglés, 10-20 palabras), `pixel`, `audio` y `music`. Si el art bible dice PSX/low-poly, pon `[godot] psx = true`. Enséñale el `[style]` al usuario en 4 líneas.
+- Si el juego tiene `design/estilo.md` (estilo desde las referencias del usuario, skill `sparkloom` 5b), manda ese; si no, ofrece hacerlo con `sparkloom estilo referencias`. Con lo que haya (estilo.md o art bible), rellena `[style]` del perfil (archivo indicado en la salida): `concept` (estética 3D/ilustración en inglés, 10-20 palabras), `pixel`, `audio` y `music`. Si el art bible dice PSX/low-poly, pon `[godot] psx = true`. Enséñale el `[style]` al usuario en 4 líneas.
 - Dentro del proyecto, `sparkloom` usa ese perfil sin `--profile`.
 
 ## 2. De fichas a assets

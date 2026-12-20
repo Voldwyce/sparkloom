@@ -16,7 +16,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Resultados: `out/<perfil>/<nombre>/` (sonido en `sonido/`, voces en `voces/`, playtest en `_playtest/`, tráilers en `_trailers/`), con historial en `sparkloom_log.jsonl`.
 - Revisa SIEMPRE visualmente (Read sobre `_contact.png`, `_ondas.png`, `_capturas.png`, `*_fotogramas.jpg`) antes de dar algo por bueno. El audio no lo puedes oír: decide con las medidas y `sparkloom oido escuchar` (earshot), y deja la última palabra al usuario en `review`. Modelos 3D: además, `sparkloom qa` (números: z-fighting, piezas sueltas, normales, UV).
 - Licencias: solo modelos con uso comercial permitido en la UE. **Nada de Hunyuan3D**, FLUX.2 klein 9B/dev, MusicGen, AudioGen ni XTTS.
-- Estilo en el motor: `sparkloom estilo lista|aplicar|quitar` (recetas en `recetas/`). Solo cambia shader y contorno en Godot; no condiciona lo que se genera.
+- Estilo de cada juego: desde las referencias del usuario, `sparkloom estilo referencias` → `design/estilo.md` (paleta, medidas, qué se coge y qué no, qué evitar) y `estilo comparar <asset>` para ver si algo se sale (skill `sparkloom`, 5b). Manda sobre los valores por defecto de las skills. Shaders del motor (`estilo lista|aplicar|quitar`, en `recetas/`): solo Godot, solo si encajan con las referencias; no son un punto de partida.
 - Revisión del usuario: `sparkloom galeria` (móvil, con reproductor) y `review --pending`. Estilo propio: `train-style` (LoRA).
 - Antes de generar, busca en el catálogo (`find`) por si ya existe (`reuse`). Antes de algo que ya falló, `notes find`; si aprendes algo útil, `notes add`.
 - Primera puesta en marcha o algo raro: `selftest` (y `demo` para verlo en Godot).
