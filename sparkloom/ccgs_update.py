@@ -1,12 +1,11 @@
-"""`sparkloom ccgs actualizar`: comparar la copia de CCGS de Sparkloom (plantillas/ccgs) con una versión
-publicada y, solo si el usuario lo decide, sustituirla.
+"""`sparkloom ccgs actualizar`: comparar la versión de CCGS fijada en plantillas/ccgs.toml con otra publicada
+y, solo si el usuario lo decide, fijar la nueva.
 
-Nunca se edita el original a mano (lo nuestro va en la capa plantillas/ccgs-sparkloom), así que se trae
-la versión entera: mezclar archivos de dos versiones podría dejar CCGS a medias.
+CCGS no se copia dentro de Sparkloom ni se edita (lo nuestro va en la capa plantillas/ccgs-sparkloom):
+`sparkloom new` lo descarga de su repositorio en la versión fijada.
 """
 from __future__ import annotations
 
-import datetime
 import re
 import shutil
 import subprocess
@@ -18,7 +17,7 @@ from . import newgame
 
 SEMVER = re.compile(r"^v?(\d+)\.(\d+)(?:\.(\d+))?$")
 # lo que conviene mirar a mano si cambia: ajustes, hooks y reglas cambian cómo se comporta Claude en el juego
-SENSIBLES = ("_claude/settings.json", "_claude/hooks/", "_claude/rules/", "_CLAUDE.md", "project.yaml")
+SENSIBLES = (".claude/settings.json", ".claude/hooks/", ".claude/rules/", "CLAUDE.md", "project.yaml")
 
 
 def _clave(v: str) -> tuple[int, int, int]:
@@ -35,8 +34,8 @@ def _git(*args: str, cwd: Path | None = None) -> str:
     return r.stdout
 
 
-def origen(plantilla: Path | None = None) -> dict:
-    f = (plantilla or newgame.PLANTILLA_CCGS) / "ORIGEN.toml"
+def origen(pin: Path | None = None) -> dict:
+    f = pin or newgame.CCGS_PIN
     return tomllib.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
 
 
@@ -49,28 +48,29 @@ def versiones(url: str) -> list[str]:
 
 def descargar(url: str, version: str, dest: Path) -> dict:
     _git("clone", "--depth", "1", "--branch", version, "-q", url, str(dest))
-    return {"commit": _git("rev-parse", "--short", "HEAD", cwd=dest).strip(),
+    completo = _git("rev-parse", "HEAD", cwd=dest).strip()
+    return {"commit": completo[:7], "commit_completo": completo,
             "fecha": _git("log", "-1", "--format=%cs", cwd=dest).strip()}
 
 
-def _archivos(raiz: Path, guardados: bool) -> dict[str, Path]:
-    """ruta (con los nombres como se guardan en Sparkloom) -> archivo."""
+def _archivos(raiz: Path) -> dict[str, Path]:
+    """ruta relativa -> archivo (sin .git ni la marca de la caché)."""
     out = {}
     for f in raiz.rglob("*"):
         rel = f.relative_to(raiz)
-        if not f.is_file() or rel.parts[0] == ".git" or rel.as_posix() == "ORIGEN.toml":
+        if not f.is_file() or rel.parts[0] == ".git" or rel.as_posix() == ".ccgs-ok":
             continue
-        out["/".join(rel.parts if guardados else [newgame.nombre_guardado(x) for x in rel.parts])] = f
+        out[rel.as_posix()] = f
     return out
 
 
 def comparar(actual: Path, nueva: Path) -> dict:
-    """`actual` = la copia guardada (nombres con _); `nueva` = un clon con los nombres reales."""
-    a, n = _archivos(actual, True), _archivos(nueva, False)
+    """Dos versiones de CCGS descargadas (nombres reales)."""
+    a, n = _archivos(actual), _archivos(nueva)
     nuevos = sorted(set(n) - set(a))
     borrados = sorted(set(a) - set(n))
     cambiados = sorted(p for p in set(a) & set(n) if a[p].read_bytes() != n[p].read_bytes())
-    skills = lambda ps: {p.split("/")[2] for p in ps if p.startswith("_claude/skills/") and p.count("/") >= 3}  # noqa: E731
+    skills = lambda ps: {p.split("/")[2] for p in ps if p.startswith(".claude/skills/") and p.count("/") >= 3}  # noqa: E731
     revisar = sorted({p for p in cambiados + nuevos + borrados if p.startswith(SENSIBLES)})
     return {"nuevos": nuevos, "borrados": borrados, "cambiados": cambiados,
             "skills_nuevas": sorted(skills(n) - skills(a)), "skills_quitadas": sorted(skills(a) - skills(n)),
@@ -121,10 +121,18 @@ def _resumen(seccion: str, maximo: int = 700) -> str:
     return primero if len(primero) <= maximo else primero[:maximo].rsplit(" ", 1)[0] + "…"
 
 
+def _escribe_pin(pin: Path, url: str, version: str, commit: str, fecha: str, lic: str) -> None:
+    viejo = pin.read_text(encoding="utf-8").splitlines() if pin.is_file() else []
+    cabecera = [line for line in viejo if line.startswith("#")]
+    pin.write_text("\n".join(cabecera + [f'url = "{url}"', f'version = "{version}"', f'commit = "{commit}"',
+                                         f'fecha = "{fecha}"', f'licencia = "{lic}"']) + "\n", encoding="utf-8")
+
+
 def actualizar(version: str | None = None, aplicar: bool = False, url: str | None = None,
-               plantilla: Path | None = None, capa: Path | None = None, informes: Path | None = None) -> dict:
-    plantilla = plantilla or newgame.PLANTILLA_CCGS
-    org = origen(plantilla)
+               pin: Path | None = None, cache: Path | None = None, capa: Path | None = None,
+               informes: Path | None = None) -> dict:
+    pin = pin or newgame.CCGS_PIN
+    org = origen(pin)
     url = url or org.get("url") or newgame.CCGS_URL
     actual = org.get("version", "?")
     if version is None:
@@ -138,7 +146,9 @@ def actualizar(version: str | None = None, aplicar: bool = False, url: str | Non
     with tempfile.TemporaryDirectory() as tmp:
         nueva = Path(tmp) / "ccgs"
         meta = descargar(url, version, nueva)
-        cambios = comparar(plantilla, nueva)
+        vieja = newgame.ccgs_local(pin, cache) if org.get("version") else Path(tmp) / "vacia"
+        vieja.mkdir(exist_ok=True)
+        cambios = comparar(vieja, nueva)
         nov = novedades(nueva, actual, version)
         problema_capa = capa_encaja(nueva, capa)
         lic = licencia(nueva)
@@ -172,22 +182,7 @@ def actualizar(version: str | None = None, aplicar: bool = False, url: str | Non
         if problema_capa is not None:
             raise SystemExit(f"No aplico {version}: la capa de Sparkloom no encaja ({problema_capa}). "
                              "Ajusta plantillas/ccgs-sparkloom/anexos.toml primero.")
-        viejo = plantilla.with_name(plantilla.name + ".viejo")
-        shutil.rmtree(viejo, ignore_errors=True)
-        plantilla.rename(viejo)
-        try:
-            newgame.guardar_plantilla(nueva, plantilla)
-        except Exception:
-            shutil.rmtree(plantilla, ignore_errors=True)
-            viejo.rename(plantilla)
-            raise
-        cabecera = [line for line in (viejo / "ORIGEN.toml").read_text(encoding="utf-8").splitlines()
-                    if line.startswith("#")] if (viejo / "ORIGEN.toml").is_file() else []
-        shutil.rmtree(viejo)
-        (plantilla / "ORIGEN.toml").write_text("\n".join(cabecera + [
-            f'url = "{url}"', f'version = "{version}"', f'commit = "{meta["commit"]}"', f'fecha = "{meta["fecha"]}"',
-            f'copiado = "{datetime.date.today().isoformat()}"', f'licencia = "{org.get("licencia", "MIT")}"']) + "\n",
-            encoding="utf-8")
+        _escribe_pin(pin, url, version, meta["commit_completo"], meta["fecha"], org.get("licencia", "MIT"))
         res["aplicado"] = True
         res["siguiente"] = "crea un juego de prueba con `sparkloom new` y revisa lo de `revisar`"
         return res

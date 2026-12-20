@@ -1950,7 +1950,7 @@ def cmd_lamina(cfg, a):
 
 
 def cmd_ccgs(cfg, a):
-    if a.action == "actualizar":   # la copia de CCGS de Sparkloom (plantillas/ccgs), no un juego
+    if a.action == "actualizar":   # la versión de CCGS fijada en plantillas/ccgs.toml, no un juego
         from . import ccgs_update
         say(ccgs_update.actualizar(a.version, a.aplicar, url=a.url,
                                    informes=Path(__file__).resolve().parent.parent / "out" / "_ccgs"))
@@ -2376,7 +2376,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("name", help='nombre del juego, p. ej. "Mi juego"')
     s.add_argument("--engine", help="godot | three | phaser | pixi | babylon | web | unity | unreal | bevy | love2d | "
                                     "raylib | monogame | defold | pygame (con plantilla, por defecto web)")
-    s.add_argument("--template", help="URL o carpeta de la plantilla (por defecto la copia de CCGS de plantillas/ccgs); 'ninguna' = esqueleto propio")
+    s.add_argument("--template", help="URL o carpeta de la plantilla (por defecto CCGS en la versión de plantillas/ccgs.toml); 'ninguna' = esqueleto propio")
     s.add_argument("--dir", help="carpeta donde crearlo (por defecto, la actual)")
     s.add_argument("--dim", choices=["2d", "3d"], default="3d", help="Godot sin plantilla: escena 2D o 3D")
     s.add_argument("--force", action="store_true", help="sobrescribir el perfil si ya existe")
@@ -2422,7 +2422,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd_lamina)
 
     s = sp.add_parser("ccgs", help="fichas de assets de Claude-Code-Game-Studios (ver, pasar a lote, marcar estado) "
-                                   "y `actualizar` la copia de CCGS de Sparkloom")
+                                   "y `actualizar` la versión de CCGS que usa Sparkloom")
     s.add_argument("action", choices=["specs", "batch", "status", "actualizar"])
     s.add_argument("asset", nargs="?", help="ASSET-NNN (status)")
     s.add_argument("value", nargs="?", help="Needed | In Progress | Done | Approved (status)")
@@ -2430,8 +2430,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--all", action="store_true", help="incluir fichas que no están en Needed")
     s.add_argument("--out", help="archivo del lote")
     s.add_argument("--version", help="actualizar: versión de CCGS que mirar (por defecto, la última publicada)")
-    s.add_argument("--aplicar", action="store_true", help="actualizar: sustituir plantillas/ccgs por esa versión")
-    s.add_argument("--url", help="actualizar: repositorio de CCGS (por defecto, el de ORIGEN.toml)")
+    s.add_argument("--aplicar", action="store_true", help="actualizar: fijar esa versión en plantillas/ccgs.toml")
+    s.add_argument("--url", help="actualizar: repositorio de CCGS (por defecto, el de plantillas/ccgs.toml)")
     s.set_defaults(fn=cmd_ccgs)
 
     from . import cli_extra, cli_motion, cli_pago, cli_render

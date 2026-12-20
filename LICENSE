@@ -23,6 +23,7 @@ SOFTWARE.
 ---
 
 Third-party files bundled in this repository keep their own licenses, found
-next to them (for example plantillas/ccgs/LICENSE, the LICENSE files inside
-.claude/skills/ and extras/skills/, and recetas/*/addons/*/LICENSE).
+next to them (for example the LICENSE files inside .claude/skills/ and
+extras/skills/, and recetas/*/addons/*/LICENSE). Claude-Code-Game-Studios is
+not bundled: `sparkloom new` downloads it from its own repository.
 See docs/TERCEROS.md for the full list.

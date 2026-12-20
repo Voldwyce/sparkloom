@@ -1,4 +1,4 @@
-"""`sparkloom ccgs actualizar`: comparar la copia de CCGS con una versión publicada y sustituirla solo si se pide.
+"""`sparkloom ccgs actualizar`: comparar la versión de CCGS fijada con otra publicada y fijarla solo si se pide.
 Todo con un CCGS de mentira en un repositorio git local con dos versiones (sin internet)."""
 import shutil
 import subprocess
@@ -49,12 +49,10 @@ def upstream(tmp_path):
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "v2")
     _git(repo, "tag", "v1.1.0")
-    # la copia de Sparkloom, en la v1.0.0
-    clon = tmp_path / "clon"
-    _git(tmp_path, "clone", "-q", "--branch", "v1.0.0", str(repo), str(clon))
-    plantilla = tmp_path / "plantillas" / "ccgs"
-    newgame.guardar_plantilla(clon, plantilla)
-    (plantilla / "ORIGEN.toml").write_text(
+    # la versión fijada en Sparkloom: la v1.0.0
+    plantilla = tmp_path / "plantillas" / "ccgs.toml"
+    plantilla.parent.mkdir()
+    plantilla.write_text(
         f'# cabecera que se conserva\nurl = "{repo.as_posix()}"\nversion = "v1.0.0"\nlicencia = "MIT"\n', encoding="utf-8")
     capa = tmp_path / "capa"
     capa.mkdir()
@@ -65,50 +63,50 @@ def upstream(tmp_path):
 
 def test_informe_sin_tocar_nada(upstream):
     repo, plantilla, capa, tmp = upstream
-    antes = sorted(p.as_posix() for p in plantilla.rglob("*"))
-    res = ccgs_update.actualizar(plantilla=plantilla, capa=capa, informes=tmp / "informes")
+    antes = plantilla.read_text(encoding="utf-8")
+    res = ccgs_update.actualizar(pin=plantilla, cache=tmp / "cache", capa=capa, informes=tmp / "informes")
     assert res["actual"] == "v1.0.0" and res["nueva"] == "v1.1.0" and not res["aplicado"]
     assert res["archivos"] == {"nuevos": 2, "borrados": 1, "cambiados": 4}
     assert res["skills_nuevas"] == ["nuevo"] and res["skills_quitadas"] == ["viejo"]
-    assert "_claude/settings.json" in res["revisar"]
+    assert ".claude/settings.json" in res["revisar"]
     assert [n["version"] for n in res["novedades"]] == ["[1.1.0] — 2026-02-01"]
     assert res["novedades"][0]["resumen"] == "Trae nuevo."
     assert res["guia_actualizacion"] == ["v1.0.0 → v1.1.0"]
     assert res["capa"] == "encaja" and res["licencia"] == "MIT" and "--aplicar" in res["siguiente"]
     assert "Copia la skill nueva" in Path(res["informe"]).read_text(encoding="utf-8")
-    assert sorted(p.as_posix() for p in plantilla.rglob("*")) == antes   # no ha cambiado nada
+    assert plantilla.read_text(encoding="utf-8") == antes   # no ha cambiado nada
 
 
 def test_al_dia(upstream):
     repo, plantilla, capa, tmp = upstream
-    (plantilla / "ORIGEN.toml").write_text(f'url = "{repo.as_posix()}"\nversion = "v1.1.0"\n', encoding="utf-8")
-    res = ccgs_update.actualizar(plantilla=plantilla, capa=capa)
+    plantilla.write_text(f'url = "{repo.as_posix()}"\nversion = "v1.1.0"\n', encoding="utf-8")
+    res = ccgs_update.actualizar(pin=plantilla, cache=tmp / "cache", capa=capa)
     assert res["al_dia"] and "última" in res["mensaje"]
-    atras = ccgs_update.actualizar("v1.0.0", plantilla=plantilla, capa=capa)
+    atras = ccgs_update.actualizar("v1.0.0", pin=plantilla, cache=tmp / "cache", capa=capa)
     assert "volver atrás" in atras["aviso"] and atras["novedades"] == []
 
 
 def test_aplicar_sustituye_y_anota_la_version(upstream):
     repo, plantilla, capa, tmp = upstream
-    res = ccgs_update.actualizar("v1.1.0", aplicar=True, plantilla=plantilla, capa=capa)
+    res = ccgs_update.actualizar("v1.1.0", aplicar=True, pin=plantilla, cache=tmp / "cache", capa=capa)
     assert res["aplicado"]
-    assert (plantilla / "_claude/skills/nuevo/SKILL.md").is_file() and not (plantilla / "_claude/skills/viejo").exists()
-    assert (plantilla / "_claude/skills/start/SKILL.md").read_text(encoding="utf-8") == "start v2\n"
-    assert (plantilla / "_CLAUDE.md").is_file() and not (plantilla / ".claude").exists()
-    org = (plantilla / "ORIGEN.toml").read_text(encoding="utf-8")
+    org = plantilla.read_text(encoding="utf-8")
     assert 'version = "v1.1.0"' in org and "# cabecera que se conserva" in org and "commit = " in org
-    assert not plantilla.with_name("ccgs.viejo").exists()
+    # y `sparkloom new` ya trae esa versión
+    nueva = newgame.ccgs_local(plantilla, tmp / "cache")
+    assert (nueva / ".claude/skills/nuevo/SKILL.md").is_file() and not (nueva / ".claude/skills/viejo").exists()
+    assert (nueva / ".claude/skills/start/SKILL.md").read_text(encoding="utf-8") == "start v2\n"
 
 
 def test_no_aplica_si_la_capa_no_encaja(upstream):
     repo, plantilla, capa, tmp = upstream
     (capa / "anexos.toml").write_text('[[anexo]]\narchivo = "CLAUDE.md"\nancla = "ya no existe"\ntexto = "x"\n',
                                       encoding="utf-8")
-    res = ccgs_update.actualizar("v1.1.0", plantilla=plantilla, capa=capa)
+    res = ccgs_update.actualizar("v1.1.0", pin=plantilla, cache=tmp / "cache", capa=capa)
     assert res["capa"].startswith("NO encaja") and "anexos.toml" in res["siguiente"]
     with pytest.raises(SystemExit, match="no encaja"):
-        ccgs_update.actualizar("v1.1.0", aplicar=True, plantilla=plantilla, capa=capa)
-    assert 'version = "v1.0.0"' in (plantilla / "ORIGEN.toml").read_text(encoding="utf-8")
+        ccgs_update.actualizar("v1.1.0", aplicar=True, pin=plantilla, cache=tmp / "cache", capa=capa)
+    assert 'version = "v1.0.0"' in plantilla.read_text(encoding="utf-8")
 
 
 def test_no_aplica_si_cambia_la_licencia(upstream):
@@ -116,7 +114,7 @@ def test_no_aplica_si_cambia_la_licencia(upstream):
     _escribe(repo, {"LICENSE": "Business Source License 1.1\n"})
     _git(repo, "commit", "-q", "-am", "bsl")
     _git(repo, "tag", "v2.0.0")
-    res = ccgs_update.actualizar(plantilla=plantilla, capa=capa)
+    res = ccgs_update.actualizar(pin=plantilla, cache=tmp / "cache", capa=capa)
     assert res["nueva"] == "v2.0.0" and res["licencia"].startswith("CAMBIADA")
     with pytest.raises(SystemExit, match="licencia"):
-        ccgs_update.actualizar("v2.0.0", aplicar=True, plantilla=plantilla, capa=capa)
+        ccgs_update.actualizar("v2.0.0", aplicar=True, pin=plantilla, cache=tmp / "cache", capa=capa)

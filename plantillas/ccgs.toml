@@ -1,0 +1,8 @@
+# Versión de Claude-Code-Game-Studios que usa `sparkloom new` (se descarga de su repositorio, no se copia aquí).
+# No la cambies a mano: `sparkloom ccgs actualizar` compara con la última y, con --aplicar, reescribe este archivo
+# solo si la capa de Sparkloom encaja y la licencia sigue siendo MIT.
+url = "https://github.com/Donchitos/Claude-Code-Game-Studios.git"
+version = "v1.3.0"
+commit = "abc0de79d6ceb0b5d7aa693945849b3937afbe6a"
+fecha = "2026-11-09"
+licencia = "MIT"

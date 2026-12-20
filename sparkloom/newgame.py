@@ -16,10 +16,14 @@ from pathlib import Path
 
 CCGS_URL = "https://github.com/Donchitos/Claude-Code-Game-Studios.git"
 SPARKLOOM_HOME = Path(__file__).resolve().parent.parent
-# copia fija de CCGS dentro de Sparkloom (versión anotada en ORIGEN.toml): `sparkloom new` la usa sin internet
-PLANTILLA_CCGS = SPARKLOOM_HOME / "plantillas" / "ccgs"
-# Guardada con otro nombre: si no, Claude Code cargaría sus skills y su CLAUDE.md al trabajar en Sparkloom,
-# y sus .gitignore se aplicarían al repo. Al crear un juego se les devuelve el nombre de verdad.
+# CCGS no va copiado dentro de Sparkloom: `sparkloom new` lo trae de su repositorio en la versión fijada aquí
+# (etiqueta + commit). `sparkloom ccgs actualizar` comprueba una versión nueva y, si se aplica, cambia este archivo.
+CCGS_PIN = SPARKLOOM_HOME / "plantillas" / "ccgs.toml"
+# Copia de cada versión ya descargada, fuera del repo (así Claude Code no carga sus skills al trabajar en
+# Sparkloom) y para crear juegos sin internet después de la primera vez.
+CCGS_CACHE = Path.home() / ".cache" / "sparkloom" / "ccgs"
+# Los archivos de la capa de Sparkloom (plantillas/ccgs-sparkloom/archivos) se guardan con "_" en vez de "."
+# para que Claude Code no los cargue dentro de Sparkloom; al crear el juego recuperan su nombre real.
 OCULTOS_QUE_SE_QUEDAN = {".gitkeep", ".gdignore", ".git"}
 
 
@@ -37,17 +41,43 @@ def nombre_real(nombre: str) -> str:
     return "." + nombre[1:] if nombre.startswith("_") else nombre
 
 
-def _renombrar(raiz: Path, regla) -> None:
-    for p in sorted(raiz.rglob("*"), key=lambda q: len(q.parts), reverse=True):   # de dentro afuera
-        nuevo = regla(p.name)
-        if nuevo != p.name:
-            p.rename(p.with_name(nuevo))
+def ccgs_pin(pin: Path | None = None) -> dict:
+    """Versión de CCGS fijada: url, version (etiqueta), commit, fecha, licencia."""
+    f = pin or CCGS_PIN
+    if not f.is_file():
+        raise SystemExit(f"Falta {f}: no sé qué versión de CCGS usar")
+    data = tomllib.loads(f.read_text(encoding="utf-8"))
+    data.setdefault("url", CCGS_URL)
+    return data
 
 
-def guardar_plantilla(src: Path, dest: Path) -> None:
-    """Copia una plantilla (sin su .git) con los nombres que no molestan dentro de Sparkloom."""
-    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git"))
-    _renombrar(dest, nombre_guardado)
+def _git_out(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    if shutil.which("git") is None:
+        raise SystemExit("Hace falta git para traer Claude-Code-Game-Studios")
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def ccgs_local(pin: Path | None = None, cache: Path | None = None) -> Path:
+    """Carpeta con CCGS en la versión fijada: la de la caché o, si no está, la descarga y comprueba el commit."""
+    org = ccgs_pin(pin)
+    version, commit = org["version"], str(org.get("commit", ""))
+    dest = (cache or CCGS_CACHE) / version
+    if (dest / ".ccgs-ok").is_file():
+        return dest
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    r = _git_out("clone", "--depth", "1", "--branch", version, "-q", org["url"], str(dest))
+    if r.returncode != 0:
+        shutil.rmtree(dest, ignore_errors=True)
+        raise SystemExit(f"No pude traer CCGS {version} de {org['url']} (¿sin internet?): {r.stderr.strip()[:300]}")
+    real = _git_out("rev-parse", "HEAD", cwd=dest).stdout.strip()
+    if commit and not real.startswith(commit):
+        shutil.rmtree(dest, ignore_errors=True)
+        raise SystemExit(f"La etiqueta {version} de CCGS ya no apunta al commit fijado ({commit}, ahora {real[:7]}). "
+                         "Revísalo con `sparkloom ccgs actualizar` antes de usarla.")
+    shutil.rmtree(dest / ".git", ignore_errors=True)
+    (dest / ".ccgs-ok").write_text(real + "\n", encoding="utf-8")
+    return dest
 
 
 CAPA_SPARKLOOM = SPARKLOOM_HOME / "plantillas" / "ccgs-sparkloom"
@@ -92,10 +122,8 @@ def aplicar_capa(dest: Path, capa: Path | None = None) -> list[str]:
 
 
 def plantilla(template: str | None) -> str:
-    """'ccgs' (o nada) = la copia de Sparkloom; si falta, el repositorio de GitHub."""
-    if template in (None, "", "ccgs"):
-        return str(PLANTILLA_CCGS) if PLANTILLA_CCGS.is_dir() else CCGS_URL
-    return template
+    """'ccgs' (o nada) = CCGS en la versión fijada en plantillas/ccgs.toml; si no, una URL o carpeta."""
+    return "ccgs" if template in (None, "", "ccgs") else template
 
 # versiones comprobadas en npm (dic 2026); `npm install` acepta las menores compatibles
 WEB_DEPS = {"three": {"three": "^0.187.0"}, "three-aaa": {"three": "^0.187.0"}, "phaser": {"phaser": "^4.2.1"}, "pixi": {"pixi.js": "^8.23.0"},
@@ -111,9 +139,8 @@ def clone_template(template: str, dest: Path) -> None:
     if dest.exists() and any(dest.iterdir()):
         raise SystemExit(f"{dest} ya existe y no está vacía")
     src = Path(template).expanduser()
-    if src.is_dir() and src.resolve() == PLANTILLA_CCGS.resolve():
-        shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns("ORIGEN.toml"))
-        _renombrar(dest, nombre_real)
+    if template == "ccgs":
+        shutil.copytree(ccgs_local(), dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".ccgs-ok", ".git"))
     elif src.is_dir() and not (src / ".git").exists():
         shutil.copytree(src, dest, dirs_exist_ok=True)
     else:

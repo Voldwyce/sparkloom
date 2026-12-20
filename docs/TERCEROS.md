@@ -4,6 +4,8 @@ Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo q
 
 | Qué | Dónde | Licencia | Lo que generas | Cómo entra |
 |---|---|---|---|---|
+| Claude-Code-Game-Studios v1.3.0 (Donchitos) | se descarga de su repo al hacer `sparkloom new` (versión en `plantillas/ccgs.toml`, caché en `~/.cache/sparkloom/ccgs`) | MIT | sin restricciones | plantilla de juego; `sparkloom ccgs actualizar` para cambiar de versión |
+| awesome-gamedev-agent-skills 3.x (gamedev-skills) | marketplace activado en el juego por `sparkloom new` (desde su repo) | Apache-2.0 | sin restricciones | router + su motor, disciplinas, géneros y flujos |
 | earshot (Leon Lin) | `externos/earshot` (no en git) | MIT; modelos de escucha Apache-2.0 (CLAP) y BSD-3 (AST) | sonidos libres, también para vender, sin crédito | `sparkloom herramienta earshot [--escuchar]`, `sparkloom oido` |
 | Lemo-Opuscar (LemoLab) | `externos/lemo-opuscar` (no en git) | código MIT; guías y STYLE.md CC BY-NC 4.0 + permiso para hacer películas propias y de clientes | películas tuyas, también comerciales, sin crédito | `sparkloom herramienta opuscar`, `sparkloom motion estilos` |
 | blender-skills (EL4CTEO), 6 de 28 | `.claude/skills/blender-*` (copiadas, con su LICENSE) | MIT | sin restricciones | skills + `sparkloom qa` |

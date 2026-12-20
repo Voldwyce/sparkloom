@@ -21,7 +21,7 @@ Generado por `python scripts/lista_comandos.py`; no lo edites a mano. Son 109 co
 | `cards` |  | baraja completa (española o póker) en pixel art |
 | `cast` |  | reparto de voces: una voz fija por personaje |
 | `catalog` |  | actualiza el catálogo de todos los assets de todos los juegos |
-| `ccgs` |  | fichas de assets de Claude-Code-Game-Studios (ver, pasar a lote, marcar estado) y `actualizar` la copia de CCGS de Sparkloom |
+| `ccgs` |  | fichas de assets de Claude-Code-Game-Studios (ver, pasar a lote, marcar estado) y `actualizar` la versión de CCGS que usa Sparkloom |
 | `character` | `rigear` | malla -> limpia -> rig -> animaciones, de una vez (personaje de una pieza; con ropa y pelo intercambiables: `personaje`) |
 | `cola` |  | cola de mejoras: assets a rehacer con pago cuando sobren créditos |
 | `concept` |  | genera imágenes de concepto (texto -> imagen); --kind captura: escena del juego terminado |
