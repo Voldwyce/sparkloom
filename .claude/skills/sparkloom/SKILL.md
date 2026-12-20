@@ -29,12 +29,12 @@ Antes de generar un asset concreto, búscalo: `sparkloom find <palabras en ingl�
 
 ## 1c. Buscar o crear, y con qué (local o de pago)
 
-Regla general (Sparkloom 4.2). Decide tú; pregunta solo antes de gastar.
+Regla general. Es una propuesta, no una decisión: di qué harías y por qué (y lo que cuesta, si es de pago) y deja que el usuario elija con AskUserQuestion. Lo que diga el usuario o `design/estilo.md` manda sobre esta regla.
 
 **Siempre se crean (únicos):** protagonista, personajes, enemigos principales, jefes, el objeto clave y lo que identifica al juego.
-- Importancia **alta** → de pago: 3D con Meshy (`sparkloom meshy imagen ...`), pixel art con PixelLab (`sparkloom pixellab ...`).
+- Importancia **alta** → propón de pago: 3D con Meshy (`sparkloom meshy imagen ...`), pixel art con PixelLab (`sparkloom pixellab ...`).
   Después siempre local: `process` (retopo/LOD), rig y animación locales, `limpiar` para el pixel art.
-- Importancia **media/baja** (NPC secundario, enemigo común) → local primero; si no da la calidad, pago.
+- Importancia **media/baja** (NPC secundario, enemigo común) → propón local primero; si no da la calidad, ofrece pago.
 
 **Se buscan antes de crear (genéricos):** props, decorado, vegetación, rocas, muebles, armas genéricas, texturas, HDRI, efectos de sonido comunes.
 1. Tu biblioteca: `sparkloom biblioteca buscar "<palabras>"` (y `sparkloom find` en el proyecto).

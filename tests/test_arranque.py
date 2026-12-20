@@ -41,9 +41,12 @@ def test_borrador_igual_que_la_skill_copiada():
         assert SKILL.read_text(encoding="utf-8") == BORRADOR.read_text(encoding="utf-8")
 
 
-def test_normas_de_los_juegos_mandan_al_arranque():
+def test_en_los_juegos_manda_ccgs_y_el_arranque_es_opcional():
     normas = (RAIZ / "plantillas/ccgs-sparkloom/archivos/_claude/sparkloom/normas.md").read_text(encoding="utf-8")
-    assert "sparkloom-arranque" in normas
+    normas = " ".join(normas.split())
+    assert "Mandan las normas y el flujo de CCGS" in normas and "manda CCGS" in normas
+    assert "sparkloom-arranque" in normas and "opcional" in normas
+    assert "mandan estas" not in normas
 
 
 def test_lamina(tmp_path, capsys):

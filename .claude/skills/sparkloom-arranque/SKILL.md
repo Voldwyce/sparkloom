@@ -1,6 +1,6 @@
 ---
 name: sparkloom-arranque
-description: Asistente inicial de un juego nuevo. Antes de diseñar o programar nada, investiga juegos parecidos y monta una lámina de referencias; luego decide con el usuario estilo, alcance, motor, controles, de dónde salen los assets, el presupuesto de rendimiento y los addons; y termina con una especificación y un plan por hitos que el usuario aprueba. Úsala al empezar cualquier juego o demo (después de `sparkloom new` o cuando digan "quiero hacer un juego"), y cuando un juego empezado no tenga especificación ni plan.
+description: Asistente inicial de un juego nuevo. Antes de diseñar o programar nada, investiga juegos parecidos y monta una lámina de referencias; luego decide con el usuario estilo, alcance, motor, controles, de dónde salen los assets, el presupuesto de rendimiento y los addons; y termina con una especificación y un plan por hitos que el usuario aprueba. Úsala cuando el usuario la pida, cuando la idea sea grande y sin definir, o en un juego sin plantilla que no tenga especificación ni plan. En un juego CCGS, `/prototype` y `/start` siguen su propio flujo: no los frenes con este asistente.
 ---
 
 # Arranque de un juego: investigar, decidir y planear antes de programar

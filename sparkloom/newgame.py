@@ -173,7 +173,7 @@ def linea_router(dest: Path) -> bool:
     if ROUTER_LINEA in text:
         return False
     bloque = ("<!-- awesome-gamedev -->\n## Guías de código de juego\n\n" + ROUTER_LINEA +
-              "\nSi chocan con las normas de Sparkloom, mandan esas: Game Loop solo si el usuario lo pide.\n"
+              "\nSi chocan con las normas o el flujo de CCGS, manda CCGS: Game Loop solo si el usuario lo pide.\n"
               "<!-- /awesome-gamedev -->\n")
     f.write_text((text.rstrip("\n") + "\n\n" if text.strip() else "") + bloque, encoding="utf-8")
     return True

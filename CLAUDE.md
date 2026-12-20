@@ -30,7 +30,7 @@ Objetivo: que el usuario haga lo mínimo. Tú generas, revisas, eliges y retocas
 - Instalación como paquete: `pip install -e .` en el `.venv` (comando `sparkloom`); versión única en `sparkloom/__init__.py` y los `plugin.json`.
 - Personajes con ropa/pelo intercambiables: `sparkloom personaje base|kit|vestir|tarjeta` (+ `SparkloomPersonaje`, `SparkloomTarjeta` y `SparkloomLuzPersonaje` en Godot). Rendimiento: `sparkloom rendimiento <escena> [--aplicar]` y medir con `playtest`. Mods en juegos de Godot: `sparkloom mods instalar` (Godot Mod Loader, CC0).
 - Estudiar cómo está hecho otro juego (ideas y sistemas, nunca copiar código ni assets): skill `sparkloom-estudiar`, `sparkloom estudiar escanear|extraer|notas`; lo extraído va a `estudio/` (fuera de git).
-- Juego o demo nuevo: empieza siempre por la skill `sparkloom-arranque` (investigar, decidir, planear).
+- Juego o demo nuevo: en un juego CCGS manda su flujo (`/prototype`, `/start`); `sparkloom-arranque` (investigar, decidir, planear) solo si el usuario la pide, la idea es grande y sin definir o el juego no usa plantilla.
 - **Obsidian es la memoria; este repo, la herramienta.** Información (estudios, aprendizajes, planes, decisiones, estado de juegos) va al vault (`[vault] ruta` en `sparkloom.toml`; reglas en su `00 Inicio/Mantener el vault`): `notes add` escribe en su bandeja, `notes find` y `estudiar` lo usan. Aquí solo código, skills, recetas, scripts, `docs/ESTADO.md` (relevo entre sesiones) y la documentación de la herramienta.
 - Terceros integrados, versiones y licencias: `docs/TERCEROS.md`.
 - Responde en el idioma del usuario y con respuestas cortas.
