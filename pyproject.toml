@@ -1,11 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "sparkloom"
 description = "Taller local para crear juegos, renders y vídeos con Claude Code"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Voldwyce" }]
 dynamic = ["version"]
 dependencies = ["numpy>=1.26", "pillow>=10", "scipy>=1.11", "pyyaml>=6"]
 

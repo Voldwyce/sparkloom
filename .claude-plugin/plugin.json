@@ -3,6 +3,8 @@
   "version": "4.5.0",
   "description": "Taller local para crear juegos con Claude Code: modelos 3D, pixel art, sonido, música, voces, playtest automático, tráilers y chequeo de publicación. Para cualquier motor (Godot, web con Three.js/Phaser/PixiJS/Babylon, Unity, Unreal, Bevy, LÖVE, raylib, MonoGame, Defold, pygame) y se integra con Claude-Code-Game-Studios.",
   "author": { "name": "Voldwyce" },
+  "license": "MIT",
+  "repository": "https://github.com/Voldwyce/sparkloom",
   "keywords": ["gamedev", "godot", "assets", "3d", "pixel-art", "audio", "comfyui", "blender", "ccgs"],
   "skills": "./.claude/skills/"
 }
