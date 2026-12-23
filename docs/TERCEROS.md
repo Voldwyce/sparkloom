@@ -23,6 +23,7 @@ Revisadas el 2026-12-08. Cada una con su licencia y qué se puede hacer con lo q
 | Nano Banana 3 (Google) | `sparkloom nanobanana` | servicio (Antigravity con tu cuenta o API de pago) | las condiciones de Google para lo generado | `agy` sin ventana o API de Gemini |
 | Godot Mod Loader (GodotModding) | `addons/mod_loader` del juego (clon en `externos/`) | CC0 1.0 | sin restricciones | `sparkloom mods instalar` (commit `2fbf7b0`) |
 | Retro Diffusion (Astropulse), modelos SD 1.5 | `ComfyUI/models/checkpoints` (de pago; nunca en git ni en el zip) | EULA personal sin uso comercial: para usarlos con Sparkloom hace falta **permiso escrito del autor** | según ese permiso | motor de pixel art `retro` (`workflows/pixel_retro_api.json`); si ComfyUI no tiene el checkpoint, `pixel` lo salta |
+| Retro Diffusion Studio v2 (Astropulse), extensión de Aseprite | la instala el usuario en Aseprite (de pago; nunca en git ni en el zip) | EULA propio: prohíbe el uso comercial del programa y combinarlo con otro software; no aclara si cubre la v2 | su web permite usar lo generado en juegos comerciales; confirmar con el autor | por su MCP oficial (skill `sparkloom-pixel`); no se integra en el código |
 | Jolt Physics | dentro de Godot 4.4+ | MIT | sin restricciones | esqueletos 3D nuevos de `sparkloom new` |
 
 Versiones fijadas:

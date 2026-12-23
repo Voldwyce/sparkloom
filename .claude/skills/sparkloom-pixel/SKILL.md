@@ -33,6 +33,21 @@ Si falta algo que el perfil no fija (tamaño, vista), pregúntalo con AskUserQue
 - Lleva la cuenta de qué motor gana más y díselo al usuario de vez en cuando.
 - Si el perfil tiene LoRA de estilo, se aplica solo (nodo `SPARKLOOM_LORA`): no hace falta tocar nada.
 
+## Retro Diffusion Studio v2 (opcional, si el usuario la tiene)
+
+Extensión de Aseprite con motor local y MCP oficial en `http://127.0.0.1:19580/mcp` (solo responde con Aseprite abierto).
+Si responde, úsala en vez del motor `retro` de ComfyUI (v1):
+1. `rd_native_generate`: `width`/`height` 16-256, `remove_bg: true`, `target: "new_sprite"`, `seed` fija y `style` (`default`, `top_down`,
+   `isometric`, `platformer`, `painterly`, `horror`, `simple`). Describe el objeto en inglés con «on a plain white background, no ground,
+   no shadow»; no pongas «pixel art». Unos 10 s por imagen de 64 px en una RTX 5080.
+2. `aseprite_export` (`export_image`, ruta absoluta) saca el PNG real. La imagen que devuelve el paso 1 es solo una vista ampliada.
+3. `sparkloom limpiar <png> --lado 64 --colores 24`: sale con cientos de colores.
+- Armas largas: pídelas en vertical, que en horizontal tocan el borde. Con «small figure» y márgenes muy anchos, el personaje sale diminuto.
+- Permisos: el usuario marca «Give full trust» en el primer aviso; si no, los avisos se apilan y sale «C stack overflow». Al aceptar, reiniciar Aseprite.
+- La nube gasta créditos: viene bloqueada y solo la activa el usuario.
+- Licencia: su web permite vender lo generado, pero el EULA publicado prohíbe el uso comercial del programa y combinarlo con otro
+  software, y no dice si cubre la v2. Avisa al usuario antes de usarla en un juego que se vaya a vender.
+
 ## Iconos
 
 `sparkloom --profile <juego> icons "rusty key" "two AA batteries" "first aid kit" --size 24`
@@ -158,7 +173,7 @@ Coherencia entre assets:
 `sparkloom limpiar <pngs|carpetas> --lado 64 --colores 24 [--paleta X] [--contorno] [--normales] [--aseprite]`:
 paleta común, fuera huérfanos, misma caja para todos los fotogramas (conserva el bote, quita el baile),
 hoja + SpriteFrames de Godot, normales por fotograma para luces 2D y `.aseprite` con etiquetas.
-Úsalo también con lo exportado a mano desde la extensión de Retro Diffusion (su EULA no permite automatizarla).
+Úsalo también con lo que salga de Retro Diffusion.
 
 Normales de cualquier sprite o tile: `sparkloom normales <png|carpeta> [--repetible] [--godot res://ruta]`
 y vista previa: `sparkloom vista-material tile.png`.
