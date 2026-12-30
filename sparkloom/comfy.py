@@ -181,8 +181,8 @@ def patch(wf: dict, *, prompt=None, negative=None, image=None, seed=None,
             # clonar con el texto de la referencia (Qwen3-TTS Base): copia la voz mejor que solo el timbre
             clones = [nid for nid, n in wf.items() if isinstance(n.get("inputs", {}).get("ref_text"), str)]
             for nid in clones:
-                wf[nid]["inputs"]["ref_text"] = value
-                if value and isinstance(wf[nid]["inputs"].get("x_vector_only_mode"), bool):
+                wf[nid]["inputs"]["ref_text"] = name
+                if name and isinstance(wf[nid]["inputs"].get("x_vector_only_mode"), bool):
                     wf[nid]["inputs"]["x_vector_only_mode"] = False
             continue
         if not ids:

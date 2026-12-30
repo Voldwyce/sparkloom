@@ -8,8 +8,10 @@ Sin plantilla: crea un esqueleto mínimo del motor (Godot o web con Vite) que ya
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import stat
 import subprocess
 import tomllib
 from pathlib import Path
@@ -25,6 +27,17 @@ CCGS_CACHE = Path.home() / ".cache" / "sparkloom" / "ccgs"
 # Los archivos de la capa de Sparkloom (plantillas/ccgs-sparkloom/archivos) se guardan con "_" en vez de "."
 # para que Claude Code no los cargue dentro de Sparkloom; al crear el juego recuperan su nombre real.
 OCULTOS_QUE_SE_QUEDAN = {".gitkeep", ".gdignore", ".git"}
+
+
+def _borrar(ruta: Path) -> None:
+    """Borra una carpeta entera. En Windows git deja sus objetos en solo lectura y rmtree a secas no puede con ellos."""
+    for raiz, _, nombres in os.walk(ruta):
+        for n in nombres:
+            try:
+                os.chmod(os.path.join(raiz, n), stat.S_IWRITE | stat.S_IREAD)
+            except OSError:
+                pass
+    shutil.rmtree(ruta, ignore_errors=True)
 
 
 def nombre_guardado(nombre: str) -> str:
@@ -64,18 +77,18 @@ def ccgs_local(pin: Path | None = None, cache: Path | None = None) -> Path:
     dest = (cache or CCGS_CACHE) / version
     if (dest / ".ccgs-ok").is_file():
         return dest
-    shutil.rmtree(dest, ignore_errors=True)
+    _borrar(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     r = _git_out("clone", "--depth", "1", "--branch", version, "-q", org["url"], str(dest))
     if r.returncode != 0:
-        shutil.rmtree(dest, ignore_errors=True)
+        _borrar(dest)
         raise SystemExit(f"No pude traer CCGS {version} de {org['url']} (¿sin internet?): {r.stderr.strip()[:300]}")
     real = _git_out("rev-parse", "HEAD", cwd=dest).stdout.strip()
     if commit and not real.startswith(commit):
-        shutil.rmtree(dest, ignore_errors=True)
+        _borrar(dest)
         raise SystemExit(f"La etiqueta {version} de CCGS ya no apunta al commit fijado ({commit}, ahora {real[:7]}). "
                          "Revísalo con `sparkloom ccgs actualizar` antes de usarla.")
-    shutil.rmtree(dest / ".git", ignore_errors=True)
+    _borrar(dest / ".git")
     (dest / ".ccgs-ok").write_text(real + "\n", encoding="utf-8")
     return dest
 
@@ -147,7 +160,7 @@ def clone_template(template: str, dest: Path) -> None:
         r = subprocess.run(["git", "clone", "--depth", "1", "-q", template, str(dest)], capture_output=True, text=True)
         if r.returncode != 0:
             raise SystemExit(f"No pude clonar la plantilla ({template}): {r.stderr.strip()[:300]}")
-    shutil.rmtree(dest / ".git", ignore_errors=True)   # el juego empieza con su propio historial
+    _borrar(dest / ".git")   # el juego empieza con su propio historial
 
 
 def git_init(dest: Path) -> bool:
