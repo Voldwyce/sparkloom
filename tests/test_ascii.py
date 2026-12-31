@@ -33,11 +33,15 @@ def test_transparente_queda_vacio_y_la_silueta_llena():
 
 
 def test_la_letra_sigue_la_direccion_del_borde():
-    linea = _imagen(lambda d: d.line((80, 320, 240, 0), fill=(255, 255, 255, 255), width=10), fondo=(0, 0, 0, 255))
+    # trazo fino como el de una letra: con uno más grueso, según la fuente del sistema, gana una letra más densa
+    linea = _imagen(lambda d: d.line((80, 320, 240, 0), fill=(255, 255, 255, 255), width=5), fondo=(0, 0, 0, 255))
+    otra = _imagen(lambda d: d.line((80, 0, 240, 320), fill=(255, 255, 255, 255), width=5), fondo=(0, 0, 0, 255))
     vert = _imagen(lambda d: d.rectangle((148, 0, 156, 320), fill=(255, 255, 255, 255)), fondo=(0, 0, 0, 255))
     diag = _letras(ascii_arte.convertir([linea], cols=20, piso=0, recorte=False))
     rect = _letras(ascii_arte.convertir([vert], cols=20, piso=0, recorte=False))
+    contra = _letras(ascii_arte.convertir([otra], cols=20, piso=0, recorte=False))
     assert diag.count("/") > diag.count("\\") and "/" in diag
+    assert contra.count("\\") > contra.count("/") and "\\" in contra
     assert rect and set(rect) <= set("|!ijlt1:()[]")                 # trazos verticales
 
 
